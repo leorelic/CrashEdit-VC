@@ -825,3 +825,10 @@ Implemented in the native viewport and editor-only bone sidecar:
 - User tested commit `37068de90e1d769dd1ce95b3d83c2d3a9fa9185d` and reported the indicator became boxy/oversized and did not satisfy the requested accurate bone visualization. The screen-space radius expansion and convex-hull silhouette were a bad approach; do not reuse.
 - Commit `a9c02161eb81483c79c28b85090a719b0dd7fa2b` restores the previous tapered 3D mesh radius and mesh-edge rendering. This is a rollback of the bad visual experiment, not a completed fix.
 - Actual issue remains: the tapered mesh's geometry must remain proportionate to endpoint distance and the fitted vertex-group cross-section in every pose, without artificial screen-space inflation or a projected hull that hides the real 3D form. Next fix should address mesh construction/pose fitting itself and be validated against the user's stretched screenshot before declaring complete.
+
+
+## Actual stretched-bone endpoint placement fix (2026-11-29)
+- User clarified that the tapered 3D bone indicator shape is correct; the original defect is its endpoint placement/orientation when the assigned vertex group stretches. Do not alter mesh radius, shape, silhouette, or shading for this issue.
+- Root cause found in `drawBoneRigEditor`: fitted endpoints are recomputed from per-frame PCA. PCA returns an unoriented axis, and the seed/dominant covariance axis can change with pose, effectively swapping endpoint 0/1. Named joints then snap the wrong ends together, pulling/positioning indicators incorrectly.
+- Commit `ad5c0e71c29aa7be2150e979d606df68161d10db` resolves endpoint flip ambiguities per frame using the named-joint graph's endpoint-distance objective before applying shared joint positions. The existing 3D indicator mesh and radius calculation are unchanged.
+- Validate the user's stretched Cr10V arm pose, scrub across frames, and verify connected endpoints remain joined without endpoint identity jumping. CI/native visual validation still required.
