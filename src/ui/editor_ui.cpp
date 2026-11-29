@@ -4095,7 +4095,7 @@ void EditorUI::drawAnimationViewer(){
    }
    return cost;
   };
-  const std::uint64_t endpointFlipCacheKey=(static_cast<std::uint64_t>(entry.eid)<<32U)|static_cast<std::uint32_t>(poseFrameIndex);
+  const std::uint64_t endpointFlipCacheKey=(static_cast<std::uint64_t>(static_cast<std::uint32_t>(animationViewerEntry_))<<32U)|static_cast<std::uint32_t>(poseFrameIndex);
   const auto cachedEndpointFlips=boneRigEndpointFlipCache_.find(endpointFlipCacheKey);
   if(cachedEndpointFlips!=boneRigEndpointFlipCache_.end()&&cachedEndpointFlips->second.size()==boneEndpointFlip.size()){
    boneEndpointFlip=cachedEndpointFlips->second;
