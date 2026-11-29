@@ -254,3 +254,12 @@ The detailed breakdown and acceptance rules are in [MODEL_EDITOR_ROADMAP.md](MOD
 - This closes the current Bone Rig work phase. It does **not** claim a full game-native skeleton or require further bone feature work before moving on; any future bone enhancements can be revisited as separate work.
 
 This user-confirmed result supersedes earlier roadmap notes that marked the elbow X=82 behavior and current bone interaction pass as pending.
+## Zone Editor checklist recorded — 2026-11-30
+
+Zones / Level Editing is the active focus. The detailed ordered checklist is in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5, “Zone Editor feature checklist (planned, ordered)”.
+
+- **Next implementation:** show resolved entity Animation/Model visuals in the 3D Zone Viewer, while retaining markers for unmapped entities.
+- **Planned next phases:** docked Entity Properties; Camera tab and camera neighbor/FOV data; Load List and Draw List tabs with CrashEdit-RE parity; Camera Extras; XYZ placement gizmo with Shift incremental movement and Ctrl snapping.
+- **Later:** real-time in-game Zone effects in the viewer.
+- Edit Path/interpolation is a future property feature. Draw List Overrides are explicitly out of scope.
+- This entry records scope and order only; none of these checklist items is claimed implemented by this documentation update.
