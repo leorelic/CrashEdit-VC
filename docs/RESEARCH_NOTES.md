@@ -845,3 +845,9 @@ Implemented in the native viewport and editor-only bone sidecar:
 - CI for `7e706abacfd3617f8c85ee05ab78296194ec8c82` failed on all platforms because the cache-key expression referenced an out-of-scope `entry.eid` in the viewport draw function.
 - Commit `68977b4ab97dacf92138a263ac733b9e2afe8ce7` replaces that with the active animation entry index plus pose frame. The rig cache is already cleared when the active rig/animation changes, so the key stays scoped to the currently loaded animation.
 - Rebuild CI for the correction is pending; do not claim build success until green.
+
+
+### Revert endpoint-orientation cache regression (2026-11-29)
+- User correctly identified that the later per-frame endpoint flip cache regressed the improved bone indicators from fallback `e6339f4771a1f9a650ab937374c58e85dc7f699e`. The cache froze a resolved flip vector based on its first pose/edit state and could preserve an inappropriate endpoint ordering as the joint moved, causing the bone mesh to become corrupted again.
+- Restored `src/ui/editor_ui.cpp` and `src/ui/editor_ui.hpp` byte-for-byte to their contents at `e6339f4`; verified both files exactly match that fallback. This removes the cache experiment and keeps the joint-guided per-frame endpoint orientation fix from the fallback.
+- Restore commits: `d8d02484fbd638a2f771bece81a0d5b7916d615f` (cpp), `1b9395d659d9fd7adfc36a426a9bf9591abaa84e` (header). CI for these restoration commits must be checked before asking the user to test.
