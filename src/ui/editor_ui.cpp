@@ -4069,41 +4069,72 @@ void EditorUI::drawAnimationViewer(){
    fittedBoneEnds[bi]={AnimationPoint{c.x+axis[0]*lo,c.y+axis[1]*lo,c.z+axis[2]*lo},AnimationPoint{c.x+axis[0]*hi,c.y+axis[1]*hi,c.z+axis[2]*hi}};
    fittedBoneEndsValid[bi]=true;
   }
-  // PCA gives an unoriented long axis: its endpoint order can reverse as a
-  // vertex group stretches or its dominant covariance axis changes. Resolve
-  // those per-frame sign ambiguities against the actual joint graph before
-  // snapping shared points, so named joints stay on the connected ends.
+  // PCA supplies an unoriented axis. Resolve endpoint flips globally within
+  // each connected joint component: greedy per-bone flips can get trapped
+  // when the correct assignment requires two connected bones to flip together.
   std::vector<unsigned char> boneEndpointFlip(fittedBoneEnds.size(),0);
+  std::vector<std::vector<std::size_t>> jointAdjacency(fittedBoneEnds.size());
+  for(const auto&joint:boneRigJoints_){
+   if(joint.boneA<0||joint.boneB<0||joint.endpointA<0||joint.endpointA>1||joint.endpointB<0||joint.endpointB>1)continue;
+   const auto a=static_cast<std::size_t>(joint.boneA),b=static_cast<std::size_t>(joint.boneB);
+   if(a>=fittedBoneEnds.size()||b>=fittedBoneEnds.size()||a==b||!fittedBoneEndsValid[a]||!fittedBoneEndsValid[b])continue;
+   jointAdjacency[a].push_back(b);jointAdjacency[b].push_back(a);
+  }
   auto jointEndpointPosition=[&](const BoneRigJoint&joint,bool side,bool flipped)->const AnimationPoint&{
    const int boneIndex=side?joint.boneB:joint.boneA;
    const int endpoint=side?joint.endpointB:joint.endpointA;
    const auto&ends=fittedBoneEnds[static_cast<std::size_t>(boneIndex)];
    return ends[static_cast<std::size_t>(flipped?1-endpoint:endpoint)];
   };
-  auto jointCostForBoneFlip=[&](std::size_t boneIndex,bool flip)->double{
+  auto componentJointCost=[&](const std::vector<std::size_t>&component,const std::vector<unsigned char>&flips)->double{
+   std::vector<unsigned char> inComponent(fittedBoneEnds.size(),0);
+   for(const auto bi:component)inComponent[bi]=1;
    double cost=0.0;
    for(const auto&joint:boneRigJoints_){
     if(joint.boneA<0||joint.boneB<0||joint.endpointA<0||joint.endpointA>1||joint.endpointB<0||joint.endpointB>1)continue;
     const auto a=static_cast<std::size_t>(joint.boneA),b=static_cast<std::size_t>(joint.boneB);
-    if(a>=fittedBoneEnds.size()||b>=fittedBoneEnds.size()||!fittedBoneEndsValid[a]||!fittedBoneEndsValid[b])continue;
-    const bool flipA=a==boneIndex?flip:boneEndpointFlip[a]!=0;
-    const bool flipB=b==boneIndex?flip:boneEndpointFlip[b]!=0;
-    const auto&pa=jointEndpointPosition(joint,false,flipA);
-    const auto&pb=jointEndpointPosition(joint,true,flipB);
+    if(a>=fittedBoneEnds.size()||b>=fittedBoneEnds.size()||!inComponent[a]||!inComponent[b]||!fittedBoneEndsValid[a]||!fittedBoneEndsValid[b])continue;
+    const auto&pa=jointEndpointPosition(joint,false,flips[a]!=0);
+    const auto&pb=jointEndpointPosition(joint,true,flips[b]!=0);
     const double dx=static_cast<double>(pa.x)-pb.x,dy=static_cast<double>(pa.y)-pb.y,dz=static_cast<double>(pa.z)-pb.z;
     cost+=dx*dx+dy*dy+dz*dz;
    }
    return cost;
   };
-  for(std::size_t sweep=0;sweep<std::max<std::size_t>(2,boneEndpointFlip.size()*2);++sweep){
-   bool changed=false;
-   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi){
-    if(!fittedBoneEndsValid[bi])continue;
-    const double keep=jointCostForBoneFlip(bi,false),reverse=jointCostForBoneFlip(bi,true);
-    if(reverse+1.0e-10<keep){boneEndpointFlip[bi]=1;changed=true;}
-    else if(keep+1.0e-10<reverse){boneEndpointFlip[bi]=0;changed=true;}
+  std::vector<unsigned char> visitedBone(fittedBoneEnds.size(),0);
+  for(std::size_t root=0;root<fittedBoneEnds.size();++root){
+   if(visitedBone[root]||!fittedBoneEndsValid[root]||jointAdjacency[root].empty())continue;
+   std::vector<std::size_t> component;component.push_back(root);visitedBone[root]=1;
+   for(std::size_t cursor=0;cursor<component.size();++cursor)for(const auto next:jointAdjacency[component[cursor]])if(!visitedBone[next]){visitedBone[next]=1;component.push_back(next);}
+   std::vector<unsigned char> trial=boneEndpointFlip,best=boneEndpointFlip;
+   double bestCost=std::numeric_limits<double>::max();
+   if(component.size()<=20U){
+    const std::uint64_t assignmentCount=std::uint64_t{1}<<component.size();
+    for(std::uint64_t mask=0;mask<assignmentCount;++mask){
+     for(std::size_t bit=0;bit<component.size();++bit)trial[component[bit]]=static_cast<unsigned char>((mask>>bit)&1U);
+     const double cost=componentJointCost(component,trial);
+     if(cost<bestCost){bestCost=cost;for(const auto bi:component)best[bi]=trial[bi];}
+    }
+   }else{
+    // Large rigs: use multiple deterministic starting assignments and
+    // coordinate descent, retaining the lowest full-component objective.
+    for(int seed=0;seed<2;++seed){
+     for(const auto bi:component)trial[bi]=static_cast<unsigned char>(seed);
+     for(std::size_t sweep=0;sweep<component.size()*2U;++sweep){
+      bool changed=false;
+      for(const auto bi:component){
+       const unsigned char old=trial[bi];trial[bi]=static_cast<unsigned char>(1U-old);
+       const double flippedCost=componentJointCost(component,trial);
+       trial[bi]=old;const double currentCost=componentJointCost(component,trial);
+       if(flippedCost+1.0e-10<currentCost){trial[bi]=static_cast<unsigned char>(1U-old);changed=true;}
+      }
+      if(!changed)break;
+     }
+     const double cost=componentJointCost(component,trial);
+     if(cost<bestCost){bestCost=cost;for(const auto bi:component)best[bi]=trial[bi];}
+    }
    }
-   if(!changed)break;
+   for(const auto bi:component)boneEndpointFlip[bi]=best[bi];
   }
   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi)if(boneEndpointFlip[bi])std::swap(fittedBoneEnds[bi][0],fittedBoneEnds[bi][1]);
   // Resolve each named joint against this frame's fitted endpoint positions.
