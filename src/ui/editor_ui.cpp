@@ -4069,6 +4069,43 @@ void EditorUI::drawAnimationViewer(){
    fittedBoneEnds[bi]={AnimationPoint{c.x+axis[0]*lo,c.y+axis[1]*lo,c.z+axis[2]*lo},AnimationPoint{c.x+axis[0]*hi,c.y+axis[1]*hi,c.z+axis[2]*hi}};
    fittedBoneEndsValid[bi]=true;
   }
+  // PCA gives an unoriented long axis: its endpoint order can reverse as a
+  // vertex group stretches or its dominant covariance axis changes. Resolve
+  // those per-frame sign ambiguities against the actual joint graph before
+  // snapping shared points, so named joints stay on the connected ends.
+  std::vector<unsigned char> boneEndpointFlip(fittedBoneEnds.size(),0);
+  auto jointEndpointPosition=[&](const BoneRigJoint&joint,bool side,bool flipped)->const AnimationPoint&{
+   const int boneIndex=side?joint.boneB:joint.boneA;
+   const int endpoint=side?joint.endpointB:joint.endpointA;
+   const auto&ends=fittedBoneEnds[static_cast<std::size_t>(boneIndex)];
+   return ends[static_cast<std::size_t>(flipped?1-endpoint:endpoint)];
+  };
+  auto jointCostForBoneFlip=[&](std::size_t boneIndex,bool flip)->double{
+   double cost=0.0;
+   for(const auto&joint:boneRigJoints_){
+    if(joint.boneA<0||joint.boneB<0||joint.endpointA<0||joint.endpointA>1||joint.endpointB<0||joint.endpointB>1)continue;
+    const auto a=static_cast<std::size_t>(joint.boneA),b=static_cast<std::size_t>(joint.boneB);
+    if(a>=fittedBoneEnds.size()||b>=fittedBoneEnds.size()||!fittedBoneEndsValid[a]||!fittedBoneEndsValid[b])continue;
+    const bool flipA=a==boneIndex?flip:boneEndpointFlip[a]!=0;
+    const bool flipB=b==boneIndex?flip:boneEndpointFlip[b]!=0;
+    const auto&pa=jointEndpointPosition(joint,false,flipA);
+    const auto&pb=jointEndpointPosition(joint,true,flipB);
+    const double dx=static_cast<double>(pa.x)-pb.x,dy=static_cast<double>(pa.y)-pb.y,dz=static_cast<double>(pa.z)-pb.z;
+    cost+=dx*dx+dy*dy+dz*dz;
+   }
+   return cost;
+  };
+  for(std::size_t sweep=0;sweep<std::max<std::size_t>(2,boneEndpointFlip.size()*2);++sweep){
+   bool changed=false;
+   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi){
+    if(!fittedBoneEndsValid[bi])continue;
+    const double keep=jointCostForBoneFlip(bi,false),reverse=jointCostForBoneFlip(bi,true);
+    if(reverse+1.0e-10<keep){boneEndpointFlip[bi]=1;changed=true;}
+    else if(keep+1.0e-10<reverse){boneEndpointFlip[bi]=0;changed=true;}
+   }
+   if(!changed)break;
+  }
+  for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi)if(boneEndpointFlip[bi])std::swap(fittedBoneEnds[bi][0],fittedBoneEnds[bi][1]);
   // Resolve each named joint against this frame's fitted endpoint positions.
   for(const auto&joint:boneRigJoints_){
    if(joint.boneA<0||joint.boneB<0||joint.endpointA<0||joint.endpointA>1||joint.endpointB<0||joint.endpointB>1)continue;
