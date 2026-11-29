@@ -593,3 +593,9 @@ Still open:
 ### Direction-dependent joint drag stability
 - [x] Cache the graph-resolved endpoint orientation per animation frame so moving a joint cannot cause endpoint flip optimization to reverse mid-drag.
 - [ ] Test elbow drag toward the body (reported failing direction), plus away, Y/Z, and animation frame scrubbing.
+
+
+### Elbow endpoint pairing beyond X=82
+- [x] Keep the restored `e6339f4` bone indicator shape and per-frame endpoint fitting.
+- [x] Replace greedy endpoint flips with connected-component-wide assignment (exact for components up to 20 bones).
+- [ ] Verify elbow crossing X=82 in the native editor; confirm no shape corruption or endpoint identity change.
