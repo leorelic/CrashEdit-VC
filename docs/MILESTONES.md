@@ -237,3 +237,14 @@ Clicking either fitted bone endpoint selects the vertices in that end region (ra
 - Moved the Bone mode toggle into the vertical left viewport toolbar; shifted the remaining mode/tool column down to avoid overlap.
 - CI and in-app verification pending for commit `a9f6be7cca2f60ea72a9e94b00d6118a64d7a18c`.
 - Independent persistent joint endpoints are not yet implemented: fitted endpoints remain derived from assigned vertex regions. True endpoint/joint editing would require persistent endpoint coordinates and updating fitting, connected-bone snapping, serialization, and transform semantics. Keep this as a bounded follow-up; do not block Zone Editor on a full skeletal-rig rewrite.
+
+## Major milestone — Bone Rig authoring and connected joints completed for now (2026-11-30)
+
+**User-confirmed complete and functioning perfectly:** Bone work is done for now. The user tested the final joint behavior, including the elbow crossing the previously failing X=82 threshold, and confirmed the bone indicators and connected-joint behavior now function perfectly.
+
+- Final milestone commit: [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93).
+- The X>82 endpoint-pairing corruption is resolved; the final connected-component endpoint assignment preserves the established bone indicator shape.
+- Bone endpoint/joint selection, connected segments, sidecar persistence, and playback-following fitted indicators are accepted in the current workflow.
+- This closes the current Bone Rig work phase. It does **not** claim a full game-native skeleton or require further bone feature work before moving on; any future bone enhancements can be revisited as separate work.
+
+This user-confirmed result supersedes earlier roadmap notes that marked the elbow X=82 behavior and current bone interaction pass as pending.
