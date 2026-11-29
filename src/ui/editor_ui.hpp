@@ -28,6 +28,7 @@ private:
  struct EditorSnapshot { Crash::NsfArchive nsf; Crash::NsdFile nsd; std::vector<BoneRigBone> bones; std::vector<BoneRigJoint> joints; };
  std::vector<BoneRigBone> boneRigBones_;
  std::vector<BoneRigJoint> boneRigJoints_;
+ std::map<std::uint64_t,std::vector<unsigned char>> boneRigEndpointFlipCache_;
  std::vector<std::pair<int,int>> boneRigSelectedEndpoints_;
  int boneRigConnectSourceBone_=-1,boneRigConnectSourceEndpoint_=-1,boneRigContextBone_=-1,boneRigContextEndpoint_=-1;
  std::vector<std::string> historyLabels_;
