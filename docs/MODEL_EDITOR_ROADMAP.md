@@ -377,6 +377,15 @@ Implementation trail: `10d07b5` added six-face selection and transforms; `f058b2
 
 The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93)); Zones / Level Editing is now the active broad development focus. **Zones / Level Editing is substantially broader than Scenery / Geometry Editing.** Scenery and Geometry are important sub-areas within the Zone workflow, not the definition of the entire category. The exact feature breakdown will grow as we research the formats and runtime behavior; do not prematurely constrain this category to the currently known tasks.
 
+#### First Zone Viewer addition — entity Animation/Model visuals
+
+- [x] Research CrashEdit-RE's Crash 2 entity visual lookup: entity Type/Subtype selects a known Animation EID and optional frame; source includes settings-dependent variants and special transforms. See [RESEARCH_NOTES.md](RESEARCH_NOTES.md), “Zone Viewer entity-animation lookup research”.
+- [ ] Keep entity Type/Subtype, GOOL numeric ID, GOOL NSF EID, Animation EID, and Model EID as distinct identifiers. Correct the current Properties UI's Type/EID conflation.
+- [ ] Add a Crash 2 Type + Subtype → Animation EID/frame mapping and resolve Animation → frame → linked Model for Zone Viewer rendering.
+- [ ] Render known entity visuals at their Zone positions; retain clear labeled markers for unmapped pairs or unresolved resources.
+- [ ] Add explicit setting-dependent variants only when their property/setting interpretation is source-confirmed and tested on real Crash 2 samples.
+- [ ] Validate mapped/unmapped entities, missing references, fixed-frame/playback behavior, and a settings-dependent variant against CrashEdit-RE.
+
 #### Zone structure and level-resource relationships
 
 - [ ] Research the overall Crash 2 Zone structure and identify the resources, metadata, and references that make up a playable level.
