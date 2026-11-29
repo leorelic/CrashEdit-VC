@@ -386,6 +386,18 @@ The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5
 - [ ] Add explicit setting-dependent variants only when their property/setting interpretation is source-confirmed and tested on real Crash 2 samples.
 - [ ] Validate mapped/unmapped entities, missing references, fixed-frame/playback behavior, and a settings-dependent variant against CrashEdit-RE.
 
+#### Zone Editor feature checklist (planned, ordered)
+
+1. **Show Entities in the 3D viewer — next implementation.** Resolve entity Type/Subtype through the Crash 2 visual mapping, then Animation/frame → Model, and draw resolved visuals at entity positions. Keep unknown/unresolved entities visible as markers. This is viewer visualization only; entity editing toolbars come later.
+2. **Entity Properties tab — planned.** Dock beside Properties in the bottom-right section. Include position(s), ID and Look-up ID, Depth Modifier, Type/Subtype, Arguments, Victims, Box count and Bonus box count, DDA section and DDA death count. Draw List Overrides are intentionally excluded. Edit Path/interpolation is a future feature, not part of the initial properties implementation.
+3. **Camera tab within Entity Properties — planned for selected Camera entities.** Include Sort List entry, camera mode, point distance, camera index/subindex, neighbors, exact camera position, neighbor flags/indexes/Zone index/link type, Field of View timeline and Field of View sections. Research and match CrashEdit-RE behavior before implementation.
+4. **Camera Load List and Draw List tabs — planned.** Preserve CrashEdit-RE content, ordering, and checks/validation behavior; verify against source and real samples before claiming parity.
+5. **Camera Extras tab — planned for all Camera entities.** Corresponds to the EntityBox Properties data in CrashEdit-RE; inspect and expose camera-extra fields/effects, including the second camera entity's additional effects (e.g. warp, rain, darkened view) and fields on the first camera entity. Do not assume the first camera's extras are irrelevant.
+6. **3D placement gizmo — planned.** Add X/Y/Z manipulation for easier entity/object placement. Shift enables incremental movement; Ctrl enables snapping an object on top of or next to another object, especially useful for boxes. Define snapping rules and avoid accidental selection/transform conflicts.
+7. **Real-time in-game Zone effects — later/future.** Render level effects in the viewer in real time after core Zone/entity rendering and data interpretation are established.
+
+Implementation is intentionally staged. Complete item 1 and validate it first; then research/implement the properties and camera data in small steps. Do not implement all checklist items as one change.
+
 #### Zone structure and level-resource relationships
 
 - [ ] Research the overall Crash 2 Zone structure and identify the resources, metadata, and references that make up a playable level.
