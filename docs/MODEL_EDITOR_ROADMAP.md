@@ -582,3 +582,9 @@ Still open:
 - [x] Roll back oversized screen-space radius and convex-hull outline after user testing showed distorted, boxy indicators.
 - [ ] Correct the 3D mesh fitting itself so stretched poses retain proper tapered proportions without screen-space inflation.
 - [ ] Validate with the user's stretched arm pose and multiple view angles before moving on.
+
+
+### Joint-guided fitted endpoint orientation
+- [x] Keep the current tapered 3D indicator shape/radius unchanged.
+- [x] Resolve per-frame PCA endpoint-order ambiguity against named joint connections before joint snapping.
+- [ ] Verify the stretched Cr10V pose and animation scrubbing in the native editor.
