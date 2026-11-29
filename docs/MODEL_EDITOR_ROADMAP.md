@@ -597,5 +597,5 @@ Still open:
 
 ### Elbow endpoint pairing beyond X=82
 - [x] Keep the restored `e6339f4` bone indicator shape and per-frame endpoint fitting.
-- [x] Replace greedy endpoint flips with connected-component-wide assignment (exact for components up to 20 bones).
+- [x] Replace greedy endpoint flips with connected-component-wide assignment (exact for components up to 16 bones).
 - [ ] Verify elbow crossing X=82 in the native editor; confirm no shape corruption or endpoint identity change.
