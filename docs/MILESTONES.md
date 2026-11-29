@@ -238,6 +238,12 @@ Clicking either fitted bone endpoint selects the vertices in that end region (ra
 - CI and in-app verification pending for commit `a9f6be7cca2f60ea72a9e94b00d6118a64d7a18c`.
 - Independent persistent joint endpoints are not yet implemented: fitted endpoints remain derived from assigned vertex regions. True endpoint/joint editing would require persistent endpoint coordinates and updating fitting, connected-bone snapping, serialization, and transform semantics. Keep this as a bounded follow-up; do not block Zone Editor on a full skeletal-rig rewrite.
 
+## Zones / Level Editing — active major focus (2026-11-30)
+
+With the Bone Rig phase user-confirmed complete, Zones / Level Editing is now the active major development category. Start with format/runtime research and representative Crash 2 Zone fixtures before broad editing. The initial research sequence is Zone structure and resource relationships, load/order/shared dependencies, boundaries and transitions, then the connected Scenery/Geometry and Type 4 SLST (Sort List) work. Expand the scope as additional Zone authoring systems are identified.
+
+The detailed breakdown and acceptance rules are in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5. Keep Model/Animation serializer limitations as separate followups; they are not a reason to defer Zone research.
+
 ## Major milestone — Bone Rig authoring and connected joints completed for now (2026-11-30)
 
 **User-confirmed complete and functioning perfectly:** Bone work is done for now. The user tested the final joint behavior, including the elbow crossing the previously failing X=82 threshold, and confirmed the bone indicators and connected-joint behavior now function perfectly.
