@@ -4922,7 +4922,11 @@ void EditorUI::drawAnimationViewer(){
    constexpr int ringCount=3,ringSides=4;
    const float ringT[ringCount]{0.30f,0.50f,0.70f};
    const float ringScale[ringCount]{0.62f,1.0f,0.62f};
-   AnimationPoint ring[ringCount][ringSides]{{AnimationPoint(0.0f,0.0f,0.0f)}};
+   AnimationPoint ring[ringCount][ringSides]{
+    {AnimationPoint(0,0,0),AnimationPoint(0,0,0),AnimationPoint(0,0,0),AnimationPoint(0,0,0)},
+    {AnimationPoint(0,0,0),AnimationPoint(0,0,0),AnimationPoint(0,0,0),AnimationPoint(0,0,0)},
+    {AnimationPoint(0,0,0),AnimationPoint(0,0,0),AnimationPoint(0,0,0),AnimationPoint(0,0,0)}
+   };
    ImVec2 projected[ringCount][ringSides];
    for(int ri=0;ri<ringCount;++ri)for(int si=0;si<ringSides;++si){
     const float angle=static_cast<float>(si)*1.57079632679f+0.78539816339f;
