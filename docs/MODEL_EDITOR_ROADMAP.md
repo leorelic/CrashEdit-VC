@@ -599,3 +599,20 @@ Still open:
 - [x] Keep the restored `e6339f4` bone indicator shape and per-frame endpoint fitting.
 - [x] Replace greedy endpoint flips with connected-component-wide assignment (exact for components up to 16 bones).
 - [ ] Verify elbow crossing X=82 in the native editor; confirm no shape corruption or endpoint identity change.
+
+## Bone Rig milestone closed — next major work is Zones (2026-11-30)
+
+**User-confirmed complete for now:** commit [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93) fixes the elbow endpoint-pairing issue beyond X=82. The user reports the bone work now functions perfectly. This confirmation supersedes the historical bone sections above that still say the endpoint crossing, joint interaction, or current bone workflow awaits user validation. Do not reopen or expand the Bone Rig scope unless the user asks.
+
+### Next major roadmap category: Zones / Level Editing
+
+Start with **research and format mapping**, not immediate broad editing:
+
+1. Identify the Crash 2 Zone structure and the resources, metadata, and references that make up a playable level.
+2. Map how Zones load, order, share, and depend on NSF/NSD entries and other level data.
+3. Document Zone boundaries, neighboring/connected Zones, transitions, and runtime loading/visibility rules.
+4. Trace Zone relationships to spawn/checkpoint data, cameras, scenery, geometry, level objects, and other resources.
+5. Continue into Scenery/Geometry and Type 4 **SLST (Sort List)** research as one connected sub-area: understand source/delta records, polygon ordering, camera-dependent sorting, and Zone/level-object rendering before designing any generator.
+6. Define safe geometry/topology serialization and the user workflow for scenery/geometry editing and level-object creation/import/conversion.
+
+The detailed unchecked Zone tasks remain in **“5. Zones / Level Editing — next major roadmap category”** above. The Model/Animation roadmap's existing work on variable-size Model serialization, shared TPAG/CLUT resolution, animated textures, and animation coordinate/Complex-format limitations remains separately listed; it is not the next major project stage after the user has closed Bone work.
