@@ -637,3 +637,11 @@ Start with **research and format mapping**, not immediate broad editing:
 6. Define safe geometry/topology serialization and the user workflow for scenery/geometry editing and level-object creation/import/conversion.
 
 The detailed unchecked Zone tasks remain in **“5. Zones / Level Editing — next major roadmap category”** above. The Model/Animation roadmap's existing work on variable-size Model serialization, shared TPAG/CLUT resolution, animated textures, and animation coordinate/Complex-format limitations remains separately listed; it is not the next major project stage after the user has closed Bone work.
+
+### Zone Viewer entity visibility — first pass implemented
+
+- [x] Draw a distinct cyan anchor at each entity's first position, with an on-view label showing entity ID and available Type/Subtype.
+- [x] Keep existing multi-position path guides and point markers.
+- [x] Render Zone guides/entities even when no linked scenery is available.
+- [ ] Resolve Type/Subtype to the Crash 2 visual mapping, then Animation/frame → linked Model, and render actual entity meshes. This is the next entity-visualization step; the anchor pass is not model rendering.
+- [ ] Validate projection/scale and visibility against representative CrashEdit-RE Zone samples and an in-game-tested level.
