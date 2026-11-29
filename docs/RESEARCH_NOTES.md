@@ -802,3 +802,9 @@ Implemented in the native viewport and editor-only bone sidecar:
 - The overlay is screen-space geometry between the fitted endpoints. Its prior half-width was capped relative to projected endpoint distance, making stretched bones appear as a thin ribbon.
 - Geometry update `6663124547097c8c0329f418dd51e4e37c0cf1de` uses a bounded width from projected vertex-region radius independent of endpoint length, plus a faceted octahedral silhouette for a Blender-like 3D impression. Endpoint fitting, joint snapping, selection markers, and playback pose remain unchanged.
 - Validate very long, short, nearly screen-vertical, and depth-oriented bones; confirm connected endpoints stay snapped and selected styling remains legible. If a bone projects to under 2 px, the overlay still skips it (existing behavior).
+
+
+## 3D bone mesh CI compile correction
+- Build #1592 failed on Ubuntu and macOS in `editor_ui.cpp`: range-for over the local fixed array was rejected in this context (`begin`/`end` not found), and `AnimationPoint` has no default constructor so the ring array could not be default-initialize.
+- Corrected normalization to an explicit indexed loop and fully initialized all 12 mesh ring points. Fix commits: `fe9b04cac332d17e47852f3409d58a22dcdca303` and `194b251862557fcb36ea1d1d3b152bbb27f52b67`.
+- Must confirm the new commit's full platform CI before considering the geometry ready for user testing.
