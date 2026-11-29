@@ -862,7 +862,7 @@ Implemented in the native viewport and editor-only bone sidecar:
 
 ## Zone Viewer entity-animation lookup research — 2026-11-30
 
-**Research checkpoint only — no Zone entity animation rendering implemented yet.** The first planned Zone Viewer addition is to resolve an entity's visual animation from its decoded Type/Subtype and render the corresponding Model/Animation resource at the entity's world position.
+**Research plus implementation follow-up — 2026-11-30.** The initial Zone entity animation render pass has now been implemented, but remains limited and requires in-app validation against CrashEdit-RE.
 
 ### CrashEdit-RE reference findings
 
@@ -878,7 +878,8 @@ Reference examined: [airumu/CrashEdit, branch `t/net9`](https://github.com/airum
 
 - The native Zone parser already retains entity `goolType` and `subtype` from properties `0xA9` / `0xAA`, and GOOL decoding already retains numeric GOOL `id`, state descriptors/references/hooks, and frame-group animation/model EIDs.
 - The current Properties UI labels `goolType` as “GOOL Type / EID” and attempts to find a GOOL entry by treating that numeric Type as an NSF EID. That conflates two different identifiers. Correct resolution should use the numeric Type/GOOL ID to find the GOOL identity (or the NSD GOOL map to resolve its EID), then use Type/Subtype visual metadata to select the animation. Keep Type, Subtype, GOOL ID, GOOL EID, Animation EID, and Model EID distinct in code/UI.
-- The Zone Viewer currently draws entity position/path guides but does not yet resolve/render entity Animation/Model visuals. The GOOL/Animation/Model decoders and renderer paths exist as building blocks, but there is no Zone entity visual lookup table or resolver in the current C++ viewer.
+- The Zone Viewer now resolves the first Crash 2 mapping (Type 0 / Subtype 0 → `Cr10V`) and renders using the selected animation frame's decoded vertex data plus the linked Model polygon stream. The implementation was corrected after the initial attempt incorrectly indexed animation vertices as if they were standalone model vertices.
+- The current pass also includes entities in linked neighboring Zones. It is not yet a complete port of CrashEdit-RE's AnimationRenderer: visual mapping coverage and texture/material/blend handling remain incomplete.
 
 ### Suggested implementation boundary (for the next task)
 
@@ -889,3 +890,15 @@ Reference examined: [airumu/CrashEdit, branch `t/net9`](https://github.com/airum
 5. Regression: test mapped and unmapped entities, missing Animation/Model references, invalid Type/Subtype, fixed-frame versus playback visuals, and at least one settings-dependent variant; compare positions/scale and visible geometry with CrashEdit-RE.
 
 This note records source behavior and an implementation plan; it does not authorize copying CrashEdit source code. Keep the native implementation independent and preserve unknown entity fields.
+
+
+### Zone entity render correction — 2026-11-30
+
+The first Zone entity mesh attempt was incorrect: it used model triangle indices directly against the animation frame's vertex array and therefore did not follow CrashEdit-RE's special animated-vertex addressing. Corrected the Type 0 / Subtype 0 (Cr10V) path to:
+
+- select the current frame of the linked Animation rather than always taking frame zero;
+- offset model polygon vertex indices by the frame's specialVertexCount, matching CrashEdit-RE's RenderAnimFrame / RenderFrame indexing;
+- apply the frame offsets in quarter-unit space and the model scale using CrashEdit-RE's ModelC1 * AnimC1 scale convention, with the renderer's Y/Z axis swap;
+- render the mapped entity in the selected Zone and direct linked neighboring Zones.
+
+Relevant reference: CrashEdit/Utils/OpenTK Integration/AnimationRenderer.cs and CrashEdit/Controls/3D/ZoneEntryViewer.cs. The current VC pass still uses its existing software-projected face path and vertex colors; texture page/material/blend parity and broad entity visual mappings are not complete. Native build and user-side visual validation are still required.
