@@ -560,3 +560,8 @@ Still open:
 - [x] Keep indicator thickness independent of endpoint distance so extreme joint stretches do not collapse the body into a ribbon.
 - [x] Add restrained screen-space facets to the octahedral bone silhouette while preserving fitted endpoint positions and playback behavior.
 - [ ] Verify long/short and depth-oriented poses in the native editor before closing the Bone Rig milestone.
+
+
+### 3D bone mesh build correction
+- [x] Replace unsupported range-for normalization with indexed iteration and explicitly initialize mesh ring points.
+- [ ] Confirm full CI passes on Windows, Linux, and macOS.
