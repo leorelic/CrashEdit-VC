@@ -851,3 +851,10 @@ Implemented in the native viewport and editor-only bone sidecar:
 - User correctly identified that the later per-frame endpoint flip cache regressed the improved bone indicators from fallback `e6339f4771a1f9a650ab937374c58e85dc7f699e`. The cache froze a resolved flip vector based on its first pose/edit state and could preserve an inappropriate endpoint ordering as the joint moved, causing the bone mesh to become corrupted again.
 - Restored `src/ui/editor_ui.cpp` and `src/ui/editor_ui.hpp` byte-for-byte to their contents at `e6339f4`; verified both files exactly match that fallback. This removes the cache experiment and keeps the joint-guided per-frame endpoint orientation fix from the fallback.
 - Restore commits: `d8d02484fbd638a2f771bece81a0d5b7916d615f` (cpp), `1b9395d659d9fd7adfc36a426a9bf9591abaa84e` (header). CI for these restoration commits must be checked before asking the user to test.
+
+
+## Joint endpoint assignment improvement at elbow X > 82 (2026-11-29)
+- User reports the restored `e6339f4` behavior is good except when moving the elbow joint past X=82; the current bone shape is explicitly correct and must not be changed.
+- The restored endpoint flip resolver used greedy coordinate descent (flip one bone at a time). This can settle in a local minimum when a connected component's best endpoint pairing requires multiple bones to flip together.
+- Commit `1797675b44b1c48eef078ed84eec4125928f020c` replaces that resolver with an exact joint-distance assignment for each connected component up to 20 bones (evaluates all 2^N endpoint flip combinations). Larger components use deterministic multi-start coordinate descent. It still computes current-frame PCA endpoints, chooses endpoint order from the joint graph, then snaps named joints; no indicator mesh/radius/rendering changes.
+- Validate elbow moves through X=82 and in both directions; verify the selected joint identity and shape remain stable, plus Y/Z drags and frame scrubbing. CI/native visual test required before closing this issue.
