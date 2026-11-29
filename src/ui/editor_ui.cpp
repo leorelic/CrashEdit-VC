@@ -4893,29 +4893,68 @@ void EditorUI::drawAnimationViewer(){
    const float nx=-dy/screenLength,ny=dx/screenLength;
    float projectedRadius=0.0f;
    for(const auto&p:points){const ImVec2 q=project(p.x,p.y,p.z);projectedRadius=std::max(projectedRadius,std::abs((q.x-a.x)*nx+(q.y-a.y)*ny));}
-   // Keep the cross-section independent of endpoint distance. The old
-   // screenLength-relative width collapsed into a long flat ribbon on heavily
-   // stretched poses. A bounded model-space fit gives a stable, bone-like body.
-   const float halfWidth=std::clamp(projectedRadius*0.58f,7.0f,30.0f);
-   auto at=[&](float t,float side,float width){return ImVec2(a.x+dx*t+nx*halfWidth*side*width,a.y+dy*t+ny*halfWidth*side*width);};
+   // Build the indicator as a real 3D tapered mesh around the fitted
+   // endpoint axis, then project each vertex. Unlike a screen-space ribbon,
+   // this cross-section rotates with the camera and remains volumetric.
    const bool selected=std::find(boneRigSelectedBones_.begin(),boneRigSelectedBones_.end(),static_cast<int>(bi))!=boneRigSelectedBones_.end();
    const ImU32 fill=selected?IM_COL32(255,190,75,245):IM_COL32(75,175,225,230);
    const ImU32 outline=IM_COL32(18,22,28,250);
-   const ImU32 sideFacet=selected?IM_COL32(190,112,38,235):IM_COL32(35,105,160,235);
-   const ImU32 lightFacet=selected?IM_COL32(255,218,145,235):IM_COL32(135,215,250,235);
-   // Octahedral silhouette: pointed ends and a stable broad mid-section.
-   ImVec2 shape[8]{
-    a,at(0.30f,1.0f,0.58f),at(0.50f,1.0f,1.0f),at(0.72f,1.0f,0.62f),
-    b,at(0.72f,-1.0f,0.62f),at(0.50f,-1.0f,1.0f),at(0.30f,-1.0f,0.58f)
+   const ImU32 sideA=selected?IM_COL32(190,112,38,235):IM_COL32(35,105,160,235);
+   const ImU32 sideB=selected?IM_COL32(255,218,145,235):IM_COL32(135,215,250,235);
+   float axis3[3]{tail.x-head.x,tail.y-head.y,tail.z-head.z};
+   const float axisLength=std::sqrt(axis3[0]*axis3[0]+axis3[1]*axis3[1]+axis3[2]*axis3[2]);
+   if(axisLength<1.0e-5f)continue;
+   for(float&v:axis3)v/=axisLength;
+   auto cross3=[](const float u[3],const float v[3],float out[3]){
+    out[0]=u[1]*v[2]-u[2]*v[1];out[1]=u[2]*v[0]-u[0]*v[2];out[2]=u[0]*v[1]-u[1]*v[0];
    };
-   boneOverlay->AddConvexPolyFilled(shape,8,fill);
-   // Add two restrained facets to give the flat overlay a 3D-ish volume.
-   ImVec2 darkFacet[4]{at(0.30f,1.0f,0.58f),at(0.50f,1.0f,1.0f),at(0.72f,1.0f,0.62f),b};
-   boneOverlay->AddConvexPolyFilled(darkFacet,4,sideFacet);
-   ImVec2 brightFacet[3]{a,at(0.50f,0.0f,0.0f),at(0.50f,1.0f,1.0f)};
-   boneOverlay->AddConvexPolyFilled(brightFacet,3,lightFacet);
-   boneOverlay->AddPolyline(shape,8,outline,ImDrawFlags_Closed,selected?3.0f:2.0f);
-   boneOverlay->AddLine(at(0.20f,0.0f,0.0f),at(0.80f,0.0f,0.0f),IM_COL32(255,245,220,190),1.5f);
+   auto normalize3=[](float v[3]){
+    const float n=std::sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    if(n>1.0e-6f)for(float&x:v)x/=n;
+    return n;
+   };
+   // Pick a reference not parallel to the bone axis, then derive an
+   // orthonormal cross-section frame in model space.
+   float reference[3]{0.0f,1.0f,0.0f};
+   if(std::abs(axis3[1])>0.92f){reference[0]=1.0f;reference[1]=0.0f;reference[2]=0.0f;}
+   float side1[3]{},side2[3]{};cross3(axis3,reference,side1);normalize3(side1);cross3(axis3,side1,side2);normalize3(side2);
+   const float radius=std::clamp(maxRadial*0.48f,0.018f,0.14f);
+   constexpr int ringCount=3,ringSides=4;
+   const float ringT[ringCount]{0.30f,0.50f,0.70f};
+   const float ringScale[ringCount]{0.62f,1.0f,0.62f};
+   AnimationPoint ring[ringCount][ringSides];
+   ImVec2 projected[ringCount][ringSides];
+   for(int ri=0;ri<ringCount;++ri)for(int si=0;si<ringSides;++si){
+    const float angle=static_cast<float>(si)*1.57079632679f+0.78539816339f;
+    const float u=std::cos(angle)*radius*ringScale[ri],v=std::sin(angle)*radius*ringScale[ri];
+    ring[ri][si]=AnimationPoint(head.x+axis3[0]*axisLength*ringT[ri]+side1[0]*u+side2[0]*v,
+                                head.y+axis3[1]*axisLength*ringT[ri]+side1[1]*u+side2[1]*v,
+                                head.z+axis3[2]*axisLength*ringT[ri]+side1[2]*u+side2[2]*v);
+    projected[ri][si]=project(ring[ri][si].x,ring[ri][si].y,ring[ri][si].z);
+   }
+   const ImVec2 tipA=project(head.x,head.y,head.z),tipB=project(tail.x,tail.y,tail.z);
+   auto tri=[&](const ImVec2&p0,const ImVec2&p1,const ImVec2&p2,ImU32 color){boneOverlay->AddTriangleFilled(p0,p1,p2,color);};
+   // Pointed end caps and the three 3D cross-section rings.
+   for(int si=0;si<ringSides;++si){
+    const int sj=(si+1)%ringSides;
+    tri(tipA,projected[0][si],projected[0][sj],sideB);
+    for(int ri=0;ri<ringCount-1;++ri){
+     tri(projected[ri][si],projected[ri+1][si],projected[ri+1][sj],(si&1)?sideA:fill);
+     tri(projected[ri][si],projected[ri+1][sj],projected[ri][sj],(si&1)?fill:sideB);
+    }
+    tri(projected[ringCount-1][si],tipB,projected[ringCount-1][sj],sideA);
+   }
+   // Wire the actual projected mesh, including depth-dependent edges.
+   for(int ri=0;ri<ringCount;++ri)for(int si=0;si<ringSides;++si){
+    const int sj=(si+1)%ringSides;
+    boneOverlay->AddLine(projected[ri][si],projected[ri][sj],outline,selected?2.4f:1.7f);
+    if(ri<ringCount-1)boneOverlay->AddLine(projected[ri][si],projected[ri+1][si],outline,selected?2.4f:1.7f);
+   }
+   for(int si=0;si<ringSides;++si){
+    boneOverlay->AddLine(tipA,projected[0][si],outline,1.5f);
+    boneOverlay->AddLine(projected[ringCount-1][si],tipB,outline,1.5f);
+   }
+   boneOverlay->AddLine(tipA,tipB,IM_COL32(255,245,220,190),1.5f);
    const bool headSelected=std::find(boneRigSelectedEndpoints_.begin(),boneRigSelectedEndpoints_.end(),std::pair<int,int>{static_cast<int>(bi),0})!=boneRigSelectedEndpoints_.end();
    const bool tailSelected=std::find(boneRigSelectedEndpoints_.begin(),boneRigSelectedEndpoints_.end(),std::pair<int,int>{static_cast<int>(bi),1})!=boneRigSelectedEndpoints_.end();
    boneOverlay->AddCircleFilled(a,headSelected?7.0f:5.0f,headSelected?IM_COL32(255,205,95,255):fill,20);
