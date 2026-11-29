@@ -4110,7 +4110,6 @@ void EditorUI::drawAnimationViewer(){
    }
    if(!changed)break;
   }
-   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi)if(boneEndpointFlip[bi])std::swap(fittedBoneEnds[bi][0],fittedBoneEnds[bi][1]);
    boneRigEndpointFlipCache_[endpointFlipCacheKey]=boneEndpointFlip;
   }
   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi)if(boneEndpointFlip[bi])std::swap(fittedBoneEnds[bi][0],fittedBoneEnds[bi][1]);
@@ -5622,6 +5621,7 @@ void EditorUI::drawBoneRigEditor(){
  const std::uint32_t modelEid=animation.isCrash3?frame.linkedModelEid:frame.modelEid;
  if(!Crash::isValidEid(modelEid)||!frame.verticesDecoded)return;
  if(boneRigModelEid_!=modelEid||boneRigAnimationEid_!=entry.eid){
+  boneRigEndpointFlipCache_.clear();
   boneRigModelEid_=modelEid;boneRigAnimationEid_=entry.eid;boneRigBones_.clear();boneRigJoints_.clear();boneRigSelectedEndpoints_.clear();boneRigSelectedBones_.clear();boneRigSelectedBone_=-1;boneRigConnectSourceBone_=-1;boneRigConnectSourceEndpoint_=-1;boneRigRotateMode_=false;
   const auto dataDirectory=std::filesystem::current_path()/"data";
   const auto bonePath=dataDirectory/(Crash::eidToEName(entry.eid)+"-bones.txt");
