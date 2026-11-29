@@ -1567,7 +1567,7 @@ void EditorUI::drawViewport(){
         if(colorIndices[ci]<model->colors.size()){const auto&color=model->colors[colorIndices[ci]];face.colors[ci]=IM_COL32(color.r,color.g,color.b,255);}
         else face.colors[ci]=IM_COL32(180,180,180,255);
        }
-       faces.push_back(face);++faceCount;++vertexCount;
+       faces.push_back(face);++faceCount;vertexCount+=3U;
       }
      }
     }
