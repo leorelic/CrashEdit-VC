@@ -4918,7 +4918,12 @@ void EditorUI::drawAnimationViewer(){
    float reference[3]{0.0f,1.0f,0.0f};
    if(std::abs(axis3[1])>0.92f){reference[0]=1.0f;reference[1]=0.0f;reference[2]=0.0f;}
    float side1[3]{},side2[3]{};cross3(axis3,reference,side1);normalize3(side1);cross3(axis3,side1,side2);normalize3(side2);
-   const float radius=std::clamp(maxRadial*0.48f,0.018f,0.14f);
+   const float midpointDepth=std::max(0.05f,sceneDistance_-((head.y+tail.y)*0.5f-sceneTargetY_)*std::sin(scenePitch_)-(((head.x+tail.x)*0.5f-sceneTargetX_)*std::sin(sceneYaw_)+((head.z+tail.z)*0.5f-sceneTargetZ_)*std::cos(sceneYaw_))*std::cos(scenePitch_));
+   const float focal=canvasSize.y*0.5f/std::tan(0.785398163f*0.5f);
+   // Respect the assigned vertex group's projected size, with a readable
+   // minimum cross-section so stretched poses do not collapse visually.
+   const float screenRadiusWorld=projectedRadius*0.90f*midpointDepth/focal;
+   const float radius=std::clamp(std::max(maxRadial*0.48f,screenRadiusWorld),0.018f,0.26f);
    constexpr int ringCount=3,ringSides=4;
    const float ringT[ringCount]{0.30f,0.50f,0.70f};
    const float ringScale[ringCount]{0.62f,1.0f,0.62f};
@@ -4948,17 +4953,20 @@ void EditorUI::drawAnimationViewer(){
     }
     tri(projected[ringCount-1][si],tipB,projected[ringCount-1][sj],sideA);
    }
-   // Wire the actual projected mesh, including depth-dependent edges.
-   for(int ri=0;ri<ringCount;++ri)for(int si=0;si<ringSides;++si){
-    const int sj=(si+1)%ringSides;
-    boneOverlay->AddLine(projected[ri][si],projected[ri][sj],outline,selected?2.4f:1.7f);
-    if(ri<ringCount-1)boneOverlay->AddLine(projected[ri][si],projected[ri+1][si],outline,selected?2.4f:1.7f);
-   }
-   for(int si=0;si<ringSides;++si){
-    boneOverlay->AddLine(tipA,projected[0][si],outline,1.5f);
-    boneOverlay->AddLine(projected[ringCount-1][si],tipB,outline,1.5f);
-   }
-   boneOverlay->AddLine(tipA,tipB,IM_COL32(255,245,220,190),1.5f);
+   // Draw only the convex outside silhouette. Internal mesh edges created
+   // a distracting wire cage, most noticeable when a bone is stretched.
+   std::vector<ImVec2> silhouette;
+   silhouette.reserve(2+ringCount*ringSides);
+   silhouette.push_back(tipA);silhouette.push_back(tipB);
+   for(int ri=0;ri<ringCount;++ri)for(int si=0;si<ringSides;++si)silhouette.push_back(projected[ri][si]);
+   std::sort(silhouette.begin(),silhouette.end(),[](const ImVec2&p,const ImVec2&q){return p.x==q.x?p.y<q.y:p.x<q.x;});
+   auto turn=[](const ImVec2&a,const ImVec2&b,const ImVec2&c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);};
+   std::vector<ImVec2> hull;hull.reserve(silhouette.size()*2);
+   for(const auto&p:silhouette){while(hull.size()>=2&&turn(hull[hull.size()-2],hull.back(),p)<=0.0f)hull.pop_back();hull.push_back(p);}
+   const std::size_t lowerSize=hull.size();
+   for(auto it=silhouette.rbegin()+1;it!=silhouette.rend();++it){while(hull.size()>lowerSize&&turn(hull[hull.size()-2],hull.back(),*it)<=0.0f)hull.pop_back();hull.push_back(*it);}
+   if(hull.size()>1)hull.pop_back();
+   boneOverlay->AddPolyline(hull.data(),static_cast<int>(hull.size()),outline,ImDrawFlags_Closed,selected?2.4f:1.7f);
    const bool headSelected=std::find(boneRigSelectedEndpoints_.begin(),boneRigSelectedEndpoints_.end(),std::pair<int,int>{static_cast<int>(bi),0})!=boneRigSelectedEndpoints_.end();
    const bool tailSelected=std::find(boneRigSelectedEndpoints_.begin(),boneRigSelectedEndpoints_.end(),std::pair<int,int>{static_cast<int>(bi),1})!=boneRigSelectedEndpoints_.end();
    boneOverlay->AddCircleFilled(a,headSelected?7.0f:5.0f,headSelected?IM_COL32(255,205,95,255):fill,20);
