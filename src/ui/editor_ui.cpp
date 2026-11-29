@@ -4910,7 +4910,7 @@ void EditorUI::drawAnimationViewer(){
    };
    auto normalize3=[](float v[3]){
     const float n=std::sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
-    if(n>1.0e-6f)for(float&x:v)x/=n;
+    if(n>1.0e-6f)for(int k=0;k<3;++k)v[k]/=n;
     return n;
    };
    // Pick a reference not parallel to the bone axis, then derive an
