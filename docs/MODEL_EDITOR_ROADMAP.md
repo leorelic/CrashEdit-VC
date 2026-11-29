@@ -565,3 +565,8 @@ Still open:
 ### 3D bone mesh build correction
 - [x] Replace unsupported range-for normalization with indexed iteration and explicitly initialize mesh ring points.
 - [ ] Confirm full CI passes on Windows, Linux, and macOS.
+
+
+### Follow-up 3D mesh compile fix
+- [x] Replace the range-for over the decayed `float v[3]` parameter in `normalize3` with indexed normalization.
+- [ ] Confirm CI on all supported platforms.
