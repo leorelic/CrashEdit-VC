@@ -4086,9 +4086,8 @@ void EditorUI::drawAnimationViewer(){
    const auto&ends=fittedBoneEnds[static_cast<std::size_t>(boneIndex)];
    return ends[static_cast<std::size_t>(flipped?1-endpoint:endpoint)];
   };
+  std::vector<unsigned char> inComponent(fittedBoneEnds.size(),0);
   auto componentJointCost=[&](const std::vector<std::size_t>&component,const std::vector<unsigned char>&flips)->double{
-   std::vector<unsigned char> inComponent(fittedBoneEnds.size(),0);
-   for(const auto bi:component)inComponent[bi]=1;
    double cost=0.0;
    for(const auto&joint:boneRigJoints_){
     if(joint.boneA<0||joint.boneB<0||joint.endpointA<0||joint.endpointA>1||joint.endpointB<0||joint.endpointB>1)continue;
@@ -4106,9 +4105,10 @@ void EditorUI::drawAnimationViewer(){
    if(visitedBone[root]||!fittedBoneEndsValid[root]||jointAdjacency[root].empty())continue;
    std::vector<std::size_t> component;component.push_back(root);visitedBone[root]=1;
    for(std::size_t cursor=0;cursor<component.size();++cursor)for(const auto next:jointAdjacency[component[cursor]])if(!visitedBone[next]){visitedBone[next]=1;component.push_back(next);}
+   for(const auto bi:component)inComponent[bi]=1;
    std::vector<unsigned char> trial=boneEndpointFlip,best=boneEndpointFlip;
    double bestCost=std::numeric_limits<double>::max();
-   if(component.size()<=20U){
+   if(component.size()<=16U){
     const std::uint64_t assignmentCount=std::uint64_t{1}<<component.size();
     for(std::uint64_t mask=0;mask<assignmentCount;++mask){
      for(std::size_t bit=0;bit<component.size();++bit)trial[component[bit]]=static_cast<unsigned char>((mask>>bit)&1U);
@@ -4134,7 +4134,7 @@ void EditorUI::drawAnimationViewer(){
      if(cost<bestCost){bestCost=cost;for(const auto bi:component)best[bi]=trial[bi];}
     }
    }
-   for(const auto bi:component)boneEndpointFlip[bi]=best[bi];
+   for(const auto bi:component){boneEndpointFlip[bi]=best[bi];inComponent[bi]=0;}
   }
   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi)if(boneEndpointFlip[bi])std::swap(fittedBoneEnds[bi][0],fittedBoneEnds[bi][1]);
   // Resolve each named joint against this frame's fitted endpoint positions.
