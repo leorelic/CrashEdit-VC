@@ -570,3 +570,9 @@ Still open:
 ### Follow-up 3D mesh compile fix
 - [x] Replace the range-for over the decayed `float v[3]` parameter in `normalize3` with indexed normalization.
 - [ ] Confirm CI on all supported platforms.
+
+
+### Stretched bone visualization cleanup
+- [x] Remove internal mesh wire cage; outline the projected convex silhouette only.
+- [x] Derive readable mesh radius from the projected assigned-vertex region and midpoint perspective depth.
+- [ ] Verify stretched and bent poses in native editor before closing bone visualizer work.
