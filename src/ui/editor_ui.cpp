@@ -4904,7 +4904,7 @@ void EditorUI::drawAnimationViewer(){
    float axis3[3]{tail.x-head.x,tail.y-head.y,tail.z-head.z};
    const float axisLength=std::sqrt(axis3[0]*axis3[0]+axis3[1]*axis3[1]+axis3[2]*axis3[2]);
    if(axisLength<1.0e-5f)continue;
-   for(float&v:axis3)v/=axisLength;
+   for(int k=0;k<3;++k)axis3[k]/=axisLength;
    auto cross3=[](const float u[3],const float v[3],float out[3]){
     out[0]=u[1]*v[2]-u[2]*v[1];out[1]=u[2]*v[0]-u[0]*v[2];out[2]=u[0]*v[1]-u[1]*v[0];
    };
@@ -4922,7 +4922,7 @@ void EditorUI::drawAnimationViewer(){
    constexpr int ringCount=3,ringSides=4;
    const float ringT[ringCount]{0.30f,0.50f,0.70f};
    const float ringScale[ringCount]{0.62f,1.0f,0.62f};
-   AnimationPoint ring[ringCount][ringSides];
+   AnimationPoint ring[ringCount][ringSides]{{AnimationPoint(0.0f,0.0f,0.0f)}};
    ImVec2 projected[ringCount][ringSides];
    for(int ri=0;ri<ringCount;++ri)for(int si=0;si<ringSides;++si){
     const float angle=static_cast<float>(si)*1.57079632679f+0.78539816339f;
