@@ -839,3 +839,9 @@ Implemented in the native viewport and editor-only bone sidecar:
 - Cause: joint-graph PCA endpoint flip optimization was recomputed every viewport frame from current endpoint-distance cost. Dragging a joint changes that cost, and can make the optimizer switch the fitted Head/Tail orientation mid-drag even though the selected endpoint identity is unchanged.
 - Commit `0283397495319a588c2872be8db915dbcac7883e` caches the resolved endpoint flip vector per animation entry/frame after its initial graph-based resolution. Subsequent edits on that frame reuse the same orientation, so moving the joint cannot cause a cost-driven endpoint flip. Cache clears when the rig/model/animation reloads; the 3D indicator shape and joint snapping are unchanged.
 - This is a targeted stability fix; verify dragging the elbow toward Crash's body, then away and along Y/Z, and scrub frames. If it worsens the rig, revert to `e6339f4` as user requested.
+
+
+### Build correction for endpoint orientation cache (2026-11-29)
+- CI for `7e706abacfd3617f8c85ee05ab78296194ec8c82` failed on all platforms because the cache-key expression referenced an out-of-scope `entry.eid` in the viewport draw function.
+- Commit `68977b4ab97dacf92138a263ac733b9e2afe8ce7` replaces that with the active animation entry index plus pose frame. The rig cache is already cleared when the active rig/animation changes, so the key stays scoped to the currently loaded animation.
+- Rebuild CI for the correction is pending; do not claim build success until green.
