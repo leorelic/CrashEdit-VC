@@ -643,6 +643,7 @@ The detailed unchecked Zone tasks remain in **“5. Zones / Level Editing — ne
 - [x] Draw a distinct cyan anchor at each entity's first position, with an on-view label showing entity ID and available Type/Subtype.
 - [x] Keep existing multi-position path guides and point markers.
 - [x] Render Zone guides/entities even when no linked scenery is available.
-- [x] Add the first explicit Crash 2 mesh mapping: Type 0 / Subtype 0 → `Cr10V`, render its first decoded Animation frame through the linked Model as solid vertex-colored geometry.
-- [ ] Expand the researched Type/Subtype table, fixed-frame choices, settings-dependent variants, and model texture/material handling. The current mesh pass is intentionally limited to the player mapping and first frame; it is not full CrashEdit-RE parity.
+- [x] Resolve Type 0 / Subtype 0 → `Cr10V` and render using the linked Animation frame vertex data plus its linked Model polygon stream (not a static model-only mesh); select the current animation frame.
+- [x] Include linked neighboring Zones in the entity visual render pass, alongside their already-linked scenery.
+- [ ] Port the full researched Type/Subtype table, fixed-frame choices, settings-dependent variants, and CrashEdit-RE-equivalent texture/material/blend handling. Current entity visuals are still a limited Type 0 / Subtype 0 pass and do not yet equal full renderer parity.
 - [ ] Validate projection/scale and visibility against representative CrashEdit-RE Zone samples and an in-game-tested level.
