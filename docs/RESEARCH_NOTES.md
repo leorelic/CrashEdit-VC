@@ -813,3 +813,9 @@ Implemented in the native viewport and editor-only bone sidecar:
 ## Follow-up CI failure: array parameter range-for
 - CI run #1598 (`46285225205`) failed on all three platforms at `editor_ui.cpp:4913`. The remaining range-for was inside `normalize3(float v[3])`; function parameters declared as arrays decay to pointers, so `begin`/`end` cannot be found and MSVC also rejects the syntax.
 - Replaced that loop with `for (int k=0; k<3; ++k) v[k] /= n;` in fix commit `d9722ef92d8a63f411d7f621d34abeff4d1ca2f5`. The earlier fix only corrected the axis array loop and had missed this helper loop.
+
+
+## Bone indicator stretched-pose readability (2026-11-29)
+- User screenshots show the projected 3D indicator still visually fails in stretched poses: the overlay displays all internal mesh edges as a black triangulated cage, and the cross-section becomes too narrow relative to the projected assigned-vertex region.
+- Commit `37068de90e1d769dd1ce95b3d83c2d3a9fa9185d` increases screen-space-informed radius (using projected vertex-group width converted to model units at midpoint depth) and replaces internal wireframe edges with a convex-hull silhouette outline. The 3D filled facets and fitted endpoint/joint positions remain intact.
+- Validate bent and fully stretched arm poses from multiple camera angles; check that the hull remains clean and endpoint markers are unobstructed.
