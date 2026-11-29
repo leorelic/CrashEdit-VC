@@ -808,3 +808,8 @@ Implemented in the native viewport and editor-only bone sidecar:
 - Build #1592 failed on Ubuntu and macOS in `editor_ui.cpp`: range-for over the local fixed array was rejected in this context (`begin`/`end` not found), and `AnimationPoint` has no default constructor so the ring array could not be default-initialize.
 - Corrected normalization to an explicit indexed loop and fully initialized all 12 mesh ring points. Fix commits: `fe9b04cac332d17e47852f3409d58a22dcdca303` and `194b251862557fcb36ea1d1d3b152bbb27f52b67`.
 - Must confirm the new commit's full platform CI before considering the geometry ready for user testing.
+
+
+## Follow-up CI failure: array parameter range-for
+- CI run #1598 (`46285225205`) failed on all three platforms at `editor_ui.cpp:4913`. The remaining range-for was inside `normalize3(float v[3])`; function parameters declared as arrays decay to pointers, so `begin`/`end` cannot be found and MSVC also rejects the syntax.
+- Replaced that loop with `for (int k=0; k<3; ++k) v[k] /= n;` in fix commit `d9722ef92d8a63f411d7f621d34abeff4d1ca2f5`. The earlier fix only corrected the axis array loop and had missed this helper loop.
