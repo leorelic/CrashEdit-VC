@@ -4893,18 +4893,29 @@ void EditorUI::drawAnimationViewer(){
    const float nx=-dy/screenLength,ny=dx/screenLength;
    float projectedRadius=0.0f;
    for(const auto&p:points){const ImVec2 q=project(p.x,p.y,p.z);projectedRadius=std::max(projectedRadius,std::abs((q.x-a.x)*nx+(q.y-a.y)*ny));}
-   const float halfWidth=std::clamp(projectedRadius*0.72f,4.0f,std::max(4.0f,screenLength*0.24f));
+   // Keep the cross-section independent of endpoint distance. The old
+   // screenLength-relative width collapsed into a long flat ribbon on heavily
+   // stretched poses. A bounded model-space fit gives a stable, bone-like body.
+   const float halfWidth=std::clamp(projectedRadius*0.58f,7.0f,30.0f);
    auto at=[&](float t,float side,float width){return ImVec2(a.x+dx*t+nx*halfWidth*side*width,a.y+dy*t+ny*halfWidth*side*width);};
    const bool selected=std::find(boneRigSelectedBones_.begin(),boneRigSelectedBones_.end(),static_cast<int>(bi))!=boneRigSelectedBones_.end();
    const ImU32 fill=selected?IM_COL32(255,190,75,245):IM_COL32(75,175,225,230);
    const ImU32 outline=IM_COL32(18,22,28,250);
-   ImVec2 shape[10]{
-    a,at(0.16f,1.0f,0.45f),at(0.42f,1.0f,1.0f),at(0.72f,1.0f,0.72f),at(0.94f,1.0f,0.22f),
-    b,at(0.94f,-1.0f,0.22f),at(0.72f,-1.0f,0.72f),at(0.42f,-1.0f,1.0f),at(0.16f,-1.0f,0.45f)
+   const ImU32 sideFacet=selected?IM_COL32(190,112,38,235):IM_COL32(35,105,160,235);
+   const ImU32 lightFacet=selected?IM_COL32(255,218,145,235):IM_COL32(135,215,250,235);
+   // Octahedral silhouette: pointed ends and a stable broad mid-section.
+   ImVec2 shape[8]{
+    a,at(0.30f,1.0f,0.58f),at(0.50f,1.0f,1.0f),at(0.72f,1.0f,0.62f),
+    b,at(0.72f,-1.0f,0.62f),at(0.50f,-1.0f,1.0f),at(0.30f,-1.0f,0.58f)
    };
-   boneOverlay->AddConvexPolyFilled(shape,10,fill);
-   boneOverlay->AddPolyline(shape,10,outline,ImDrawFlags_Closed,selected?3.0f:2.0f);
-   boneOverlay->AddLine(at(0.20f,0.0f,0.0f),at(0.82f,0.0f,0.0f),IM_COL32(255,245,220,190),1.5f);
+   boneOverlay->AddConvexPolyFilled(shape,8,fill);
+   // Add two restrained facets to give the flat overlay a 3D-ish volume.
+   ImVec2 darkFacet[4]{at(0.30f,1.0f,0.58f),at(0.50f,1.0f,1.0f),at(0.72f,1.0f,0.62f),b};
+   boneOverlay->AddConvexPolyFilled(darkFacet,4,sideFacet);
+   ImVec2 brightFacet[3]{a,at(0.50f,0.0f,0.0f),at(0.50f,1.0f,1.0f)};
+   boneOverlay->AddConvexPolyFilled(brightFacet,3,lightFacet);
+   boneOverlay->AddPolyline(shape,8,outline,ImDrawFlags_Closed,selected?3.0f:2.0f);
+   boneOverlay->AddLine(at(0.20f,0.0f,0.0f),at(0.80f,0.0f,0.0f),IM_COL32(255,245,220,190),1.5f);
    const bool headSelected=std::find(boneRigSelectedEndpoints_.begin(),boneRigSelectedEndpoints_.end(),std::pair<int,int>{static_cast<int>(bi),0})!=boneRigSelectedEndpoints_.end();
    const bool tailSelected=std::find(boneRigSelectedEndpoints_.begin(),boneRigSelectedEndpoints_.end(),std::pair<int,int>{static_cast<int>(bi),1})!=boneRigSelectedEndpoints_.end();
    boneOverlay->AddCircleFilled(a,headSelected?7.0f:5.0f,headSelected?IM_COL32(255,205,95,255):fill,20);
