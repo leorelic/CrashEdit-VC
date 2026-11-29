@@ -554,3 +554,9 @@ Implemented in the current native editor pass:
 Still open:
 - [ ] Add independently authored per-frame endpoint coordinate overrides and direct shared-joint gizmo editing. Current endpoint editing operates through the existing frame-specific vertex groups and fitted endpoint calculation.
 - [ ] User-test the Cr10V arm case, point-only picking, transforms, joint connection/disconnection, and sidecar save/reopen. Do not mark the Bone Rig milestone complete or move to Zones until these are verified.
+
+
+### Bone indicator stretch robustness
+- [x] Keep indicator thickness independent of endpoint distance so extreme joint stretches do not collapse the body into a ribbon.
+- [x] Add restrained screen-space facets to the octahedral bone silhouette while preserving fitted endpoint positions and playback behavior.
+- [ ] Verify long/short and depth-oriented poses in the native editor before closing the Bone Rig milestone.
