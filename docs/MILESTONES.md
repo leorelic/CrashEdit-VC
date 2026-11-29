@@ -258,8 +258,8 @@ This user-confirmed result supersedes earlier roadmap notes that marked the elbo
 
 Zones / Level Editing is the active focus. The detailed ordered checklist is in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5, “Zone Editor feature checklist (planned, ordered)”.
 
-- **Implemented first pass:** Zone Viewer now shows distinct entity anchor markers and labels (ID plus available Type/Subtype), keeps the entity path guides, and displays guides even without linked scenery. This is marker/label visibility, not yet the actual animated model mesh.
-- **Next implementation:** resolve Type/Subtype through the Crash 2 visual table and render Animation/frame → linked Model meshes; retain markers for unresolved mappings.
+- **Implemented first pass:** Zone Viewer now shows distinct entity anchor markers and labels (ID plus available Type/Subtype), keeps the entity path guides, and displays guides even without linked scenery. The first mapped mesh is also rendered: Type 0 / Subtype 0 resolves to `Cr10V` and draws the first decoded frame using linked Model geometry. This is a narrow initial mapping, not the full visual table, animation playback, or textured/material-complete entity rendering.
+- **Next implementation:** expand Type/Subtype mappings and support fixed-frame/settings variants, then add proper model texture/material rendering and animation-frame selection; retain markers for unresolved mappings.
 - **Planned next phases:** docked Entity Properties; Camera tab and camera neighbor/FOV data; Load List and Draw List tabs with CrashEdit-RE parity; Camera Extras; XYZ placement gizmo with Shift incremental movement and Ctrl snapping.
 - **Later:** real-time in-game Zone effects in the viewer.
 - Edit Path/interpolation is a future property feature. Draw List Overrides are explicitly out of scope.
