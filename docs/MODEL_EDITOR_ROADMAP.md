@@ -588,3 +588,8 @@ Still open:
 - [x] Keep the current tapered 3D indicator shape/radius unchanged.
 - [x] Resolve per-frame PCA endpoint-order ambiguity against named joint connections before joint snapping.
 - [ ] Verify the stretched Cr10V pose and animation scrubbing in the native editor.
+
+
+### Direction-dependent joint drag stability
+- [x] Cache the graph-resolved endpoint orientation per animation frame so moving a joint cannot cause endpoint flip optimization to reverse mid-drag.
+- [ ] Test elbow drag toward the body (reported failing direction), plus away, Y/Z, and animation frame scrubbing.
