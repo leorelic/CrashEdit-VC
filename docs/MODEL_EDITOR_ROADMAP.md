@@ -373,9 +373,9 @@ Implementation trail: `10d07b5` added six-face selection and transforms; `f058b2
 - [x] Validate extracted real-sample entry save/reload and decoded-data stability for both pairs. [ ] Still validate full NSF/NSD archive behavior, original-game loading, texture-page/CLUT resolution, chained animated-texture edge cases, missing references, and malformed resource boundaries.
 - [x] Keep Crash 2 as the acceptance target; Crash 3-specific model/frame behavior remains a separate compatibility pass.
 
-### 5. Zones / Level Editing — next major roadmap category
+### 5. Zones / Level Editing — active major focus (2026-11-30)
 
-This is the next broad development focus after the Bone Rig and per-frame posing workflow reaches its exit condition. **Zones / Level Editing is substantially broader than Scenery / Geometry Editing.** Scenery and Geometry are important sub-areas within the Zone workflow, not the definition of the entire category. The exact feature breakdown will grow as we research the formats and runtime behavior; do not prematurely constrain this category to the currently known tasks.
+The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93)); Zones / Level Editing is now the active broad development focus. **Zones / Level Editing is substantially broader than Scenery / Geometry Editing.** Scenery and Geometry are important sub-areas within the Zone workflow, not the definition of the entire category. The exact feature breakdown will grow as we research the formats and runtime behavior; do not prematurely constrain this category to the currently known tasks.
 
 #### Zone structure and level-resource relationships
 
