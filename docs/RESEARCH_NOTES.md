@@ -832,3 +832,10 @@ Implemented in the native viewport and editor-only bone sidecar:
 - Root cause found in `drawBoneRigEditor`: fitted endpoints are recomputed from per-frame PCA. PCA returns an unoriented axis, and the seed/dominant covariance axis can change with pose, effectively swapping endpoint 0/1. Named joints then snap the wrong ends together, pulling/positioning indicators incorrectly.
 - Commit `ad5c0e71c29aa7be2150e979d606df68161d10db` resolves endpoint flip ambiguities per frame using the named-joint graph's endpoint-distance objective before applying shared joint positions. The existing 3D indicator mesh and radius calculation are unchanged.
 - Validate the user's stretched Cr10V arm pose, scrub across frames, and verify connected endpoints remain joined without endpoint identity jumping. CI/native visual validation still required.
+
+
+## Direction-dependent joint drag endpoint stability (2026-11-29)
+- User reports joint selection and fitted endpoint placement now behave much better, but dragging the elbow toward Crash's body (rightward in their view) corrupts the indicator; moving it away/vertically remains stable. They explicitly designate `e6339f4771a1f9a650ab937374c58e85dc7f699e` as fallback.
+- Cause: joint-graph PCA endpoint flip optimization was recomputed every viewport frame from current endpoint-distance cost. Dragging a joint changes that cost, and can make the optimizer switch the fitted Head/Tail orientation mid-drag even though the selected endpoint identity is unchanged.
+- Commit `0283397495319a588c2872be8db915dbcac7883e` caches the resolved endpoint flip vector per animation entry/frame after its initial graph-based resolution. Subsequent edits on that frame reuse the same orientation, so moving the joint cannot cause a cost-driven endpoint flip. Cache clears when the rig/model/animation reloads; the 3D indicator shape and joint snapping are unchanged.
+- This is a targeted stability fix; verify dragging the elbow toward Crash's body, then away and along Y/Z, and scrub frames. If it worsens the rig, revert to `e6339f4` as user requested.
