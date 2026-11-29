@@ -795,3 +795,10 @@ Implemented in the native viewport and editor-only bone sidecar:
 - Bone sidecars now write `CRASHEDIT_BONES 3`, including joint records. Versions 1 and 2 remain readable; existing vertex assignments and frame edit data are retained. Joint records are included in undo/redo snapshots and are cleaned/remapped when bones are deleted.
 
 **Still pending before calling the rig complete:** independently authored endpoint coordinate overrides (rather than only the current per-frame fitted positions), direct joint gizmo editing as a shared point rather than editing the fitted end-region vertex subset, and in-app testing of connect/disconnect, two-point selection, transforms, and sidecar save/reopen on Cr10V. The current implementation is a first interaction milestone; CI success is not a substitute for the user's viewport test.
+
+
+## Bone indicator stretch robustness (2026-11-29)
+- User confirmed endpoint joints, selection, and sidecar persistence are working; remaining blocker is the visual body distorting when endpoints are far apart.
+- The overlay is screen-space geometry between the fitted endpoints. Its prior half-width was capped relative to projected endpoint distance, making stretched bones appear as a thin ribbon.
+- Geometry update `6663124547097c8c0329f418dd51e4e37c0cf1de` uses a bounded width from projected vertex-region radius independent of endpoint length, plus a faceted octahedral silhouette for a Blender-like 3D impression. Endpoint fitting, joint snapping, selection markers, and playback pose remain unchanged.
+- Validate very long, short, nearly screen-vertical, and depth-oriented bones; confirm connected endpoints stay snapped and selected styling remains legible. If a bone projects to under 2 px, the overlay still skips it (existing behavior).
