@@ -598,7 +598,7 @@ Still open:
 ### Elbow endpoint pairing beyond X=82
 - [x] Keep the restored `e6339f4` bone indicator shape and per-frame endpoint fitting.
 - [x] Replace greedy endpoint flips with connected-component-wide assignment (exact for components up to 16 bones).
-- [ ] Verify elbow crossing X=82 in the native editor; confirm no shape corruption or endpoint identity change.
+- [x] User-confirmed in commit [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93): elbow crosses X=82 with no shape corruption or endpoint identity change.
 
 ## Bone Rig milestone closed — next major work is Zones (2026-11-30)
 
