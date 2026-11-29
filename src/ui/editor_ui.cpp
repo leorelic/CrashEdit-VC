@@ -1546,6 +1546,7 @@ void EditorUI::drawViewport(){
   struct OverlayMarker{Projected p;ImU32 color;float radius;};
   std::vector<OverlaySegment> overlaySegments;
   std::vector<OverlayMarker> overlayMarkers;
+  std::vector<std::pair<Projected,std::string>> entityLabels;
   bool gpuOverlayRendered=false;
   auto addOverlaySegment=[&](Projected a,Projected b,ImU32 color,float width){
    if(a.depth>0.05f&&b.depth>0.05f)overlaySegments.push_back({a,b,color,width});
@@ -1564,6 +1565,14 @@ void EditorUI::drawViewport(){
     for(const auto&p:entity.positions)path.push_back(project({origin.x+float(p.x)/100.0f,origin.y+float(p.y)/100.0f,origin.z+float(p.z)/100.0f}));
     for(std::size_t pi=1;pi<path.size();++pi)addOverlaySegment(path[pi-1],path[pi],IM_COL32(245,190,75,220),1.8f);
     for(const auto&q:path)addOverlayMarker(q,IM_COL32(245,190,75,255),4.0f);
+    if(!path.empty()){
+     const ImU32 entityColor=IM_COL32(80,220,245,255);
+     addOverlayMarker(path.front(),entityColor,6.0f);
+     std::string label="Entity "+std::to_string(entity.hasId?entity.id:static_cast<std::int32_t>(i-static_cast<std::size_t>(zone->cameraCount)));
+     if(entity.hasGoolType)label+="  T"+std::to_string(entity.goolType);
+     if(entity.hasSubtype)label+="/S"+std::to_string(entity.subtype);
+     entityLabels.emplace_back(path.front(),std::move(label));
+    }
    }
    for(int i=0;i+2<zone->cameraCount&&static_cast<std::size_t>(i+2)<zone->entities.size();i+=3){
     const auto&camera=zone->entities[static_cast<std::size_t>(i)];std::vector<Projected> path;path.reserve(camera.positions.size());
@@ -1859,6 +1868,7 @@ void EditorUI::drawViewport(){
    for(const auto&line:overlaySegments)dl->AddLine(ImVec2(line.a.x,line.a.y),ImVec2(line.b.x,line.b.y),line.color,line.width);
    for(const auto&marker:overlayMarkers)dl->AddCircleFilled(ImVec2(marker.p.x,marker.p.y),marker.radius,marker.color);
   }
+  for(const auto&entityLabel:entityLabels){const auto&p=entityLabel.first;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;dl->AddText(ImVec2(p.x+8.0f,p.y-9.0f),IM_COL32(80,220,245,255),entityLabel.second.c_str());}
   char stats[384];std::snprintf(stats,sizeof(stats),"Scenery: %zu | Vertices: %zu | Faces: %zu | Textured: %zu | TPAG OK: %zu | Missing: %zu | Distance: %.2f",sceneryCount,vertexCount,faceCount,texturedFaceCount,resolvedTexturePageCount,missingTexturePageCount,sceneDistance_);
   char performanceStats[384];std::snprintf(performanceStats,sizeof(performanceStats),"CPU scene build: %.2f ms | GPU submit (CPU): %.2f ms | Draw calls: %zu | Upload: %.1f KiB | Texture cache: %zu (%.2f MiB)",rendererDiagnostics.sceneBuildMs,rendererDiagnostics.gpuSubmitCpuMs,rendererDiagnostics.gpuDrawCalls,double(rendererDiagnostics.gpuUploadBytes)/1024.0,rendererDiagnostics.cachedTextureCount,double(rendererDiagnostics.cachedTextureBytes)/(1024.0*1024.0));
   const char* resourceLabel=zoneEntry?Crash::eidToEName(zoneEntry->eid).c_str():(sceneryEntry?Crash::eidToEName(sceneryEntry->eid).c_str():"No scenery selected");
