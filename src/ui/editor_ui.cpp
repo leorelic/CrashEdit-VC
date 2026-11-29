@@ -4095,12 +4095,7 @@ void EditorUI::drawAnimationViewer(){
    }
    return cost;
   };
-  const std::uint64_t endpointFlipCacheKey=(static_cast<std::uint64_t>(static_cast<std::uint32_t>(animationViewerEntry_))<<32U)|static_cast<std::uint32_t>(poseFrameIndex);
-  const auto cachedEndpointFlips=boneRigEndpointFlipCache_.find(endpointFlipCacheKey);
-  if(cachedEndpointFlips!=boneRigEndpointFlipCache_.end()&&cachedEndpointFlips->second.size()==boneEndpointFlip.size()){
-   boneEndpointFlip=cachedEndpointFlips->second;
-  }else{
-   for(std::size_t sweep=0;sweep<std::max<std::size_t>(2,boneEndpointFlip.size()*2);++sweep){
+  for(std::size_t sweep=0;sweep<std::max<std::size_t>(2,boneEndpointFlip.size()*2);++sweep){
    bool changed=false;
    for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi){
     if(!fittedBoneEndsValid[bi])continue;
@@ -4109,8 +4104,6 @@ void EditorUI::drawAnimationViewer(){
     else if(keep+1.0e-10<reverse){boneEndpointFlip[bi]=0;changed=true;}
    }
    if(!changed)break;
-  }
-   boneRigEndpointFlipCache_[endpointFlipCacheKey]=boneEndpointFlip;
   }
   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi)if(boneEndpointFlip[bi])std::swap(fittedBoneEnds[bi][0],fittedBoneEnds[bi][1]);
   // Resolve each named joint against this frame's fitted endpoint positions.
@@ -4152,7 +4145,7 @@ void EditorUI::drawAnimationViewer(){
      if(existing==boneRigJoints_.end()){
       BoneRigJoint joint;joint.name="Joint "+std::to_string(boneRigJoints_.size()+1U);
       joint.boneA=source.first;joint.endpointA=source.second;joint.boneB=target.first;joint.endpointB=target.second;
-      boneRigJoints_.push_back(std::move(joint));boneRigEndpointFlipCache_.clear();status_="Created a named joint between the selected endpoints.";
+      boneRigJoints_.push_back(std::move(joint));status_="Created a named joint between the selected endpoints.";
      }else status_="Those exact endpoints are already connected.";
     }
     boneRigConnectSourceBone_=-1;boneRigConnectSourceEndpoint_=-1;
@@ -4205,7 +4198,7 @@ void EditorUI::drawAnimationViewer(){
     for(std::size_t ji=0;ji<boneRigJoints_.size();++ji){
      const auto&joint=boneRigJoints_[ji];
      const bool touches=(joint.boneA==boneRigContextBone_&&joint.endpointA==boneRigContextEndpoint_)||(joint.boneB==boneRigContextBone_&&joint.endpointB==boneRigContextEndpoint_);
-     if(touches&&ImGui::MenuItem(("Disconnect "+joint.name).c_str())){boneRigJoints_.erase(boneRigJoints_.begin()+static_cast<std::ptrdiff_t>(ji));boneRigEndpointFlipCache_.clear();status_="Disconnected the selected joint.";break;}
+     if(touches&&ImGui::MenuItem(("Disconnect "+joint.name).c_str())){boneRigJoints_.erase(boneRigJoints_.begin()+static_cast<std::ptrdiff_t>(ji));status_="Disconnected the selected joint.";break;}
     }
    }
    ImGui::EndPopup();
@@ -5621,7 +5614,6 @@ void EditorUI::drawBoneRigEditor(){
  const std::uint32_t modelEid=animation.isCrash3?frame.linkedModelEid:frame.modelEid;
  if(!Crash::isValidEid(modelEid)||!frame.verticesDecoded)return;
  if(boneRigModelEid_!=modelEid||boneRigAnimationEid_!=entry.eid){
-  boneRigEndpointFlipCache_.clear();
   boneRigModelEid_=modelEid;boneRigAnimationEid_=entry.eid;boneRigBones_.clear();boneRigJoints_.clear();boneRigSelectedEndpoints_.clear();boneRigSelectedBones_.clear();boneRigSelectedBone_=-1;boneRigConnectSourceBone_=-1;boneRigConnectSourceEndpoint_=-1;boneRigRotateMode_=false;
   const auto dataDirectory=std::filesystem::current_path()/"data";
   const auto bonePath=dataDirectory/(Crash::eidToEName(entry.eid)+"-bones.txt");
@@ -5849,7 +5841,7 @@ void EditorUI::drawBoneRigEditor(){
   ImGui::Text("Assigned vertex indices");
   if(ImGui::BeginChild("BoneRigMembers",ImVec2(0.0f,90.0f),true)){if(bone.vertices.empty())ImGui::TextDisabled("No vertices assigned.");else{std::string members;for(std::size_t i=0;i<bone.vertices.size();++i){if(i)members+=", ";members+=std::to_string(bone.vertices[i]);}ImGui::TextWrapped("%s",members.c_str());}}
   ImGui::EndChild();
-  if(ImGui::Button("Delete Bone")){boneRigEndpointFlipCache_.clear();const int removed=boneRigSelectedBone_;boneRigBones_.erase(boneRigBones_.begin()+removed);for(auto&other:boneRigBones_){if(other.parentBone==removed)other.parentBone=-1;else if(other.parentBone>removed)--other.parentBone;}boneRigJoints_.erase(std::remove_if(boneRigJoints_.begin(),boneRigJoints_.end(),[&](const BoneRigJoint&j){return j.boneA==removed||j.boneB==removed;}),boneRigJoints_.end());for(auto&j:boneRigJoints_){if(j.boneA>removed)--j.boneA;if(j.boneB>removed)--j.boneB;}boneRigSelectedEndpoints_.erase(std::remove_if(boneRigSelectedEndpoints_.begin(),boneRigSelectedEndpoints_.end(),[&](const auto&p){return p.first==removed;}),boneRigSelectedEndpoints_.end());for(auto&p:boneRigSelectedEndpoints_)if(p.first>removed)--p.first;boneRigSelectedBone_=boneRigBones_.empty()?-1:std::min(removed,static_cast<int>(boneRigBones_.size()-1U));boneRigSelectedBones_.clear();boneRigRotateMode_=false;}
+  if(ImGui::Button("Delete Bone")){const int removed=boneRigSelectedBone_;boneRigBones_.erase(boneRigBones_.begin()+removed);for(auto&other:boneRigBones_){if(other.parentBone==removed)other.parentBone=-1;else if(other.parentBone>removed)--other.parentBone;}boneRigJoints_.erase(std::remove_if(boneRigJoints_.begin(),boneRigJoints_.end(),[&](const BoneRigJoint&j){return j.boneA==removed||j.boneB==removed;}),boneRigJoints_.end());for(auto&j:boneRigJoints_){if(j.boneA>removed)--j.boneA;if(j.boneB>removed)--j.boneB;}boneRigSelectedEndpoints_.erase(std::remove_if(boneRigSelectedEndpoints_.begin(),boneRigSelectedEndpoints_.end(),[&](const auto&p){return p.first==removed;}),boneRigSelectedEndpoints_.end());for(auto&p:boneRigSelectedEndpoints_)if(p.first>removed)--p.first;boneRigSelectedBone_=boneRigBones_.empty()?-1:std::min(removed,static_cast<int>(boneRigBones_.size()-1U));boneRigSelectedBones_.clear();boneRigRotateMode_=false;}
  }else ImGui::TextDisabled("Create a bone, select vertices in the viewport, then assign them here.");
  ImGui::PopTextWrapPos();ImGui::End();
 }
