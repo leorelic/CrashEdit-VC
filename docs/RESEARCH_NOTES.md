@@ -819,3 +819,9 @@ Implemented in the native viewport and editor-only bone sidecar:
 - User screenshots show the projected 3D indicator still visually fails in stretched poses: the overlay displays all internal mesh edges as a black triangulated cage, and the cross-section becomes too narrow relative to the projected assigned-vertex region.
 - Commit `37068de90e1d769dd1ce95b3d83c2d3a9fa9185d` increases screen-space-informed radius (using projected vertex-group width converted to model units at midpoint depth) and replaces internal wireframe edges with a convex-hull silhouette outline. The 3D filled facets and fitted endpoint/joint positions remain intact.
 - Validate bent and fully stretched arm poses from multiple camera angles; check that the hull remains clean and endpoint markers are unobstructed.
+
+
+## Correction: stretched bone silhouette experiment rejected
+- User tested commit `37068de90e1d769dd1ce95b3d83c2d3a9fa9185d` and reported the indicator became boxy/oversized and did not satisfy the requested accurate bone visualization. The screen-space radius expansion and convex-hull silhouette were a bad approach; do not reuse.
+- Commit `a9c02161eb81483c79c28b85090a719b0dd7fa2b` restores the previous tapered 3D mesh radius and mesh-edge rendering. This is a rollback of the bad visual experiment, not a completed fix.
+- Actual issue remains: the tapered mesh's geometry must remain proportionate to endpoint distance and the fitted vertex-group cross-section in every pose, without artificial screen-space inflation or a projected hull that hides the real 3D form. Next fix should address mesh construction/pose fitting itself and be validated against the user's stretched screenshot before declaring complete.
