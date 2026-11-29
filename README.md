@@ -49,7 +49,7 @@ This is the high-level project checklist. The detailed implementation plans and 
 
 ## Recent milestones and current focus
 
-- **2026-11-30 — Bone Rig authoring and connected joints completed for now.** User-confirmed working perfectly, including the corrected elbow endpoint pairing beyond X=82. [Milestone commit `9c5d6c9`](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93). Bone work is closed for this phase; it is an editor-side rig, not a game-native skeleton.
+- **2026-11-30 — Bone Rig authoring and connected joints completed for now.** User-confirmed working perfectly,  [Milestone commit `9c5d6c9`](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93). Bone work is closed for this phase; it is an editor-side rig, not a game-native skeleton.
 - **Current major focus — Zones / Level Editing.** Begin with Crash 2 Zone structure, resource dependencies/load relationships, boundaries/transitions, and representative real-level fixtures. Scenery/Geometry editing and Type 4 SLST research are important sub-areas, not the whole Zone scope.
 - **2026-11-27 — Complex-to-Normal Model/Animation conversion validated in-game.** The tested converted and edited resources survived VC save, CE-RE round-trip, and Crash 2 playback. [Milestone commit `90f4a99`](https://github.com/leorelic/CrashEdit-VC/commit/90f4a995e4f399cdd71a7d951ed27171ef6b9357).
 
