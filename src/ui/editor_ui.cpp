@@ -1535,7 +1535,8 @@ void EditorUI::drawViewport(){
     for(const auto&animationEntry:animationChunk.entries)
      if(animationEntry.valid&&animationEntry.type==1&&animationEntry.eid==crashAnimationEid&&animationEntry.animation.decoded){crashAnimation=&animationEntry;break;}
    if(crashAnimation&&!crashAnimation->animation.frames.empty()){
-    const auto&frame=crashAnimation->animation.frames.front();
+    const std::size_t frameIndex=(static_cast<std::uint64_t>(std::max(0,render.FullCurrentFrame/2))%crashAnimation->animation.frames.size());
+    const auto&frame=crashAnimation->animation.frames[frameIndex];
     const Crash::NsfModel*model=nullptr;
     for(const auto&modelChunk:nsf_.chunks())if(modelChunk.type==0&&modelChunk.entryTableValid)
      for(const auto&modelEntry:modelChunk.entries)
