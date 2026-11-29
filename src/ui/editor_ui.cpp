@@ -1524,6 +1524,55 @@ void EditorUI::drawViewport(){
      for(const auto&t:sc.triangles){const auto*tex=resolveTexture(t.textureIndex,t.animated);if(tex)++texturedFaceCount;const auto before=faces.size();addFace(t.a,t.b,t.c,tex,1,0,2);if(tex&&faces.size()>before){if(faces.back().page)++resolvedTexturePageCount;else ++missingTexturePageCount;}}
      for(const auto&q:sc.quads){const auto*tex=resolveTexture(q.textureIndex,q.animated);if(tex)texturedFaceCount+=2;auto before=faces.size();addFace(q.a,q.b,q.c,tex,1,0,2);if(tex&&faces.size()>before){if(faces.back().page)++resolvedTexturePageCount;else ++missingTexturePageCount;}before=faces.size();addFace(q.a,q.d,q.c,tex,1,3,2);if(tex&&faces.size()>before){if(faces.back().page)++resolvedTexturePageCount;else ++missingTexturePageCount;}}
   }
+  // First Crash 2 entity-mesh mapping: the player entity (Type 0 / Subtype 0)
+  // uses Cr10V. Keep this explicit and small until the full researched visual
+  // table and settings-dependent variants are ported.
+  if(zone){
+   const std::uint32_t crashAnimationEid=Crash::eNameToEid("Cr10V");
+   const Crash::NsfEntry*crashAnimation=nullptr;
+   for(const auto&animationChunk:nsf_.chunks())if(animationChunk.type==0&&animationChunk.entryTableValid)
+    for(const auto&animationEntry:animationChunk.entries)
+     if(animationEntry.valid&&animationEntry.type==1&&animationEntry.eid==crashAnimationEid&&animationEntry.animation.decoded){crashAnimation=&animationEntry;break;}
+   if(crashAnimation&&!crashAnimation->animation.frames.empty()){
+    const auto&frame=crashAnimation->animation.frames.front();
+    const Crash::NsfModel*model=nullptr;
+    for(const auto&modelChunk:nsf_.chunks())if(modelChunk.type==0&&modelChunk.entryTableValid)
+     for(const auto&modelEntry:modelChunk.entries)
+      if(modelEntry.valid&&modelEntry.type==2&&modelEntry.eid==frame.linkedModelEid&&modelEntry.model.decoded){model=&modelEntry.model;break;}
+    if(model&&frame.verticesDecoded&&!frame.vertices.empty()&&model->polygonsDecoded){
+     const V3 zoneOrigin{float(zone->x)/400.0f,float(zone->y)/400.0f,float(zone->z)/400.0f};
+     const float modelScaleX=model->scaleX!=0?float(model->scaleX)/(3200.0f*128.0f):1.0f/128.0f;
+     const float modelScaleY=model->scaleY!=0?float(model->scaleY)/(3200.0f*128.0f):1.0f/128.0f;
+     const float modelScaleZ=model->scaleZ!=0?float(model->scaleZ)/(3200.0f*128.0f):1.0f/128.0f;
+     for(std::size_t ei=static_cast<std::size_t>(zone->cameraCount);ei<zone->entities.size();++ei){
+      const auto&entity=zone->entities[ei];
+      if(!entity.hasGoolType||entity.goolType!=0||!entity.hasSubtype||entity.subtype!=0||entity.positions.empty())continue;
+      const auto&position=entity.positions.front();
+      const V3 entityOrigin{zoneOrigin.x+float(position.x)/100.0f,zoneOrigin.y+float(position.y)/100.0f,zoneOrigin.z+float(position.z)/100.0f};
+      auto vertexAt=[&](std::int32_t index)->V3{
+       if(index<0||static_cast<std::size_t>(index)>=frame.vertices.size())return {FLT_MAX,FLT_MAX,FLT_MAX};
+       const auto&v=frame.vertices[static_cast<std::size_t>(index)];
+       return {entityOrigin.x+(float(v.x)+float(frame.xOffset)/4.0f)*modelScaleX,
+               entityOrigin.y+(float(v.z)+float(frame.yOffset)/4.0f)*modelScaleY,
+               entityOrigin.z+(float(v.y)+float(frame.zOffset)/4.0f)*modelScaleZ};
+      };
+      for(const auto&triangle:model->triangles){
+       const V3 va=vertexAt(triangle.a),vb=vertexAt(triangle.b),vc=vertexAt(triangle.c);
+       if(va.x==FLT_MAX||vb.x==FLT_MAX||vc.x==FLT_MAX)continue;
+       const Projected pa=project(va),pb=project(vb),pc=project(vc);
+       if(pa.depth<=0.05f||pb.depth<=0.05f||pc.depth<=0.05f)continue;
+       Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
+       const std::uint8_t colorIndices[3]={triangle.colorA,triangle.colorB,triangle.colorC};
+       for(int ci=0;ci<3;++ci){
+        if(colorIndices[ci]<model->colors.size()){const auto&color=model->colors[colorIndices[ci]];face.colors[ci]=IM_COL32(color.r,color.g,color.b,255);}
+        else face.colors[ci]=IM_COL32(180,180,180,255);
+       }
+       faces.push_back(face);++faceCount;++vertexCount;
+      }
+     }
+    }
+   }
+  }
   rendererDiagnostics.sceneBuildMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-sceneBuildStart).count();
   if(editorPreferences.softwareRendering)std::stable_sort(faces.begin(),faces.end(),[](const Face&a,const Face&b){if(a.sky!=b.sky)return a.sky;return a.depth>b.depth;});
   else std::stable_partition(faces.begin(),faces.end(),[](const Face&f){return f.sky;});
