@@ -576,3 +576,9 @@ Still open:
 - [x] Remove internal mesh wire cage; outline the projected convex silhouette only.
 - [x] Derive readable mesh radius from the projected assigned-vertex region and midpoint perspective depth.
 - [ ] Verify stretched and bent poses in native editor before closing bone visualizer work.
+
+
+### Stretched bone visualizer: rollback and remaining work
+- [x] Roll back oversized screen-space radius and convex-hull outline after user testing showed distorted, boxy indicators.
+- [ ] Correct the 3D mesh fitting itself so stretched poses retain proper tapered proportions without screen-space inflation.
+- [ ] Validate with the user's stretched arm pose and multiple view angles before moving on.
