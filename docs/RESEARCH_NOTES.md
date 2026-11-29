@@ -858,3 +858,34 @@ Implemented in the native viewport and editor-only bone sidecar:
 - The restored endpoint flip resolver used greedy coordinate descent (flip one bone at a time). This can settle in a local minimum when a connected component's best endpoint pairing requires multiple bones to flip together.
 - Commit `1797675b44b1c48eef078ed84eec4125928f020c` replaces that resolver with an exact joint-distance assignment for each connected component up to 20 bones (evaluates all 2^N endpoint flip combinations). Larger components use deterministic multi-start coordinate descent. It still computes current-frame PCA endpoints, chooses endpoint order from the joint graph, then snaps named joints; no indicator mesh/radius/rendering changes.
 - Validate elbow moves through X=82 and in both directions; verify the selected joint identity and shape remain stable, plus Y/Z drags and frame scrubbing. CI/native visual test required before closing this issue.
+
+
+## Zone Viewer entity-animation lookup research — 2026-11-30
+
+**Research checkpoint only — no Zone entity animation rendering implemented yet.** The first planned Zone Viewer addition is to resolve an entity's visual animation from its decoded Type/Subtype and render the corresponding Model/Animation resource at the entity's world position.
+
+### CrashEdit-RE reference findings
+
+Reference examined: [airumu/CrashEdit, branch `t/net9`](https://github.com/airumu/CrashEdit/tree/t/net9), an approved independent reference for format research.
+
+- `Crash/Formats/Crash Formats/Zone/Entity.cs` decodes entity property `0xA9` as **Type** and `0xAA` as **Subtype**. These are numeric entity/GOOL type and subtype values, not an Animation EID.
+- `Crash/Formats/Crash Formats/GOOL/GOOLEntry.cs` exposes the GOOL header's numeric `ID`; `CrashEdit/Controls/3D/ZoneEntryViewer.cs` builds a GOOL lookup keyed by this ID. This is the numeric identity to associate with an entity Type. A GOOL resource's NSF EID is a separate identifier.
+- `CrashEdit/Utils/OpenTK Integration/EntityVisual.cs` defines per-game visual maps. For Crash 2, the lookup is keyed by Type and Subtype and returns an Animation EID plus optional fixed frame. `EntityVisualList.cs` combines the key as `type * 100000 + subtype`.
+- `ZoneEntryViewer.RenderEntityVisual(Entity, ...)` performs the lookup and handles important data-dependent cases instead of blindly using only the raw pair. Observed examples include warp-gate variants, elevator variants selected from entity settings, and objects rendered at a special scale or offset. `RenderEntityVisual(EntityVisual, ...)` resolves the Animation entry and uses its frame's linked Model to render the mesh.
+- This is an explicit authored/reference mapping of entity Type/Subtype → visual Animation EID/frame, not a general algorithm that derives every animation directly from GOOL bytecode. The GOOL entry provides object identity and behavior/state metadata; the visual table supplies the editor's known display model/animation choice.
+
+### CrashEdit-VC current state and important correction
+
+- The native Zone parser already retains entity `goolType` and `subtype` from properties `0xA9` / `0xAA`, and GOOL decoding already retains numeric GOOL `id`, state descriptors/references/hooks, and frame-group animation/model EIDs.
+- The current Properties UI labels `goolType` as “GOOL Type / EID” and attempts to find a GOOL entry by treating that numeric Type as an NSF EID. That conflates two different identifiers. Correct resolution should use the numeric Type/GOOL ID to find the GOOL identity (or the NSD GOOL map to resolve its EID), then use Type/Subtype visual metadata to select the animation. Keep Type, Subtype, GOOL ID, GOOL EID, Animation EID, and Model EID distinct in code/UI.
+- The Zone Viewer currently draws entity position/path guides but does not yet resolve/render entity Animation/Model visuals. The GOOL/Animation/Model decoders and renderer paths exist as building blocks, but there is no Zone entity visual lookup table or resolver in the current C++ viewer.
+
+### Suggested implementation boundary (for the next task)
+
+1. Introduce a Crash 2 entity-visual mapping data structure keyed by numeric Type + Subtype, with Animation EID, optional fixed frame, and explicit special-case metadata. Keep unknown/unmapped pairs visible as markers with diagnostic labels.
+2. Resolve entity Type to GOOL numeric ID/resource separately; show Type/Subtype and resolved GOOL entry in the entity inspector. Do not infer unsupported subtype semantics from arbitrary GOOL instructions.
+3. Resolve Animation EID → Animation frame → linked Model EID using the existing decoded archive data, and render at the entity position using the existing model/scenery texture pipeline where compatible.
+4. Add explicit handling for data-dependent variants only after each required setting/property is confirmed from CrashEdit-RE and real Crash 2 samples. Start with a small set of simple, static, unambiguous entities before expanding the map.
+5. Regression: test mapped and unmapped entities, missing Animation/Model references, invalid Type/Subtype, fixed-frame versus playback visuals, and at least one settings-dependent variant; compare positions/scale and visible geometry with CrashEdit-RE.
+
+This note records source behavior and an implementation plan; it does not authorize copying CrashEdit source code. Keep the native implementation independent and preserve unknown entity fields.
