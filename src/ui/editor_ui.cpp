@@ -4095,7 +4095,12 @@ void EditorUI::drawAnimationViewer(){
    }
    return cost;
   };
-  for(std::size_t sweep=0;sweep<std::max<std::size_t>(2,boneEndpointFlip.size()*2);++sweep){
+  const std::uint64_t endpointFlipCacheKey=(static_cast<std::uint64_t>(entry.eid)<<32U)|static_cast<std::uint32_t>(poseFrameIndex);
+  const auto cachedEndpointFlips=boneRigEndpointFlipCache_.find(endpointFlipCacheKey);
+  if(cachedEndpointFlips!=boneRigEndpointFlipCache_.end()&&cachedEndpointFlips->second.size()==boneEndpointFlip.size()){
+   boneEndpointFlip=cachedEndpointFlips->second;
+  }else{
+   for(std::size_t sweep=0;sweep<std::max<std::size_t>(2,boneEndpointFlip.size()*2);++sweep){
    bool changed=false;
    for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi){
     if(!fittedBoneEndsValid[bi])continue;
@@ -4104,6 +4109,9 @@ void EditorUI::drawAnimationViewer(){
     else if(keep+1.0e-10<reverse){boneEndpointFlip[bi]=0;changed=true;}
    }
    if(!changed)break;
+  }
+   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi)if(boneEndpointFlip[bi])std::swap(fittedBoneEnds[bi][0],fittedBoneEnds[bi][1]);
+   boneRigEndpointFlipCache_[endpointFlipCacheKey]=boneEndpointFlip;
   }
   for(std::size_t bi=0;bi<boneEndpointFlip.size();++bi)if(boneEndpointFlip[bi])std::swap(fittedBoneEnds[bi][0],fittedBoneEnds[bi][1]);
   // Resolve each named joint against this frame's fitted endpoint positions.
