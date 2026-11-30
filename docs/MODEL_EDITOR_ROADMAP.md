@@ -375,6 +375,19 @@ Implementation trail: `10d07b5` added six-face selection and transforms; `f058b2
 
 ### 5. Zones / Level Editing — active major focus (2026-11-30)
 
+#### Immediate Zone Viewer polish — next work (added 2026-11-30)
+
+**The Zone Viewer animation playback/interpolation milestone is complete and user-confirmed at [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372).** The next work is polish and correctness, not another rewrite of the playback system. Keep the Animation Viewer unchanged and preserve the known-good Zone behavior.
+
+Priority order:
+
+1. **Per-entity autoplay policy.** Identify entity visuals that should animate automatically and those that should remain static, paused, or use a fixed frame. Store the behavior as explicit metadata on the visual mapping (including fixed-frame cases) rather than forcing every mapped entity through the same autoplay rule. Test looping, pause/play, fixed-frame, and frame-group interpolation cases.
+2. **Entity detail text/label readability.** Make the displayed entity identity and detail text unambiguous. Avoid Type vs GOOL ID vs NSF EID conflation. Prevent labels for neighboring/nearby entities from overlapping or merging: use collision-aware placement/offsets, sensible truncation/line layout, and a consistent way to distinguish entities when labels must move. Keep the information available without cluttering the scene.
+3. **Validate and polish the visual mapping.** Check representative animated and non-autoplay objects, static/fixed-frame visuals, and settings-dependent variants. Keep unknown/unresolved entities visibly diagnosable; don't guess mappings.
+4. **Retain the established playback contract.** Confirm interpolation toggle, PAL/NTSC timing, frame-group cadence, compatible-frame checks, and neighboring Zone behavior remain correct while making the above changes.
+
+Only after this polish pass should the roadmap proceed to the larger entity-properties/camera editing workflow below.
+
 The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93)); Zones / Level Editing is now the active broad development focus. **Zones / Level Editing is substantially broader than Scenery / Geometry Editing.** Scenery and Geometry are important sub-areas within the Zone workflow, not the definition of the entire category. The exact feature breakdown will grow as we research the formats and runtime behavior; do not prematurely constrain this category to the currently known tasks.
 
 #### First Zone Viewer addition — entity Animation/Model visuals
@@ -388,7 +401,7 @@ The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5
 
 #### Zone Editor feature checklist (planned, ordered)
 
-1. **Show Entities in the 3D viewer — next implementation.** Resolve entity Type/Subtype through the Crash 2 visual mapping, then Animation/frame → Model, and draw resolved visuals at entity positions. Keep unknown/unresolved entities visible as markers. This is viewer visualization only; entity editing toolbars come later.
+1. **Show Entities in the 3D viewer — initial pass implemented; continue coverage/polish.** The Type 0 / Subtype 0 (Cr10V) animated mesh path is implemented and now plays/interpolates correctly at commit [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372). Continue the Type/Subtype mapping, special cases, and validation after the immediate polish priorities above. Keep unknown/unresolved entities visible as markers.
 2. **Entity Properties tab — planned.** Dock beside Properties in the bottom-right section. Include position(s), ID and Look-up ID, Depth Modifier, Type/Subtype, Arguments, Victims, Box count and Bonus box count, DDA section and DDA death count. Draw List Overrides are intentionally excluded. Edit Path/interpolation is a future feature, not part of the initial properties implementation.
 3. **Camera tab within Entity Properties — planned for selected Camera entities.** Include Sort List entry, camera mode, point distance, camera index/subindex, neighbors, exact camera position, neighbor flags/indexes/Zone index/link type, Field of View timeline and Field of View sections. Research and match CrashEdit-RE behavior before implementation.
 4. **Camera Load List and Draw List tabs — planned.** Preserve CrashEdit-RE content, ordering, and checks/validation behavior; verify against source and real samples before claiming parity.
