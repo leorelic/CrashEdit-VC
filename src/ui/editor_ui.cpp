@@ -1324,6 +1324,10 @@ void EditorUI::drawViewport(){
   ImGui::EndDisabled();
   ImGui::Checkbox("Show performance diagnostics",&editorPreferences.rendererDiagnosticsVisible);
   ImGui::Separator();
+  ImGui::TextUnformatted("Zone rendering");
+  ImGui::MenuItem("Disable Zone Textures (T)",nullptr,&zoneTexturesDisabled_);
+  ImGui::MenuItem("Disable Object Animations (M)",nullptr,&zoneAnimationsDisabled_);
+  ImGui::Separator();
   ImGui::TextUnformatted("Camera movement speed");
   ImGui::SetNextItemWidth(180.0f);
   ImGui::SliderInt("##MovementSpeed",&editorPreferences.sceneMoveSpeed,100,300,"%d%%");
@@ -1441,6 +1445,10 @@ void EditorUI::drawViewport(){
  }
  if(canvasHovered&&!viewportToolbarOwnsMouse&&ImGui::IsKeyDown(ImGuiKey_R)){sceneCameraInitialized_=false;}
  if(canvasHovered&&!viewportToolbarOwnsMouse){
+  if(!io.WantTextInput&&!io.KeyCtrl&&!io.KeyAlt&&!io.KeySuper){
+   if(ImGui::IsKeyPressed(ImGuiKey_T,false))zoneTexturesDisabled_=!zoneTexturesDisabled_;
+   if(ImGui::IsKeyPressed(ImGuiKey_M,false))zoneAnimationsDisabled_=!zoneAnimationsDisabled_;
+  }
   const float moveSpeed=(2.0f*float(editorPreferences.sceneMoveSpeed)/100.0f)*(0.2f+0.8f*(sceneDistance_/20.0f))*io.DeltaTime;
   const bool shift=ImGui::IsKeyDown(ImGuiKey_LeftShift)||ImGui::IsKeyDown(ImGuiKey_RightShift);
   const float cy=std::cos(sceneYaw_),sy=std::sin(sceneYaw_);
@@ -1632,9 +1640,8 @@ void EditorUI::drawViewport(){
     if(!path.empty()){
      const ImU32 entityColor=IM_COL32(80,220,245,255);
      addOverlayMarker(path.front(),entityColor,6.0f);
-     std::string label="Entity "+std::to_string(entity.hasId?entity.id:static_cast<std::int32_t>(i-static_cast<std::size_t>(zone->cameraCount)));
-     if(entity.hasGoolType)label+="  T"+std::to_string(entity.goolType);
-     if(entity.hasSubtype)label+="/S"+std::to_string(entity.subtype);
+     std::string label=entity.hasGoolType?"GOOL "+std::to_string(entity.goolType):"Unknown GOOL";
+     if(entity.hasSubtype)label+=" , Subtype "+std::to_string(entity.subtype);
      entityLabels.emplace_back(path.front(),std::move(label));
     }
    }
@@ -1932,7 +1939,7 @@ void EditorUI::drawViewport(){
    for(const auto&line:overlaySegments)dl->AddLine(ImVec2(line.a.x,line.a.y),ImVec2(line.b.x,line.b.y),line.color,line.width);
    for(const auto&marker:overlayMarkers)dl->AddCircleFilled(ImVec2(marker.p.x,marker.p.y),marker.radius,marker.color);
   }
-  for(const auto&entityLabel:entityLabels){const auto&p=entityLabel.first;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;dl->AddText(ImVec2(p.x+8.0f,p.y-9.0f),IM_COL32(80,220,245,255),entityLabel.second.c_str());}
+  for(const auto&entityLabel:entityLabels){const auto&p=entityLabel.first;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;const ImVec2 textPos(p.x+8.0f,p.y-10.0f);const ImVec2 textSize=ImGui::CalcTextSize(entityLabel.second.c_str());dl->AddRectFilled(ImVec2(textPos.x-4.0f,textPos.y-3.0f),ImVec2(textPos.x+textSize.x+4.0f,textPos.y+textSize.y+3.0f),IM_COL32(0,0,0,230));dl->AddText(nullptr,ImGui::GetFontSize()*1.15f,textPos,IM_COL32(80,255,110,255),entityLabel.second.c_str());}
   char stats[384];std::snprintf(stats,sizeof(stats),"Scenery: %zu | Vertices: %zu | Faces: %zu | Textured: %zu | TPAG OK: %zu | Missing: %zu | Distance: %.2f",sceneryCount,vertexCount,faceCount,texturedFaceCount,resolvedTexturePageCount,missingTexturePageCount,sceneDistance_);
   char performanceStats[384];std::snprintf(performanceStats,sizeof(performanceStats),"CPU scene build: %.2f ms | GPU submit (CPU): %.2f ms | Draw calls: %zu | Upload: %.1f KiB | Texture cache: %zu (%.2f MiB)",rendererDiagnostics.sceneBuildMs,rendererDiagnostics.gpuSubmitCpuMs,rendererDiagnostics.gpuDrawCalls,double(rendererDiagnostics.gpuUploadBytes)/1024.0,rendererDiagnostics.cachedTextureCount,double(rendererDiagnostics.cachedTextureBytes)/(1024.0*1024.0));
   const char* resourceLabel=zoneEntry?Crash::eidToEName(zoneEntry->eid).c_str():(sceneryEntry?Crash::eidToEName(sceneryEntry->eid).c_str():"No scenery selected");
