@@ -35,6 +35,183 @@
 #include <commdlg.h>
 #endif
 namespace CrashEdit {
+
+static const char* zoneEntityVisualName(int type,int subtype){
+ static const std::map<std::pair<int,int>,const char*> visuals={
+  {0,0, "Cr10V"},
+  {1,1, "WWP0V"},
+  {1,7, "WGB0V"},
+  {1,8, "WGb0V"},
+  {1,907, "WGT0V"},
+  {1,908, "WGt0V"},
+  {1,1007, "WGB5V"},
+  {1,1008, "WGb5V"},
+  {1,1907, "WGT5V"},
+  {1,1908, "WGt5V"},
+  {1,2007, "WGBzV"},
+  {1,2008, "WGbzV"},
+  {1,2907, "WGTzV"},
+  {1,2908, "WGtzV"},
+  {1,3007, "WGBdV"},
+  {1,3008, "WGbdV"},
+  {1,3907, "WGTdV"},
+  {1,3908, "WGtdV"},
+  {1,4007, "WGBiV"},
+  {1,4008, "WGbiV"},
+  {1,4907, "WGTiV"},
+  {1,4908, "WGtiV"},
+  {1,5007, "WGBBV"},
+  {1,5008, "WGbBV"},
+  {1,5907, "WGTBV"},
+  {1,5908, "WGtBV"},
+  {2,0, "Ts1bV"},
+  {2,5, "Tu1bV"},
+  {3,24, "Cry1V"},
+  {3,25, "Ge10V"},
+  {6,0, "Di1bV"},
+  {7,0, "Fa1fV"},
+  {8,0, "Sw2bV"},
+  {8,1000, "Sw2lV"},
+  {9,6, "El1eV"},
+  {9,31, "El2eV"},
+  {9,32, "El1eV"},
+  {9,33, "HG1bV"},
+  {9,35, "El2eV"},
+  {9,39, "El2eV"},
+  {10,0, "Mo1fV"},
+  {11,0, "Go1fV"},
+  {12,0, "Do1aV"},
+  {12,8, "Ee1aV"},
+  {14,1, "Pl1aV"},
+  {14,1001, "Pl1eV"},
+  {14,2, "Pl1pV"},
+  {14,1002, "Pl2gV"},
+  {14,3, "Pl1fV"},
+  {14,1003, "Pl2fV"},
+  {14,4, "Pl1fV"},
+  {14,1004, "Pl2fV"},
+  {14,6, "Pl2eV"},
+  {14,7, "Pl2lV"},
+  {14,8, "Pl50V"},
+  {15,0, "JuBbV"},
+  {15,1, "JubbV"},
+  {15,2, "JufbV"},
+  {15,1000, "JuBpV"},
+  {15,1001, "JubpV"},
+  {15,1002, "JufpV"},
+  {15,10, "sw1bV"},
+  {16,0, "We1aV"},
+  {18,0, "Be2lV"},
+  {18,1000, "Be4lV"},
+  {20,0, "Ar1bV"},
+  {20,1, "Ar3bV"},
+  {20,1000, "Ar1lV"},
+  {20,1001, "Ar3lV"},
+  {21,1, "Mw2cV"},
+  {21,3, "Mw1cV"},
+  {21,4, "Mw2cV"},
+  {21,5, "Mw1cV"},
+  {24,0, "Se1eV"},
+  {24,1, "Se2eV"},
+  {25,0, "Pe2eV"},
+  {25,1, "Pe2eV"},
+  {26,1000, "Pr1fV"},
+  {26,2000, "Pr2fV"},
+  {26,3000, "Pr3fV"},
+  {26,4000, "Pr4fV"},
+  {26,4, "PlafV"},
+  {26,7, "Si0fV"},
+  {27,0, "Po1eV"},
+  {28,0, "Ra1aV"},
+  {28,2, "Pb2cV"},
+  {28,3, "Lp1cV"},
+  {28,1002, "Pb2mV"},
+  {28,1003, "Lp1mV"},
+  {28,4, "Ra1aV"},
+  {30,0, "Ob2bV"},
+  {32,0, "Sm1eV"},
+  {32,1, "Sm2eV"},
+  {32,2, "Ro1eV"},
+  {32,3, "Ic3eV"},
+  {33,0, "AB10V"},
+  {34,0, "BT10V"},
+  {34,2, "BN10V"},
+  {34,3, "BS10V"},
+  {34,4, "BC10V"},
+  {34,1004, "BC1iV"},
+  {34,5, "BI10V"},
+  {34,6, "BF10V"},
+  {34,7, "BA10V"},
+  {34,8, "BL10V"},
+  {34,9, "BD10V"},
+  {34,10, "Bp10V"},
+  {34,13, "BG10V"},
+  {34,15, "BS20V"},
+  {34,18, "Bn10V"},
+  {34,19, "BG10V"},
+  {34,23, "Bs10V"},
+  {34,24, "Ba10V"},
+  {34,11, "BP10V"},
+  {34,12, "Bp20V"},
+  {34,17, "Bl10V"},
+  {34,25, "Bs20V"},
+  {34,26, "BF20V"},
+  {34,27, "Bc20V"},
+  {34,28, "BW10V"},
+  {34,29, "BW20V"},
+  {34,30, "Bw10V"},
+  {34,31, "Bw30V"},
+  {34,32, "Bw10V"},
+  {34,33, "Bw20V"},
+  {35,1, "Je1iV"},
+  {35,1001, "Je2iV"},
+  {35,3, "Do1iV"},
+  {35,6, "Do2iV"},
+  {35,1006, "Do4iV"},
+  {35,15, "Sb1iV"},
+  {35,11, "Ca1iV"},
+  {35,13, "SG60V"},
+  {36,8, "We1lV"},
+  {38,0, "Ep1nV"},
+  {38,1000, "Ep5nV"},
+  {38,4, "JuPpV"},
+  {39,0, "Mi1lV"},
+  {39,1, "Fe1lV"},
+  {39,2, "pl1lV"},
+  {39,4, "Fe3lV"},
+  {39,6, "Fe4lV"},
+  {39,7, "Ti1lV"},
+  {39,9, "Ft1lV"},
+  {41,0, "Bo1lV"},
+  {42,0, "SL1iV"},
+  {42,2, "SF1iV"},
+  {45,1, "LJ1lV"},
+  {46,0, "Dr1cV"},
+  {46,1, "Dr1cV"},
+  {47,1, "Hp1pV"},
+  {47,2, "Bo1pV"},
+  {47,4, "Mf1pV"},
+  {47,5, "Pa1pV"},
+  {47,6, "Ra1kV"},
+  {47,7, "Mf1pV"},
+  {50,8, "Cl1sV"},
+  {50,10, "Sw1sV"},
+  {50,15, "Sb1sV"},
+  {50,19, "Li1sV"},
+  {53,0, "Fr10V"},
+  {55,0, "Pu1gV"},
+  {55,1, "Pi2gV"},
+  {55,1001, "Pi1gV"},
+  {55,2, "Pa1gV"},
+  {55,3, "Gu1gV"},
+  {55,4, "Gd1gV"},
+  {55,11, "Bp1gV"},
+  {55,5, "Rw1gV"},
+  {56,0, "AP1gV"},
+  {57,1, "JuFcV"}
+ };
+ const auto it=visuals.find({type,subtype});return it==visuals.end()?nullptr:it->second;
+}
 static void usePremultipliedAnimationImageBlend(const ImDrawList*,const ImDrawCmd*){GL::BlendFunc(1U,0x0303U);}
 struct RendererDiagnostics { double sceneBuildMs=0.0,gpuSubmitCpuMs=0.0; std::size_t gpuDrawCalls=0,gpuUploadBytes=0,cachedTextureCount=0,cachedTextureBytes=0; };
 static RendererDiagnostics rendererDiagnostics;
@@ -1565,7 +1742,8 @@ void EditorUI::drawViewport(){
       const V3 zoneOrigin{float(renderZone.x)/400.0f,float(renderZone.y)/400.0f,float(renderZone.z)/400.0f};
       for(std::size_t ei=static_cast<std::size_t>(renderZone.cameraCount);ei<renderZone.entities.size();++ei){
        const auto&entity=renderZone.entities[ei];
-       if(!entity.hasGoolType||entity.goolType!=0||!entity.hasSubtype||entity.subtype!=0||entity.positions.empty())continue;
+       if(!entity.hasGoolType||!entity.hasSubtype||entity.positions.empty())continue;
+       const char*visualName=zoneEntityVisualName(entity.goolType,entity.subtype);if(!visualName||std::string_view(visualName)!="Cr10V")continue;
        const auto&position=entity.positions.front();
        const V3 entityOrigin{zoneOrigin.x+float(position.x)/100.0f,zoneOrigin.y+float(position.y)/100.0f,zoneOrigin.z+float(position.z)/100.0f};
        auto vertexAt=[&](std::int32_t modelVertex)->V3{
@@ -1596,6 +1774,7 @@ void EditorUI::drawViewport(){
     }
    }
   }
+  if(zoneTexturesDisabled_)for(auto&face:faces)face.page=nullptr;
   rendererDiagnostics.sceneBuildMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-sceneBuildStart).count();
   if(editorPreferences.softwareRendering)std::stable_sort(faces.begin(),faces.end(),[](const Face&a,const Face&b){if(a.sky!=b.sky)return a.sky;return a.depth>b.depth;});
   else std::stable_partition(faces.begin(),faces.end(),[](const Face&f){return f.sky;});
@@ -1640,7 +1819,8 @@ void EditorUI::drawViewport(){
     if(!path.empty()){
      const ImU32 entityColor=IM_COL32(80,220,245,255);
      addOverlayMarker(path.front(),entityColor,6.0f);
-     std::string label=entity.hasGoolType?"GOOL "+std::to_string(entity.goolType):"Unknown GOOL";
+     const char*visualName=entity.hasGoolType&&entity.hasSubtype?zoneEntityVisualName(entity.goolType,entity.subtype):nullptr;
+     std::string label=visualName?std::string(visualName):"Unknown GOOL";
      if(entity.hasSubtype)label+=" , Subtype "+std::to_string(entity.subtype);
      entityLabels.emplace_back(path.front(),std::move(label));
     }
