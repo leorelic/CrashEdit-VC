@@ -2026,9 +2026,10 @@ void EditorUI::drawViewport(){
        else if(entity.settings[1].valueB==0x3E00)visualName="El1pV";
       }
       std::string goolName="Unknown GOOL";
-      // CrashEdit-RE resolves Wumpa/apple pickup entities by GOOL Type ID,
-      // then renders subtype 16 as its Apple pickup sprite (not an animation).
-      if(entity.hasGoolType&&entity.hasSubtype&&entity.goolType==3&&entity.subtype==16){
+      // Resolve the GOOL EName directly from the entity's GOOL ID first.
+      // Frame-group membership is only a fallback: fruit and bonus-return
+      // helpers may not have an animation frame group at all.
+      if(entity.hasGoolType){
        for(const auto&goolChunk:nsf_.chunks())if(goolChunk.type==0){
         for(const auto&goolEntry:goolChunk.entries)if(goolEntry.valid&&goolEntry.type==11&&goolEntry.gool.decoded&&goolEntry.gool.id==entity.goolType&&Crash::isValidEid(goolEntry.eid)){goolName=Crash::eidToEName(goolEntry.eid);break;}
         if(goolName!="Unknown GOOL")break;
