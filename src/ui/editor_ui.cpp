@@ -1504,6 +1504,8 @@ void EditorUI::drawViewport(){
   ImGui::TextUnformatted("Zone rendering");
   ImGui::MenuItem("Disable Zone Textures (T)",nullptr,&zoneTexturesDisabled_);
   ImGui::MenuItem("Disable Object Animations (M)",nullptr,&zoneAnimationsDisabled_);
+  ImGui::MenuItem("Play Object Animations (P)",nullptr,&zoneAnimationsPlaying_);
+  ImGui::MenuItem("Show Entity Details (L)",nullptr,&zoneEntityDetailsVisible_);
   ImGui::Separator();
   ImGui::TextUnformatted("Camera movement speed");
   ImGui::SetNextItemWidth(180.0f);
@@ -1625,6 +1627,8 @@ void EditorUI::drawViewport(){
   if(!io.WantTextInput&&!io.KeyCtrl&&!io.KeyAlt&&!io.KeySuper){
    if(ImGui::IsKeyPressed(ImGuiKey_T,false))zoneTexturesDisabled_=!zoneTexturesDisabled_;
    if(ImGui::IsKeyPressed(ImGuiKey_M,false))zoneAnimationsDisabled_=!zoneAnimationsDisabled_;
+   if(ImGui::IsKeyPressed(ImGuiKey_P,false))zoneAnimationsPlaying_=!zoneAnimationsPlaying_;
+   if(ImGui::IsKeyPressed(ImGuiKey_L,false))zoneEntityDetailsVisible_=!zoneEntityDetailsVisible_;
   }
   const float moveSpeed=(2.0f*float(editorPreferences.sceneMoveSpeed)/100.0f)*(0.2f+0.8f*(sceneDistance_/20.0f))*io.DeltaTime;
   const bool shift=ImGui::IsKeyDown(ImGuiKey_LeftShift)||ImGui::IsKeyDown(ImGuiKey_RightShift);
@@ -1712,12 +1716,13 @@ void EditorUI::drawViewport(){
   // Render each zone object's own GOOL-selected animation through the same
   // projected Face pipeline used by scenery. Neighbor-zone objects are included.
   if(zone&&!zoneAnimationsDisabled_){
+   if(zoneAnimationsPlaying_)zoneAnimationPlaybackFrame_+=std::max(0.0f,ImGui::GetIO().DeltaTime)*30.0;
    std::vector<const Crash::NsfEntry*> entityZones;
    if(zoneEntry)entityZones.push_back(zoneEntry);
    for(const auto*neighbor:neighborZoneEntries)
     if(neighbor&&neighbor!=zoneEntry&&std::find(entityZones.begin(),entityZones.end(),neighbor)==entityZones.end())entityZones.push_back(neighbor);
-   const int requestedFrame=animationPlaying_?static_cast<int>(animationPlaybackFrame_):animationFrame_;
-   const std::uint32_t textureClock=static_cast<std::uint32_t>(std::floor(ImGui::GetTime()*30.0));
+   const int requestedFrame=static_cast<int>(std::floor(zoneAnimationPlaybackFrame_));
+   const std::uint32_t textureClock=static_cast<std::uint32_t>(std::floor(zoneAnimationPlaybackFrame_));
    for(const auto*zoneResource:entityZones){
     if(!zoneResource||!zoneResource->zone.decoded)continue;
     const auto&renderZone=zoneResource->zone;
@@ -1852,10 +1857,24 @@ void EditorUI::drawViewport(){
     if(!path.empty()){
      const ImU32 entityColor=IM_COL32(80,220,245,255);
      addOverlayMarker(path.front(),entityColor,6.0f);
-     std::string label=entity.hasGoolType?Crash::eidToEName(static_cast<std::uint32_t>(entity.goolType)):"Unknown GOOL";
-     if(entity.hasGoolType){const char*visualName=zoneEntityVisualName(entity.goolType,entity.subtype);if(visualName&&*visualName)label+=" - "+std::string(visualName);}
-     if(entity.hasSubtype)label+=" - Subtype : "+std::to_string(entity.subtype);
-     entityLabels.emplace_back(path.front(),std::move(label));
+     if(zoneEntityDetailsVisible_){
+      const char*visualName=entity.hasGoolType&&entity.hasSubtype?zoneEntityVisualName(entity.goolType,entity.subtype):nullptr;
+      std::string goolName="Unknown GOOL";
+      if(visualName&&*visualName){
+       const std::uint32_t animationEid=Crash::eNameToEid(visualName);
+       for(const auto&goolChunk:nsf_.chunks())if(goolChunk.type==0){
+        for(const auto&goolEntry:goolChunk.entries)if(goolEntry.valid&&goolEntry.type==11&&goolEntry.gool.decoded&&goolEntry.gool.frameGroupsDecoded){
+         const bool usesAnimation=std::any_of(goolEntry.gool.frameGroups.begin(),goolEntry.gool.frameGroups.end(),[&](const auto&group){return group.eid==animationEid;});
+         if(usesAnimation&&Crash::isValidEid(goolEntry.eid)){goolName=Crash::eidToEName(goolEntry.eid);break;}
+        }
+        if(goolName!="Unknown GOOL")break;
+       }
+      }
+      std::string label=goolName;
+      if(visualName&&*visualName)label+=" - "+std::string(visualName);
+      if(entity.hasSubtype)label+=" - Subtype : "+std::to_string(entity.subtype);
+      entityLabels.emplace_back(path.front(),std::move(label));
+     }
     }
    }
    for(int i=0;i+2<zone->cameraCount&&static_cast<std::size_t>(i+2)<zone->entities.size();i+=3){
