@@ -1709,67 +1709,90 @@ void EditorUI::drawViewport(){
      for(const auto&t:sc.triangles){const auto*tex=resolveTexture(t.textureIndex,t.animated);if(tex)++texturedFaceCount;const auto before=faces.size();addFace(t.a,t.b,t.c,tex,1,0,2);if(tex&&faces.size()>before){if(faces.back().page)++resolvedTexturePageCount;else ++missingTexturePageCount;}}
      for(const auto&q:sc.quads){const auto*tex=resolveTexture(q.textureIndex,q.animated);if(tex)texturedFaceCount+=2;auto before=faces.size();addFace(q.a,q.b,q.c,tex,1,0,2);if(tex&&faces.size()>before){if(faces.back().page)++resolvedTexturePageCount;else ++missingTexturePageCount;}before=faces.size();addFace(q.a,q.d,q.c,tex,1,3,2);if(tex&&faces.size()>before){if(faces.back().page)++resolvedTexturePageCount;else ++missingTexturePageCount;}}
   }
-  // Render the linked Crash 2 animation frame using CrashEdit-RE's vertex
-  // addressing: model polygon indices are relative to the model vertex stream,
-  // with special animated vertices addressed through specialVertexCount.
-  // Include entity visuals from the selected zone and its linked neighbors.
+  // Render each zone object's own GOOL-selected animation through the same
+  // projected Face pipeline used by scenery. Neighbor-zone objects are included.
   if(zone&&!zoneAnimationsDisabled_){
-   const std::uint32_t crashAnimationEid=Crash::eNameToEid("Cr10V");
-   const Crash::NsfEntry*crashAnimation=nullptr;
-   for(const auto&animationChunk:nsf_.chunks())if(animationChunk.type==0&&animationChunk.entryTableValid)
-    for(const auto&animationEntry:animationChunk.entries)
-     if(animationEntry.valid&&animationEntry.type==1&&animationEntry.eid==crashAnimationEid&&animationEntry.animation.decoded){crashAnimation=&animationEntry;break;}
-   if(crashAnimation&&!crashAnimation->animation.frames.empty()){
-    const int requestedAnimationFrame=animationPlaying_?static_cast<int>(animationPlaybackFrame_):animationFrame_;
-    const std::size_t frameIndex=static_cast<std::size_t>(std::max(0,requestedAnimationFrame))%crashAnimation->animation.frames.size();
-    const auto&frame=crashAnimation->animation.frames[frameIndex];
-    const Crash::NsfModel*model=nullptr;
-    for(const auto&modelChunk:nsf_.chunks())if(modelChunk.type==0&&modelChunk.entryTableValid)
-     for(const auto&modelEntry:modelChunk.entries)
-      if(modelEntry.valid&&modelEntry.type==2&&modelEntry.eid==frame.linkedModelEid&&modelEntry.model.decoded){model=&modelEntry.model;break;}
-    if(model&&frame.verticesDecoded&&!frame.vertices.empty()&&model->polygonsDecoded){
-     std::vector<const Crash::NsfEntry*> entityZones;
-     if(zoneEntry)entityZones.push_back(zoneEntry);
-     for(const auto*neighbor:neighborZoneEntries)
-      if(neighbor&&neighbor!=zoneEntry&&std::find(entityZones.begin(),entityZones.end(),neighbor)==entityZones.end())
-       entityZones.push_back(neighbor);
-     const float modelScaleX=float(model->scaleX)/(3200.0f*128.0f);
-     const float modelScaleY=float(model->scaleY)/(3200.0f*128.0f);
-     const float modelScaleZ=float(model->scaleZ)/(3200.0f*128.0f);
-     for(const auto*zoneResource:entityZones){
-      if(!zoneResource||!zoneResource->zone.decoded)continue;
-      const auto&renderZone=zoneResource->zone;
-      const V3 zoneOrigin{float(renderZone.x)/400.0f,float(renderZone.y)/400.0f,float(renderZone.z)/400.0f};
-      for(std::size_t ei=static_cast<std::size_t>(renderZone.cameraCount);ei<renderZone.entities.size();++ei){
-       const auto&entity=renderZone.entities[ei];
-       if(!entity.hasGoolType||!entity.hasSubtype||entity.positions.empty())continue;
-       const char*visualName=zoneEntityVisualName(entity.goolType,entity.subtype);if(!visualName||std::string_view(visualName)!="Cr10V")continue;
-       const auto&position=entity.positions.front();
-       const V3 entityOrigin{zoneOrigin.x+float(position.x)/100.0f,zoneOrigin.y+float(position.y)/100.0f,zoneOrigin.z+float(position.z)/100.0f};
-       auto vertexAt=[&](std::int32_t modelVertex)->V3{
-        const std::int64_t frameVertex=static_cast<std::int64_t>(modelVertex)+static_cast<std::int64_t>(frame.specialVertexCount);
-        if(frameVertex<0||static_cast<std::size_t>(frameVertex)>=frame.vertices.size())return {FLT_MAX,FLT_MAX,FLT_MAX};
-        const auto&v=frame.vertices[static_cast<std::size_t>(frameVertex)];
-        // Animation frame vertex coordinates are X/Y/Z in file order; renderer
-        // swaps Y and Z and applies frame offset in quarter units before scale.
-        return {entityOrigin.x+(float(v.x)+float(frame.xOffset)/4.0f)*modelScaleX,
-                entityOrigin.y+(float(v.z)+float(frame.yOffset)/4.0f)*modelScaleY,
-                entityOrigin.z+(float(v.y)+float(frame.zOffset)/4.0f)*modelScaleZ};
-       };
-       for(const auto&triangle:model->triangles){
-        const V3 va=vertexAt(triangle.a),vb=vertexAt(triangle.b),vc=vertexAt(triangle.c);
-        if(va.x==FLT_MAX||vb.x==FLT_MAX||vc.x==FLT_MAX)continue;
-        const Projected pa=project(va),pb=project(vb),pc=project(vc);
-        if(pa.depth<=0.05f||pb.depth<=0.05f||pc.depth<=0.05f)continue;
-        Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
-        const std::uint8_t colorIndices[3]={triangle.colorA,triangle.colorB,triangle.colorC};
-        for(int ci=0;ci<3;++ci){
-         if(colorIndices[ci]<model->colors.size()){const auto&color=model->colors[colorIndices[ci]];face.colors[ci]=IM_COL32(color.r,color.g,color.b,255);}
-         else face.colors[ci]=IM_COL32(180,180,180,255);
-        }
-        faces.push_back(face);++faceCount;vertexCount+=3U;
-       }
+   std::vector<const Crash::NsfEntry*> entityZones;
+   if(zoneEntry)entityZones.push_back(zoneEntry);
+   for(const auto*neighbor:neighborZoneEntries)
+    if(neighbor&&neighbor!=zoneEntry&&std::find(entityZones.begin(),entityZones.end(),neighbor)==entityZones.end())entityZones.push_back(neighbor);
+   const int requestedFrame=animationPlaying_?static_cast<int>(animationPlaybackFrame_):animationFrame_;
+   const std::uint32_t textureClock=static_cast<std::uint32_t>(std::max(0,requestedFrame));
+   for(const auto*zoneResource:entityZones){
+    if(!zoneResource||!zoneResource->zone.decoded)continue;
+    const auto&renderZone=zoneResource->zone;
+    const V3 zoneOrigin{float(renderZone.x)/400.0f,float(renderZone.y)/400.0f,float(renderZone.z)/400.0f};
+    for(std::size_t ei=static_cast<std::size_t>(renderZone.cameraCount);ei<renderZone.entities.size();++ei){
+     const auto&entity=renderZone.entities[ei];
+     if(!entity.hasGoolType||!entity.hasSubtype||entity.positions.empty())continue;
+     const char*visualName=zoneEntityVisualName(entity.goolType,entity.subtype);
+     if(!visualName)continue;
+     const std::uint32_t animationEid=Crash::eNameToEid(visualName);
+     const Crash::NsfEntry*animationEntry=nullptr;
+     for(const auto&chunk:nsf_.chunks()){
+      if(chunk.type!=0||!chunk.entryTableValid)continue;
+      for(const auto&entry:chunk.entries)
+       if(entry.valid&&entry.type==1&&entry.eid==animationEid&&entry.animation.decoded&&!entry.animation.frames.empty()){animationEntry=&entry;break;}
+      if(animationEntry)break;
+     }
+     if(!animationEntry)continue;
+     const auto&animation=animationEntry->animation;
+     const std::size_t frameIndex=static_cast<std::size_t>(std::max(0,requestedFrame))%animation.frames.size();
+     const auto&frame=animation.frames[frameIndex];
+     if(!frame.verticesDecoded||frame.vertices.empty())continue;
+     const Crash::NsfEntry*modelEntry=nullptr;
+     for(const auto&chunk:nsf_.chunks()){
+      if(chunk.type!=0||!chunk.entryTableValid)continue;
+      for(const auto&entry:chunk.entries)
+       if(entry.valid&&entry.type==2&&entry.eid==frame.linkedModelEid&&entry.model.decoded&&entry.model.polygonsDecoded){modelEntry=&entry;break;}
+      if(modelEntry)break;
+     }
+     if(!modelEntry)continue;
+     const auto&model=modelEntry->model;
+     const auto&position=entity.positions.front();
+     const V3 entityOrigin{zoneOrigin.x+float(position.x)/100.0f,zoneOrigin.y+float(position.y)/100.0f,zoneOrigin.z+float(position.z)/100.0f};
+     const float modelScaleX=float(model.scaleX)/(3200.0f*128.0f),modelScaleY=float(model.scaleY)/(3200.0f*128.0f),modelScaleZ=float(model.scaleZ)/(3200.0f*128.0f);
+     auto vertexAt=[&](std::int32_t modelVertex)->V3{
+      const std::int64_t index=static_cast<std::int64_t>(modelVertex)+static_cast<std::int64_t>(frame.specialVertexCount);
+      if(index<0||static_cast<std::size_t>(index)>=frame.vertices.size())return {FLT_MAX,FLT_MAX,FLT_MAX};
+      const auto&v=frame.vertices[static_cast<std::size_t>(index)];
+      return {entityOrigin.x+(float(v.x)+float(frame.xOffset)/4.0f)*modelScaleX,
+              entityOrigin.y+(float(v.z)+float(frame.yOffset)/4.0f)*modelScaleY,
+              entityOrigin.z+(float(v.y)+float(frame.zOffset)/4.0f)*modelScaleZ};
+     };
+     for(const auto&triangle:model.triangles){
+      const V3 va=vertexAt(triangle.a),vb=vertexAt(triangle.b),vc=vertexAt(triangle.c);
+      if(va.x==FLT_MAX||vb.x==FLT_MAX||vc.x==FLT_MAX)continue;
+      const Projected pa=project(va),pb=project(vb),pc=project(vc);
+      if(pa.depth<=0.05f||pb.depth<=0.05f||pc.depth<=0.05f)continue;
+      const float minX=std::min({pa.x,pb.x,pc.x}),maxX=std::max({pa.x,pb.x,pc.x});
+      const float minY=std::min({pa.y,pb.y,pc.y}),maxY=std::max({pa.y,pb.y,pc.y});
+      if(maxX<canvasMin.x||minX>canvasMax.x||maxY<canvasMin.y||minY>canvasMax.y)continue;
+      Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
+      const std::uint8_t colorIndices[3]={triangle.colorA,triangle.colorB,triangle.colorC};
+      for(int ci=0;ci<3;++ci){
+       if(colorIndices[ci]<model.colors.size()){const auto&c=model.colors[colorIndices[ci]];face.colors[ci]=IM_COL32(c.r,c.g,c.b,255);}
+       else face.colors[ci]=IM_COL32(180,180,180,255);
       }
+      bool textureValid=false;
+      const int textureIndex=Crash::resolveNsfModelTextureIndex(model,triangle.textureIndex,triangle.animated,textureClock,textureValid);
+      if(textureValid&&textureIndex>=0&&static_cast<std::size_t>(textureIndex)<model.textures.size()){
+       const auto&tex=model.textures[static_cast<std::size_t>(textureIndex)];
+       face.colorMode=tex.colorMode;face.blendMode=tex.blendMode;face.clutX=tex.clutX;
+       face.clutY=(tex.clutY2<<2)|((tex.clutY1>>2)&3);
+       const std::uint32_t pageEid=tex.page<model.texturePageEids.size()?model.texturePageEids[tex.page]:0U;
+       for(const auto&chunk:nsf_.chunks())if(chunk.type==1&&chunk.bytes.size()>=65536&&chunk.bytes.size()>=8){
+        const std::uint32_t pageId=std::uint32_t(chunk.bytes[4])|(std::uint32_t(chunk.bytes[5])<<8)|(std::uint32_t(chunk.bytes[6])<<16)|(std::uint32_t(chunk.bytes[7])<<24);
+        if(pageId==pageEid){face.page=&chunk.bytes;break;}
+       }
+       const int xoff=(1<<(2-std::min<int>(tex.colorMode,2)))*64*tex.segment;
+       float us[4]={float(tex.u1)+xoff,float(tex.u2)+xoff,float(tex.u3)+xoff,float(tex.u4)+xoff};
+       float vs[4]={float(tex.v1),float(tex.v2),float(tex.v3),float(tex.v4)};
+       auto adjust=[](float*values){if(values[0]>values[1]||values[0]>values[2])values[0]+=1.0f;if(values[1]>values[0]||values[1]>values[2])values[1]+=1.0f;if(values[2]>values[1]||values[2]>values[0])values[2]+=1.0f;if(values[3]>values[1]||values[3]>values[2]||values[3]>values[0])values[3]+=1.0f;};
+       adjust(us);adjust(vs);face.uv[0]=ImVec2(us[1],vs[1]);face.uv[1]=ImVec2(us[0],vs[0]);face.uv[2]=ImVec2(us[2],vs[2]);
+       ++texturedFaceCount;if(face.page)++resolvedTexturePageCount;else ++missingTexturePageCount;
+      }
+      faces.push_back(face);++faceCount;vertexCount+=3U;
      }
     }
    }
