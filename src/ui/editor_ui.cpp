@@ -725,6 +725,8 @@ void EditorUI::drawZoneDetails(){
  if(!nsfValid_){ImGui::TextDisabled("Open an NSF level to configure Zone animation exclusions.");ImGui::End();return;}
  ImGui::TextUnformatted("Animation Exclusions");
  ImGui::TextWrapped("Enter animation names to exclude from Zone playback, one per line. Names are case-sensitive; lines beginning with # are comments.");
+ ImGui::Checkbox("Hide excluded animations",&zoneAnimationExclusionsHide_);
+ ImGui::SetItemTooltip("Enabled: excluded animations are not rendered. Disabled: excluded animations are rendered but frozen on their first frame.");
  ImGui::Spacing();
  if(ImGui::Button("Load")){std::string error;if(loadZoneAnimationExclusions(error))status_="Loaded Zone animation exclusions for "+nsfPath_.stem().string()+".";else{status_="Could not load Zone animation exclusions: "+error;Diagnostics::log(DiagnosticLevel::Warning,status_);}}
  ImGui::SameLine();if(ImGui::Button("Save"))saveZoneAnimationExclusions();
@@ -1825,7 +1827,8 @@ void EditorUI::drawViewport(){
      }
      if(!animationEntry)continue;
      const std::string actualAnimationName=Crash::eidToEName(animationEntry->eid);
-     if(std::find(zoneExcludedAnimationEids_.begin(),zoneExcludedAnimationEids_.end(),animationEntry->eid)!=zoneExcludedAnimationEids_.end()||std::find(zoneExcludedAnimationNames_.begin(),zoneExcludedAnimationNames_.end(),visualName)!=zoneExcludedAnimationNames_.end()||std::find(zoneExcludedAnimationNames_.begin(),zoneExcludedAnimationNames_.end(),actualAnimationName)!=zoneExcludedAnimationNames_.end())continue;
+     const bool animationExcluded=std::find(zoneExcludedAnimationEids_.begin(),zoneExcludedAnimationEids_.end(),animationEntry->eid)!=zoneExcludedAnimationEids_.end()||std::find(zoneExcludedAnimationNames_.begin(),zoneExcludedAnimationNames_.end(),visualName)!=zoneExcludedAnimationNames_.end()||std::find(zoneExcludedAnimationNames_.begin(),zoneExcludedAnimationNames_.end(),actualAnimationName)!=zoneExcludedAnimationNames_.end();
+     if(animationExcluded&&zoneAnimationExclusionsHide_)continue;
      const auto&animation=animationEntry->animation;
      bool animationHalfSpeed=false;
      for(const auto&goolChunk:nsf_.chunks()){
@@ -1839,12 +1842,12 @@ void EditorUI::drawViewport(){
       if(animationHalfSpeed)break;
      }
      const double entityPlaybackFrame=zoneAnimationPlaybackFrame_*(animationHalfSpeed?0.5:1.0);
-     const double poseFramePosition=entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0);
-     const std::size_t frameIndex=static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size();
+     const double poseFramePosition=animationExcluded?0.0:entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0);
+     const std::size_t frameIndex=animationExcluded?0U:static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size();
      const auto&frame=animation.frames[frameIndex];
      const double interpolationFraction=poseFramePosition-std::floor(poseFramePosition);
      const Crash::NsfAnimationFrame*nextFrame=nullptr;
-     if(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
+     if(!animationExcluded&&zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
       const auto&candidate=animation.frames[(frameIndex+1U)%animation.frames.size()];
       const std::uint32_t candidateModelEid=animation.isCrash3?candidate.linkedModelEid:candidate.modelEid;
       if(candidate.verticesDecoded&&candidate.vertices.size()==frame.vertices.size()&&candidateModelEid==frame.linkedModelEid)

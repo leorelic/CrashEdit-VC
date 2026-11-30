@@ -67,7 +67,7 @@ private:
  int animationViewerChunk_=-1,animationViewerEntry_=-1,animationFrame_=0;
  int animationCameraEntryEid_=-1;
  bool animationPlaying_=false,animationCameraInitialized_=false,animationWireframe_=false,animationInterpolate_=true,animationHalfSpeed_=false,animationCollisionViewer_=false,animationTexturesDisabled_=false,animationShowVertices_=false,animationFrameBoundsVisible_=false,animationFaceEditing_=false,animationTextureSelectorOpen_=false; int animationSelectedVertex_=-1,animationSelectedFace_=-1,animationHoveredFace_=-1; std::vector<int> animationSelectedVertices_;
- bool sceneCameraInitialized_=false,zoneTexturesDisabled_=false,zoneAnimationsDisabled_=false,zoneAnimationsPlaying_=true,zoneAnimationInterpolate_=true,zoneEntityDetailsVisible_=true; double zoneAnimationPlaybackFrame_=0.0; float zoneAnimationFrameTimer_=0.0f;
+ bool sceneCameraInitialized_=false,zoneTexturesDisabled_=false,zoneAnimationsDisabled_=false,zoneAnimationsPlaying_=true,zoneAnimationInterpolate_=true,zoneEntityDetailsVisible_=true,zoneAnimationExclusionsHide_=true; double zoneAnimationPlaybackFrame_=0.0; float zoneAnimationFrameTimer_=0.0f;
  char zoneAnimationExclusionText_[32768]{}; std::vector<std::string> zoneExcludedAnimationNames_; std::vector<std::uint32_t> zoneExcludedAnimationEids_;
  int textureFormat_=1,textureColorMode_=0,textureBlendMode_=0;
  int textureX_=0,textureY_=0,textureW_=64,textureH_=64,textureClutX_=0,textureClutY_=0;
