@@ -1832,6 +1832,11 @@ void EditorUI::drawViewport(){
     const V3 zoneOrigin{float(renderZone.x)/400.0f,float(renderZone.y)/400.0f,float(renderZone.z)/400.0f};
     for(std::size_t ei=static_cast<std::size_t>(renderZone.cameraCount);ei<renderZone.entities.size();++ei){
      const auto&entity=renderZone.entities[ei];
+     if(entity.hasGoolType&&entity.hasSubtype&&entity.goolType==3&&entity.positions.size()>0&&(entity.subtype==5||entity.subtype==6||entity.subtype==16)){
+      const auto&pickupPosition=entity.positions.front();
+      const V3 pickupWorld{zoneOrigin.x+float(pickupPosition.x)/100.0f,zoneOrigin.y+float(pickupPosition.y)/100.0f+0.5f,zoneOrigin.z+float(pickupPosition.z)/100.0f};
+      wumpaFruitMarkers.push_back({project(pickupWorld),entity.subtype});
+     }
      if(!entity.hasGoolType||!entity.hasSubtype||entity.positions.empty())continue;
      const char*visualName=zoneEntityVisualNameForEntity(entity);
      if(!visualName)continue;
@@ -1859,10 +1864,11 @@ void EditorUI::drawViewport(){
       }
       if(animationHalfSpeed)break;
      }
-     const bool fixedEntityAnimationFrame=entity.goolType==9&&entity.subtype!=33;
+     const bool fixedEntityAnimationFrame=entity.goolType==9;
+     const std::size_t fixedEntityFrame=entity.subtype==33?0U:6U;
      const double entityPlaybackFrame=zoneAnimationPlaybackFrame_*(animationHalfSpeed?0.5:1.0);
-     const double poseFramePosition=animationExcluded?0.0:(fixedEntityAnimationFrame?6.0:entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0));
-     const std::size_t frameIndex=animationExcluded?0U:(fixedEntityAnimationFrame?std::min<std::size_t>(6U,animation.frames.size()-1U):static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size());
+     const double poseFramePosition=animationExcluded?0.0:(fixedEntityAnimationFrame?double(fixedEntityFrame):entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0));
+     const std::size_t frameIndex=animationExcluded?0U:(fixedEntityAnimationFrame?std::min<std::size_t>(fixedEntityFrame,animation.frames.size()-1U):static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size());
      const auto&frame=animation.frames[frameIndex];
      const double interpolationFraction=poseFramePosition-std::floor(poseFramePosition);
      const Crash::NsfAnimationFrame*nextFrame=nullptr;
@@ -2013,7 +2019,8 @@ void EditorUI::drawViewport(){
   struct OverlayMarker{Projected p;ImU32 color;float radius;};
   std::vector<OverlaySegment> overlaySegments;
   std::vector<OverlayMarker> overlayMarkers;
-  std::vector<Projected> wumpaFruitMarkers;
+  struct PickupMarker{Projected p;int subtype=16;};
+  std::vector<PickupMarker> wumpaFruitMarkers;
   std::vector<std::pair<Projected,std::string>> entityLabels;
   bool gpuOverlayRendered=false;
   auto addOverlaySegment=[&](Projected a,Projected b,ImU32 color,float width){
@@ -2034,7 +2041,6 @@ void EditorUI::drawViewport(){
     for(std::size_t pi=1;pi<path.size();++pi)addOverlaySegment(path[pi-1],path[pi],IM_COL32(245,190,75,220),1.8f);
     for(const auto&q:path)addOverlayMarker(q,IM_COL32(245,190,75,255),4.0f);
     if(!path.empty()){
-     if(entity.hasGoolType&&entity.hasSubtype&&entity.goolType==3&&entity.subtype==16)wumpaFruitMarkers.push_back(path.front());
      const ImU32 entityColor=IM_COL32(80,220,245,255);
      addOverlayMarker(path.front(),entityColor,6.0f);
      if(zoneEntityDetailsVisible_){
@@ -2360,21 +2366,37 @@ void EditorUI::drawViewport(){
    for(const auto&line:overlaySegments)dl->AddLine(ImVec2(line.a.x,line.a.y),ImVec2(line.b.x,line.b.y),line.color,line.width);
    for(const auto&marker:overlayMarkers)dl->AddCircleFilled(ImVec2(marker.p.x,marker.p.y),marker.radius,marker.color);
   }
-  // CrashEdit-RE draws Crash 2 Type 3 / Subtype 16 pickups as a small
-  // billboard Apple sprite. Keep this pickup separate from the GOOL animation
-  // visual map; the viewport overlay uses the same screen-space guide layer.
-  // CrashEdit-RE's Apple.png pickup sprite, encoded as palette RLE to keep
-  // the native editor self-contained (32x32 nearest-neighbor pixel art).
-  static unsigned int appleTexture=0;
-  if(appleTexture==0){
-   static constexpr std::array<std::array<std::uint8_t,4>,6> applePalette{{{{64,64,255,0}},{{255,64,64,255}},{{255,255,64,255}},{{192,0,0,255}},{{64,255,64,255}},{{0,192,0,255}}}};
-   static constexpr std::array<std::uint8_t,270> appleRuns{140,0,2,5,4,0,2,5,23,0,4,5,2,0,4,5,23,0,2,5,1,0,2,5,1,0,2,5,27,0,2,5,28,0,6,3,23,0,3,3,6,1,3,3,18,0,2,3,12,1,2,3,15,0,1,3,16,1,1,3,13,0,1,3,18,1,1,3,12,0,1,3,18,1,1,3,11,0,1,3,19,1,1,2,1,3,10,0,1,3,18,1,2,2,1,3,10,0,1,3,17,1,3,2,1,3,9,0,1,3,17,1,5,2,1,3,8,0,1,3,16,1,6,2,1,3,8,0,1,3,15,1,7,2,1,3,8,0,1,3,14,1,7,2,1,4,1,3,8,0,1,3,13,1,7,2,2,4,1,3,8,0,1,3,12,1,7,2,3,4,1,3,9,0,1,3,10,1,7,2,3,4,1,3,10,0,1,3,9,1,7,2,4,4,1,3,10,0,1,3,8,1,7,2,5,4,1,3,11,0,1,3,6,1,7,2,5,4,1,3,12,0,1,3,5,1,7,2,6,4,1,3,13,0,1,3,3,1,7,2,6,4,1,3,15,0,2,3,7,2,5,4,2,3,18,0,3,3,3,2,3,4,3,3,23,0,6,3,13,0};
-   std::array<std::uint8_t,32U*32U*4U> applePixels{};std::size_t pixel=0;
-   for(std::size_t ri=0;ri+1U<appleRuns.size();ri+=2U){const std::size_t count=appleRuns[ri];const auto&color=applePalette[appleRuns[ri+1U]];for(std::size_t n=0;n<count&&pixel<1024U;++n,++pixel)for(std::size_t ch=0;ch<4U;++ch)applePixels[pixel*4U+ch]=color[ch];}
-   int previousActiveTexture=0,previousTexture=0;GL::GetIntegerv(0x84E0U,&previousActiveTexture);GL::ActiveTexture(0x84C0U);GL::GetIntegerv(0x8069U,&previousTexture);
-   GL::GenTextures(1,&appleTexture);GL::BindTexture(0x0DE1U,appleTexture);GL::TexParameteri(0x0DE1U,0x2801U,0x2600);GL::TexParameteri(0x0DE1U,0x2800U,0x2600);GL::TexParameteri(0x0DE1U,0x2802U,0x812F);GL::TexParameteri(0x0DE1U,0x2803U,0x812F);GL::PixelStorei(0x0CF5U,1);GL::TexImage2D(0x0DE1U,0,0x1908,32,32,0,0x1908U,0x1401U,applePixels.data());GL::BindTexture(0x0DE1U,static_cast<unsigned int>(previousTexture));GL::ActiveTexture(static_cast<unsigned int>(previousActiveTexture));
+  // CrashEdit-RE uses the original Apple, Life and Mask pickup sprites.
+  // Store their exact 32x32 pixel art as palette RLE and upload as nearest-filtered
+  // GL textures, matching its distinct world-space pickup scales.
+  static unsigned int appleTexture=0,lifeTexture=0,maskTexture=0;
+  if(appleTexture==0||lifeTexture==0||maskTexture==0){
+   auto decodeBase64=[](const char*encoded){
+    std::vector<std::uint8_t> bytes;std::uint32_t accumulator=0;int bits=0;
+    auto digit=[](unsigned char c)->int{if(c>='A'&&c<='Z')return int(c-'A');if(c>='a'&&c<='z')return int(c-'a')+26;if(c>='0'&&c<='9')return int(c-'0')+52;if(c=='+')return 62;if(c=='/')return 63;return -1;};
+    for(const unsigned char c:std::string_view(encoded)){if(c=='=')break;const int d=digit(c);if(d<0)continue;accumulator=(accumulator<<6U)|static_cast<std::uint32_t>(d);bits+=6;if(bits>=8){bits-=8;bytes.push_back(static_cast<std::uint8_t>((accumulator>>bits)&255U));accumulator&=(bits==0?0U:((1U<<bits)-1U));}}
+    return bytes;
+   };
+   auto uploadPickupTexture=[&](const auto&palette,const char*encoded){
+    const auto runs=decodeBase64(encoded);std::array<std::uint8_t,32U*32U*4U>pixels{};std::size_t pixel=0;
+    for(std::size_t ri=0;ri+1U<runs.size();ri+=2U){const std::size_t count=runs[ri],colorIndex=runs[ri+1U];if(colorIndex>=palette.size())continue;const auto&color=palette[colorIndex];for(std::size_t n=0;n<count&&pixel<1024U;++n,++pixel)for(std::size_t ch=0;ch<4U;++ch)pixels[pixel*4U+ch]=color[ch];}
+    unsigned int texture=0;GL::GenTextures(1,&texture);GL::BindTexture(0x0DE1U,texture);GL::TexParameteri(0x0DE1U,0x2801U,0x2600);GL::TexParameteri(0x0DE1U,0x2800U,0x2600);GL::TexParameteri(0x0DE1U,0x2802U,0x812F);GL::TexParameteri(0x0DE1U,0x2803U,0x812F);GL::PixelStorei(0x0CF5U,1);GL::TexImage2D(0x0DE1U,0,0x1908,32,32,0,0x1908U,0x1401U,pixels.data());return texture;
+   };
+   static constexpr std::array<std::array<std::uint8_t,4>,6> applePalette{{{{64,64,255,0}},{{0,192,0,255}},{{192,0,0,255}},{{255,64,64,255}},{{255,255,64,255}},{{64,255,64,255}}}};
+   static constexpr std::array<std::array<std::uint8_t,4>,3> lifePalette{{{{255,64,255,0}},{{64,64,255,255}},{{255,255,255,255}}}};
+   static constexpr std::array<std::array<std::uint8_t,4>,11> maskPalette{{{{255,64,255,0}},{{128,0,0,255}},{{128,128,0,255}},{{0,128,0,255}},{{0,0,128,255}},{{255,64,64,255}},{{255,255,64,255}},{{64,255,64,255}},{{64,64,255,255}},{{189,151,0,255}},{{126,68,0,255}}}};
+   appleTexture=uploadPickupTexture(applePalette,"jAACAQQAAgEXAAQBAgAEARcAAgEBAAIBAQACARsAAgEcAAYCFwADAgYDAwISAAICDAMCAg8AAQIQAwECDQABAhIDAQIMAAECEgMBAgsAAQITAwEEAQIKAAECEgMCBAECCgABAhEDAwQBAgkAAQIRAwUEAQIIAAECEAMGBAECCAABAg8DBwQBAggAAQIOAwcEAQUBAggAAQINAwcEAgUBAggAAQIMAwcEAwUBAgkAAQIKAwcEAwUBAgoAAQIJAwcEBAUBAgoAAQIIAwcEBQUBAgsAAQIGAwcEBQUBAgwAAQIFAwcEBgUBAg0AAQIDAwcEBgUBAg8AAgIHBAUFAgISAAMCAwQDBQMCFwAGAg0A");
+   lifeTexture=uploadPickupTexture(lifePalette,"bgAEARsAAgECAgEBGgACAQMCAQEZAAIBBAIBARkAAQEFAgEBGQABAQICAQECAgEBGQAEAQICAQEcAAEBAgIBARgABQECAgUBFAABAQoCAQEUAAEBCgIBARQADAEuAAQBBAAQAQgAAQECAgEBBAABAQICAgEKAgEBCAABAQICAQEEAAEBAgICAQoCAQEIAAEBAgIBAQQAAQECAgIBAgIGAQICAQEIAAEBAgIBAQQAAQECAgIBAgIBAQQAAQECAgEBCAABAQICAQEEAAEBAgICAQICBgECAgEBCAABAQICAQEEAAEBAgICAQoCAQEIAAEBAgIBAQQAAQECAgIBCgIBAQgAAQECAgEBBAABAQICAgECAgkBCAABAQICBgECAgIBAgIBARAAAQEKAgIBAgIBARAAAQEKAgIBAgIBARAAEAFsAA==");
+   maskTexture=uploadPickupTexture(maskPalette,"6QACAQIAAgICAAIDAgACBBEAAQECBQEBAQICBgECAQMCBwEDAQQCCAEEEAABAQIFAQEBAgIGAQIBAwIHAQMBBAIIAQQQAAEBAgUBAQECAgYBAgEDAgcBAwEEAggBBBEAAgECCQICAgkCAwIJAgQSAAEKDAkBChIAAQoCCQIKBAkCCgIJAQoSAAEKAgkCCgQJAgoCCQEKEgABCgwJAQoTAAEKBAkBCgUJAQoUAAEKAwkBCgYJAQoUAAEKAwkDCgQJAQoUAAEKCgkBChUAAQoICQEKFgABCgEJBgoBCQEKFgABCggJAQoWAAEKCAkBChcACArsAA==");
+   int previousActiveTexture=0,previousTexture=0;GL::GetIntegerv(0x84E0U,&previousActiveTexture);GL::ActiveTexture(0x84C0U);GL::GetIntegerv(0x8069U,&previousTexture);GL::BindTexture(0x0DE1U,static_cast<unsigned int>(previousTexture));GL::ActiveTexture(static_cast<unsigned int>(previousActiveTexture));
   }
-  for(const auto&p:wumpaFruitMarkers){if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;const float size=std::clamp(22.0f/std::max(0.25f,p.depth),8.0f,18.0f);const ImVec2 imageMin(p.x-size*0.5f,p.y-size*0.65f),imageMax(p.x+size*0.5f,p.y+size*0.35f);dl->AddImage((ImTextureID)(std::intptr_t)appleTexture,imageMin,imageMax,ImVec2(0,0),ImVec2(1,1));}
+  for(const auto&pickup:wumpaFruitMarkers){
+   const auto&p=pickup.p;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;
+   const bool apple=pickup.subtype==16;const float base=std::clamp((apple?50.0f:130.0f)/std::max(0.25f,p.depth),apple?16.0f:34.0f,apple?42.0f:76.0f);
+   const float width=base,height=base*(apple?1.25f:1.667f);const unsigned int texture=apple?appleTexture:(pickup.subtype==5?lifeTexture:maskTexture);
+   const ImVec2 imageMin(p.x-width*0.5f,p.y-height*0.5f),imageMax(p.x+width*0.5f,p.y+height*0.5f);
+   dl->AddImage((ImTextureID)(std::intptr_t)texture,imageMin,imageMax,ImVec2(0,0),ImVec2(1,1));
+  }
   for(const auto&entityLabel:entityLabels){const auto&p=entityLabel.first;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;const float labelFontSize=ImGui::GetFontSize()*1.15f;const ImVec2 textPos(p.x+8.0f,p.y-10.0f);const ImVec2 textSize=ImGui::GetFont()->CalcTextSizeA(labelFontSize,FLT_MAX,0.0f,entityLabel.second.c_str());dl->AddRectFilled(ImVec2(textPos.x-4.0f,textPos.y-3.0f),ImVec2(textPos.x+textSize.x+4.0f,textPos.y+textSize.y+3.0f),IM_COL32(0,0,0,230));dl->AddText(ImGui::GetFont(),labelFontSize,textPos,IM_COL32(80,255,110,255),entityLabel.second.c_str());}
   char stats[384];std::snprintf(stats,sizeof(stats),"Scenery: %zu | Vertices: %zu | Faces: %zu | Textured: %zu | TPAG OK: %zu | Missing: %zu | Distance: %.2f",sceneryCount,vertexCount,faceCount,texturedFaceCount,resolvedTexturePageCount,missingTexturePageCount,sceneDistance_);
   char performanceStats[384];std::snprintf(performanceStats,sizeof(performanceStats),"CPU scene build: %.2f ms | GPU submit (CPU): %.2f ms | Draw calls: %zu | Upload: %.1f KiB | Texture cache: %zu (%.2f MiB)",rendererDiagnostics.sceneBuildMs,rendererDiagnostics.gpuSubmitCpuMs,rendererDiagnostics.gpuDrawCalls,double(rendererDiagnostics.gpuUploadBytes)/1024.0,rendererDiagnostics.cachedTextureCount,double(rendererDiagnostics.cachedTextureBytes)/(1024.0*1024.0));
