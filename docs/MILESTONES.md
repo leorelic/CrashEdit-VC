@@ -264,3 +264,13 @@ Zones / Level Editing is the active focus. The detailed ordered checklist is in 
 - **Later:** real-time in-game Zone effects in the viewer.
 - Edit Path/interpolation is a future property feature. Draw List Overrides are explicitly out of scope.
 - The first entity-anchor visibility pass is implemented in code; the animation-linked model mesh resolver and all later checklist items remain planned.
+
+
+## Zone Viewer animation playback/interpolation — major milestone (2026-11-30)
+
+**User-confirmed:** Zone Viewer object animations now play and interpolate correctly; the user tested commit [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372) and confirmed it works perfectly.
+
+- The Zone Viewer now follows CrashEdit-VC's own Animation Viewer playback/interpolation timing and compatible-frame interpolation behavior.
+- This completes the current milestone for properly displaying animated Zone objects; the Animation Viewer source itself was left unchanged.
+- This is a viewer playback/visualization milestone, not a claim that every Crash 2 entity Type/Subtype has a correct visual mapping or that all entity variants/materials are complete.
+- Next Zone work is a bounded polish pass: entity-specific autoplay policy, clearer collision-aware entity detail labels, and broader visual/entity behavior validation. See [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5.
