@@ -377,16 +377,15 @@ Implementation trail: `10d07b5` added six-face selection and transforms; `f058b2
 
 #### Immediate Zone Viewer polish — next work (added 2026-11-30)
 
-**The Zone Viewer animation playback/interpolation milestone is complete and user-confirmed at [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372).** The next work is polish and correctness, not another rewrite of the playback system. Keep the Animation Viewer unchanged and preserve the known-good Zone behavior.
+**The Zone Viewer animation playback/interpolation milestone is complete and user-confirmed at [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372).** Playback is finished scope: do not modify the Animation Viewer or the established Zone animation playback/interpolation implementation as part of this polish work.
 
 Priority order:
 
-1. **Per-entity autoplay policy.** Identify entity visuals that should animate automatically and those that should remain static, paused, or use a fixed frame. Store the behavior as explicit metadata on the visual mapping (including fixed-frame cases) rather than forcing every mapped entity through the same autoplay rule. Test looping, pause/play, fixed-frame, and frame-group interpolation cases.
+1. **Per-entity animation selection policy.** Research and reproduce CrashEdit-RE's distinction between visuals that use the live animation and visuals pinned to a fixed frame. This is a choice of visual mapping metadata (animation + optional fixed frame), not a request to rewrite playback, interpolation, or timing. Also account for Type/Subtype variants selected from entity settings or ID where the reference does so.
 2. **Entity detail text/label readability.** Make the displayed entity identity and detail text unambiguous. Avoid Type vs GOOL ID vs NSF EID conflation. Prevent labels for neighboring/nearby entities from overlapping or merging: use collision-aware placement/offsets, sensible truncation/line layout, and a consistent way to distinguish entities when labels must move. Keep the information available without cluttering the scene.
-3. **Validate and polish the visual mapping.** Check representative animated and non-autoplay objects, static/fixed-frame visuals, and settings-dependent variants. Keep unknown/unresolved entities visibly diagnosable; don't guess mappings.
-4. **Retain the established playback contract.** Confirm interpolation toggle, PAL/NTSC timing, frame-group cadence, compatible-frame checks, and neighboring Zone behavior remain correct while making the above changes.
+3. **Validate and polish the visual mapping.** Check representative live-animation and fixed-frame visuals, plus settings-dependent variants. Keep unknown/unresolved entities visibly diagnosable; don't guess mappings.
 
-Only after this polish pass should the roadmap proceed to the larger entity-properties/camera editing workflow below.
+Do not add a playback-protection task: the playback/interpolation work is closed and must remain untouched. Only after this polish pass should the roadmap proceed to the larger entity-properties/camera editing workflow below.
 
 The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93)); Zones / Level Editing is now the active broad development focus. **Zones / Level Editing is substantially broader than Scenery / Geometry Editing.** Scenery and Geometry are important sub-areas within the Zone workflow, not the definition of the entire category. The exact feature breakdown will grow as we research the formats and runtime behavior; do not prematurely constrain this category to the currently known tasks.
 
