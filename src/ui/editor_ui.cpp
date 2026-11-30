@@ -1504,7 +1504,7 @@ void EditorUI::drawViewport(){
   ImGui::TextUnformatted("Zone rendering");
   ImGui::MenuItem("Disable Zone Textures (T)",nullptr,&zoneTexturesDisabled_);
   ImGui::MenuItem("Disable Object Animations (M)",nullptr,&zoneAnimationsDisabled_);
-  ImGui::MenuItem("Play Object Animations (P)",nullptr,&zoneAnimationsPlaying_);
+  if(ImGui::MenuItem(zoneAnimationsPlaying_?"Pause Object Animations (P)":"Play Object Animations (P)")){zoneAnimationsPlaying_=!zoneAnimationsPlaying_;zoneAnimationFrameTimer_=0.0f;}
   ImGui::MenuItem("Interpolate Object Animations (I)",nullptr,&zoneAnimationInterpolate_);
   ImGui::MenuItem("Show Entity Details (L)",nullptr,&zoneEntityDetailsVisible_);
   ImGui::Separator();
@@ -1734,7 +1734,6 @@ void EditorUI::drawViewport(){
    if(zoneEntry)entityZones.push_back(zoneEntry);
    for(const auto*neighbor:neighborZoneEntries)
     if(neighbor&&neighbor!=zoneEntry&&std::find(entityZones.begin(),entityZones.end(),neighbor)==entityZones.end())entityZones.push_back(neighbor);
-   const int requestedFrame=static_cast<int>(std::floor(zoneAnimationPlaybackFrame_));
    const std::uint32_t textureClock=static_cast<std::uint32_t>(std::floor(zoneAnimationPlaybackFrame_));
    for(const auto*zoneResource:entityZones){
     if(!zoneResource||!zoneResource->zone.decoded)continue;
@@ -1774,7 +1773,8 @@ void EditorUI::drawViewport(){
      const Crash::NsfAnimationFrame*nextFrame=nullptr;
      if(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
       const auto&candidate=animation.frames[(frameIndex+1U)%animation.frames.size()];
-      if(candidate.verticesDecoded&&candidate.vertices.size()==frame.vertices.size()&&candidate.linkedModelEid==frame.linkedModelEid)
+      const std::uint32_t candidateModelEid=animation.isCrash3?candidate.linkedModelEid:candidate.modelEid;
+      if(candidate.verticesDecoded&&candidate.vertices.size()==frame.vertices.size()&&candidateModelEid==frame.linkedModelEid)
        nextFrame=&candidate;
      }
      if(!frame.verticesDecoded||frame.vertices.empty())continue;
