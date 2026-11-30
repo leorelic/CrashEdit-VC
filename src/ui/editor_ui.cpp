@@ -1842,8 +1842,7 @@ void EditorUI::drawViewport(){
     if(!path.empty()){
      const ImU32 entityColor=IM_COL32(80,220,245,255);
      addOverlayMarker(path.front(),entityColor,6.0f);
-     const char*visualName=entity.hasGoolType&&entity.hasSubtype?zoneEntityVisualName(entity.goolType,entity.subtype):nullptr;
-     std::string label=visualName?std::string(visualName):"Unknown GOOL";
+     std::string label=entity.hasGoolType&&Crash::isValidEid(static_cast<std::uint32_t>(entity.goolType))?Crash::eidToEName(static_cast<std::uint32_t>(entity.goolType)):"Unknown GOOL";
      if(entity.hasSubtype)label+=" , Subtype "+std::to_string(entity.subtype);
      entityLabels.emplace_back(path.front(),std::move(label));
     }
