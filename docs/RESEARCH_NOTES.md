@@ -902,3 +902,27 @@ The first Zone entity mesh attempt was incorrect: it used model triangle indices
 - render the mapped entity in the selected Zone and direct linked neighboring Zones.
 
 Relevant reference: CrashEdit/Utils/OpenTK Integration/AnimationRenderer.cs and CrashEdit/Controls/3D/ZoneEntryViewer.cs. The current VC pass still uses its existing software-projected face path and vertex colors; texture page/material/blend parity and broad entity visual mappings are not complete. Native build and user-side visual validation are still required.
+
+
+## Zone Viewer animation playback/interpolation — user-confirmed milestone (2026-11-30)
+
+Commit [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372) is user-confirmed to play Zone object animations and interpolate them correctly.
+
+### Implementation notes
+
+- Zone playback timing and frame stepping were aligned with the existing CrashEdit-VC Animation Viewer rather than approximated with an independent uncapped DeltaTime-times-30 update.
+- The Zone path uses the viewer's elapsed-tick accumulator and configured PAL/NTSC refresh-rate behavior, including the frame-group interpolation cadence where applicable.
+- For compatible decoded adjacent frames, the Zone mesh interpolates vertex positions between poses. Compatibility checks avoid blending frames with mismatched vertex counts or model identity; Crash 3 linked-model identity is handled separately from the Crash 2 model EID path.
+- The interpolation amount is applied to the displayed pose while preserving the underlying discrete frame progression. The Zone Viewer has its own interpolation toggle/state and playback timer; the Animation Viewer implementation was not modified.
+
+### Evidence and scope
+
+- The user tested commit 2d801c7 in the application and reported that it works perfectly. This is direct user validation of the playback/interpolation result.
+- The implementation is scoped to Zone Viewer object animation display. It does not complete the Crash 2 Type/Subtype visual mapping table, special/settings-dependent entity variants, or full material/texture/blend parity.
+- Preserve this commit as the known-good Zone animation display milestone. Subsequent Zone polish should not change the Animation Viewer or regress the established Zone timing/interpolation.
+
+### Next polish pass
+
+1. Define which entity visual animations should autoplay and which should remain static/paused by default; encode this per visual/entity rule rather than using one global autoplay behavior.
+2. Improve the Zone entity detail text/label layout. Prevent adjacent entities' labels from overlapping or visually merging, and ensure the displayed identity is accurate (Type/Subtype/GOOL identity rather than conflated EID values).
+3. Validate representative animated, intentionally static, fixed-frame, and settings-dependent entities against CrashEdit-RE and in-app behavior before expanding the mapping.
