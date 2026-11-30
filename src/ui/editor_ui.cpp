@@ -1808,24 +1808,6 @@ void EditorUI::drawViewport(){
   }
   // Render each zone object's own GOOL-selected animation through the same
   // projected Face pipeline used by scenery. Neighbor-zone objects are included.
-  // Pickups are independent of object-animation playback and include every
-  // linked neighbor zone, just like CrashEdit-RE's zone view.
-  if(zone){
-   std::vector<const Crash::NsfEntry*> pickupZones;
-   if(zoneEntry)pickupZones.push_back(zoneEntry);
-   for(const auto*neighbor:neighborZoneEntries)if(neighbor&&neighbor!=zoneEntry&&std::find(pickupZones.begin(),pickupZones.end(),neighbor)==pickupZones.end())pickupZones.push_back(neighbor);
-   for(const auto*pickupZone:pickupZones){
-    if(!pickupZone||!pickupZone->zone.decoded)continue;
-    const auto&pickupData=pickupZone->zone;const V3 pickupZoneOrigin{float(pickupData.x)/400.0f,float(pickupData.y)/400.0f,float(pickupData.z)/400.0f};
-    for(std::size_t pi=static_cast<std::size_t>(pickupData.cameraCount);pi<pickupData.entities.size();++pi){
-     const auto&pickupEntity=pickupData.entities[pi];
-     if(!pickupEntity.hasGoolType||!pickupEntity.hasSubtype||pickupEntity.goolType!=3||pickupEntity.positions.empty()||(pickupEntity.subtype!=5&&pickupEntity.subtype!=6&&pickupEntity.subtype!=16))continue;
-     const auto&pickupPosition=pickupEntity.positions.front();
-     const V3 pickupWorld{pickupZoneOrigin.x+float(pickupPosition.x)/100.0f,pickupZoneOrigin.y+float(pickupPosition.y)/100.0f+0.5f,pickupZoneOrigin.z+float(pickupPosition.z)/100.0f};
-     wumpaFruitMarkers.push_back({project(pickupWorld),pickupEntity.subtype});
-    }
-   }
-  }
   if(zone&&!zoneAnimationsDisabled_){
    if(zoneAnimationsPlaying_){
     const double gameFps=editorPreferences.palRegion?25.0:30.0;
@@ -2034,6 +2016,24 @@ void EditorUI::drawViewport(){
   std::vector<OverlayMarker> overlayMarkers;
   struct PickupMarker{Projected p;int subtype=16;};
   std::vector<PickupMarker> wumpaFruitMarkers;
+  // Pickups are independent of object-animation playback and include every
+  // linked neighbor zone, just like CrashEdit-RE's zone view.
+  if(zone){
+   std::vector<const Crash::NsfEntry*> pickupZones;
+   if(zoneEntry)pickupZones.push_back(zoneEntry);
+   for(const auto*neighbor:neighborZoneEntries)if(neighbor&&neighbor!=zoneEntry&&std::find(pickupZones.begin(),pickupZones.end(),neighbor)==pickupZones.end())pickupZones.push_back(neighbor);
+   for(const auto*pickupZone:pickupZones){
+    if(!pickupZone||!pickupZone->zone.decoded)continue;
+    const auto&pickupData=pickupZone->zone;const V3 pickupZoneOrigin{float(pickupData.x)/400.0f,float(pickupData.y)/400.0f,float(pickupData.z)/400.0f};
+    for(std::size_t pi=static_cast<std::size_t>(pickupData.cameraCount);pi<pickupData.entities.size();++pi){
+     const auto&pickupEntity=pickupData.entities[pi];
+     if(!pickupEntity.hasGoolType||!pickupEntity.hasSubtype||pickupEntity.goolType!=3||pickupEntity.positions.empty()||(pickupEntity.subtype!=5&&pickupEntity.subtype!=6&&pickupEntity.subtype!=16))continue;
+     const auto&pickupPosition=pickupEntity.positions.front();
+     const V3 pickupWorld{pickupZoneOrigin.x+float(pickupPosition.x)/100.0f,pickupZoneOrigin.y+float(pickupPosition.y)/100.0f+0.5f,pickupZoneOrigin.z+float(pickupPosition.z)/100.0f};
+     wumpaFruitMarkers.push_back({project(pickupWorld),pickupEntity.subtype});
+    }
+   }
+  }
   std::vector<std::pair<Projected,std::string>> entityLabels;
   bool gpuOverlayRendered=false;
   auto addOverlaySegment=[&](Projected a,Projected b,ImU32 color,float width){
