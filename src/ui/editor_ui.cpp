@@ -1930,7 +1930,42 @@ void EditorUI::drawViewport(){
        for(int k=0;k<3;++k)face.uv[k]=ImVec2(us[uv[k]],vs[uv[k]]);
        ++texturedFaceCount;if(face.page)++resolvedTexturePageCount;else ++missingTexturePageCount;
       }
-      faces.push_back(face);++faceCount;vertexCount+=3U;
+      struct ClipVertex{V3 world;ImU32 color;ImVec2 uv;};
+      std::vector<ClipVertex> clippedPolygon;
+      clippedPolygon.reserve(4U);
+      clippedPolygon.push_back({va,face.colors[0],face.uv[0]});
+      clippedPolygon.push_back({vb,face.colors[1],face.uv[1]});
+      clippedPolygon.push_back({vc,face.colors[2],face.uv[2]});
+      std::vector<ClipVertex> nearClipped;
+      nearClipped.reserve(4U);
+      constexpr float nearDepth=0.05f;
+      auto mixChannel=[](ImU32 a,ImU32 b,int shift,float t){return static_cast<unsigned char>(std::clamp(float((a>>shift)&255U)+(float((b>>shift)&255U)-float((a>>shift)&255U))*t,0.0f,255.0f));};
+      for(std::size_t ci=0;ci<clippedPolygon.size();++ci){
+       const auto&current=clippedPolygon[ci];const auto&previous=clippedPolygon[(ci+clippedPolygon.size()-1U)%clippedPolygon.size()];
+       const float currentDepth=project(current.world).depth,previousDepth=project(previous.world).depth;
+       const bool currentInside=currentDepth>nearDepth,previousInside=previousDepth>nearDepth;
+       if(currentInside!=previousInside){
+        const float denominator=currentDepth-previousDepth;
+        const float t=std::fabs(denominator)>1.0e-8f?std::clamp((nearDepth-previousDepth)/denominator,0.0f,1.0f):0.0f;
+        ClipVertex intersection{};
+        intersection.world={previous.world.x+(current.world.x-previous.world.x)*t,previous.world.y+(current.world.y-previous.world.y)*t,previous.world.z+(current.world.z-previous.world.z)*t};
+        intersection.color=IM_COL32(mixChannel(previous.color,current.color,IM_COL32_R_SHIFT,t),mixChannel(previous.color,current.color,IM_COL32_G_SHIFT,t),mixChannel(previous.color,current.color,IM_COL32_B_SHIFT,t),mixChannel(previous.color,current.color,IM_COL32_A_SHIFT,t));
+        intersection.uv=ImVec2(previous.uv.x+(current.uv.x-previous.uv.x)*t,previous.uv.y+(current.uv.y-previous.uv.y)*t);
+        nearClipped.push_back(intersection);
+       }
+       if(currentInside)nearClipped.push_back(current);
+      }
+      if(nearClipped.size()>=3U){
+       for(std::size_t fan=1;fan+1U<nearClipped.size();++fan){
+        const ClipVertex*cv[3]={&nearClipped[0],&nearClipped[fan],&nearClipped[fan+1U]};Face clippedFace=face;
+        for(int k=0;k<3;++k){clippedFace.p[k]=project(cv[k]->world);clippedFace.colors[k]=cv[k]->color;clippedFace.uv[k]=cv[k]->uv;}
+        clippedFace.depth=(clippedFace.p[0].depth+clippedFace.p[1].depth+clippedFace.p[2].depth)/3.0f;
+        const float clippedMinX=std::min({clippedFace.p[0].x,clippedFace.p[1].x,clippedFace.p[2].x}),clippedMaxX=std::max({clippedFace.p[0].x,clippedFace.p[1].x,clippedFace.p[2].x});
+        const float clippedMinY=std::min({clippedFace.p[0].y,clippedFace.p[1].y,clippedFace.p[2].y}),clippedMaxY=std::max({clippedFace.p[0].y,clippedFace.p[1].y,clippedFace.p[2].y});
+        if(clippedMaxX<canvasMin.x||clippedMinX>canvasMax.x||clippedMaxY<canvasMin.y||clippedMinY>canvasMax.y)continue;
+        faces.push_back(clippedFace);++faceCount;vertexCount+=3U;
+       }
+      }
      }
     }
    }
