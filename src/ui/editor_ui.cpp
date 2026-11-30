@@ -74,9 +74,16 @@ static const char* zoneEntityVisualName(int type,int subtype){
   {{8, 0}, "Sw2bV"},
   {{8, 1000}, "Sw2lV"},
   {{9, 6}, "El1eV"},
+  {{9, 8}, "El1eV"},
+  {{9, 262}, "El3eV"},
+  {{9, 15622}, "El1pV"},
+  {{9, 15878}, "El1pV"},
   {{9, 31}, "El2eV"},
   {{9, 32}, "El1eV"},
+  {{9, 288}, "El2eV"},
+  {{9, 15904}, "El1pV"},
   {{9, 33}, "HG1bV"},
+  {{9, 289}, "HG2bV"},
   {{9, 35}, "El2eV"},
   {{9, 39}, "El2eV"},
   {{10, 0}, "Mo1fV"},
@@ -212,6 +219,17 @@ static const char* zoneEntityVisualName(int type,int subtype){
   {{57, 1}, "JuFcV"},
  };
  const auto it=visuals.find({type,subtype});return it==visuals.end()?nullptr:it->second;
+}
+static const char* zoneEntityVisualNameForEntity(const Crash::NsfEntity& entity){
+ if(!entity.hasGoolType||!entity.hasSubtype)return nullptr;
+ int visualSubtype=entity.subtype;
+ if(entity.goolType==9&&entity.subtype==6&&entity.settings.size()==8U)
+  visualSubtype+=static_cast<int>(entity.settings[4].raw>>8U);
+ else if(entity.goolType==9&&entity.subtype==32&&entity.settings.size()==2U)
+  visualSubtype+=static_cast<int>(entity.settings[1].raw==0U?entity.settings[0].raw:entity.settings[1].raw);
+ else if(entity.goolType==9&&entity.subtype==33&&entity.settings.size()==2U)
+  visualSubtype+=static_cast<int>(entity.settings[1].raw);
+ return zoneEntityVisualName(entity.goolType,visualSubtype);
 }
 static void usePremultipliedAnimationImageBlend(const ImDrawList*,const ImDrawCmd*){GL::BlendFunc(1U,0x0303U);}
 struct RendererDiagnostics { double sceneBuildMs=0.0,gpuSubmitCpuMs=0.0; std::size_t gpuDrawCalls=0,gpuUploadBytes=0,cachedTextureCount=0,cachedTextureBytes=0; };
@@ -1815,7 +1833,7 @@ void EditorUI::drawViewport(){
     for(std::size_t ei=static_cast<std::size_t>(renderZone.cameraCount);ei<renderZone.entities.size();++ei){
      const auto&entity=renderZone.entities[ei];
      if(!entity.hasGoolType||!entity.hasSubtype||entity.positions.empty())continue;
-     const char*visualName=zoneEntityVisualName(entity.goolType,entity.subtype);
+     const char*visualName=zoneEntityVisualNameForEntity(entity);
      if(!visualName)continue;
      const std::uint32_t animationEid=Crash::eNameToEid(visualName);
      const Crash::NsfEntry*animationEntry=nullptr;
@@ -1841,13 +1859,14 @@ void EditorUI::drawViewport(){
       }
       if(animationHalfSpeed)break;
      }
+     const bool fixedEntityAnimationFrame=entity.goolType==9&&entity.subtype!=33;
      const double entityPlaybackFrame=zoneAnimationPlaybackFrame_*(animationHalfSpeed?0.5:1.0);
-     const double poseFramePosition=animationExcluded?0.0:entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0);
-     const std::size_t frameIndex=animationExcluded?0U:static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size();
+     const double poseFramePosition=animationExcluded?0.0:(fixedEntityAnimationFrame?6.0:entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0));
+     const std::size_t frameIndex=animationExcluded?0U:(fixedEntityAnimationFrame?std::min<std::size_t>(6U,animation.frames.size()-1U):static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size());
      const auto&frame=animation.frames[frameIndex];
      const double interpolationFraction=poseFramePosition-std::floor(poseFramePosition);
      const Crash::NsfAnimationFrame*nextFrame=nullptr;
-     if(!animationExcluded&&zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
+     if(!animationExcluded&&!fixedEntityAnimationFrame&&zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
       const auto&candidate=animation.frames[(frameIndex+1U)%animation.frames.size()];
       const std::uint32_t candidateModelEid=animation.isCrash3?candidate.linkedModelEid:candidate.modelEid;
       const std::uint32_t frameModelEid=animation.isCrash3?frame.linkedModelEid:frame.modelEid;
@@ -1869,7 +1888,7 @@ void EditorUI::drawViewport(){
      const V3 entityOrigin{zoneOrigin.x+float(position.x)/100.0f,zoneOrigin.y+float(position.y)/100.0f,zoneOrigin.z+float(position.z)/100.0f};
      float modelScaleX=float(model.scaleX)/(3200.0f*128.0f),modelScaleY=float(model.scaleY)/(3200.0f*128.0f),modelScaleZ=float(model.scaleZ)/(3200.0f*128.0f);
      // CrashEdit-RE applies PartC bonus-guard scale from setting 1.
-     if(entity.goolType==9&&entity.subtype==39&&entity.settings.size()==4U){const float entityScale=float(entity.settings[1].valueB)/4096.0f;modelScaleX*=entityScale;modelScaleY*=entityScale;modelScaleZ*=entityScale;}
+     if(entity.goolType==9&&entity.subtype==39&&entity.settings.size()==4U){const float entityScale=float(entity.settings[1].raw)/4096.0f;modelScaleX*=entityScale;modelScaleY*=entityScale;modelScaleZ*=entityScale;}
      auto vertexAtFrame=[&](const Crash::NsfAnimationFrame&sourceFrame,std::int32_t modelVertex)->V3{
       const std::int64_t index=static_cast<std::int64_t>(modelVertex)+static_cast<std::int64_t>(sourceFrame.specialVertexCount);
       if(index<0||static_cast<std::size_t>(index)>=sourceFrame.vertices.size())return {FLT_MAX,FLT_MAX,FLT_MAX};
@@ -1899,10 +1918,9 @@ void EditorUI::drawViewport(){
       const V3 va=vertexAt(baseVertices[order[0]]),vb=vertexAt(baseVertices[order[1]]),vc=vertexAt(baseVertices[order[2]]);
       if(va.x==FLT_MAX||vb.x==FLT_MAX||vc.x==FLT_MAX)continue;
       const Projected pa=project(va),pb=project(vb),pc=project(vc);
-      if(pa.depth<=0.05f||pb.depth<=0.05f||pc.depth<=0.05f)continue;
-      const float minX=std::min({pa.x,pb.x,pc.x}),maxX=std::max({pa.x,pb.x,pc.x});
-      const float minY=std::min({pa.y,pb.y,pc.y}),maxY=std::max({pa.y,pb.y,pc.y});
-      if(maxX<canvasMin.x||minX>canvasMax.x||maxY<canvasMin.y||minY>canvasMax.y)continue;
+      // Do not reject a face because one vertex is behind the near plane.
+      // The Animation Viewer submits complete triangles and lets GL clip them;
+      // the Zone CPU projection clips the polygon below before rasterizing.
       Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
       const std::uint8_t colorIndices[3]={static_cast<std::uint8_t>(baseColors[order[0]]),static_cast<std::uint8_t>(baseColors[order[1]]),static_cast<std::uint8_t>(baseColors[order[2]])};
       for(int ci=0;ci<3;++ci){
@@ -2020,11 +2038,7 @@ void EditorUI::drawViewport(){
      const ImU32 entityColor=IM_COL32(80,220,245,255);
      addOverlayMarker(path.front(),entityColor,6.0f);
      if(zoneEntityDetailsVisible_){
-      const char*visualName=entity.hasGoolType&&entity.hasSubtype?zoneEntityVisualName(entity.goolType,entity.subtype):nullptr;
-      if(entity.goolType==9&&entity.subtype==32&&entity.settings.size()==2U){
-       if(entity.settings[1].valueB==0){if(entity.settings[0].valueB==0x100)visualName="El2eV";else if(entity.settings[0].valueB==0)visualName="El1eV";}
-       else if(entity.settings[1].valueB==0x3E00)visualName="El1pV";
-      }
+      const char*visualName=zoneEntityVisualNameForEntity(entity);
       std::string goolName="Unknown GOOL";
       // Resolve the GOOL EName directly from the entity's GOOL ID first.
       // Frame-group membership is only a fallback: fruit and bonus-return
