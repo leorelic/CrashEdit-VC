@@ -1505,6 +1505,7 @@ void EditorUI::drawViewport(){
   ImGui::MenuItem("Disable Zone Textures (T)",nullptr,&zoneTexturesDisabled_);
   ImGui::MenuItem("Disable Object Animations (M)",nullptr,&zoneAnimationsDisabled_);
   ImGui::MenuItem("Play Object Animations (P)",nullptr,&zoneAnimationsPlaying_);
+  ImGui::MenuItem("Interpolate Object Animations (I)",nullptr,&zoneAnimationInterpolate_);
   ImGui::MenuItem("Show Entity Details (L)",nullptr,&zoneEntityDetailsVisible_);
   ImGui::Separator();
   ImGui::TextUnformatted("Camera movement speed");
@@ -1627,7 +1628,8 @@ void EditorUI::drawViewport(){
   if(!io.WantTextInput&&!io.KeyCtrl&&!io.KeyAlt&&!io.KeySuper){
    if(ImGui::IsKeyPressed(ImGuiKey_T,false))zoneTexturesDisabled_=!zoneTexturesDisabled_;
    if(ImGui::IsKeyPressed(ImGuiKey_M,false))zoneAnimationsDisabled_=!zoneAnimationsDisabled_;
-   if(ImGui::IsKeyPressed(ImGuiKey_P,false))zoneAnimationsPlaying_=!zoneAnimationsPlaying_;
+   if(ImGui::IsKeyPressed(ImGuiKey_P,false)){zoneAnimationsPlaying_=!zoneAnimationsPlaying_;zoneAnimationFrameTimer_=0.0f;}
+   if(ImGui::IsKeyPressed(ImGuiKey_I,false))zoneAnimationInterpolate_=!zoneAnimationInterpolate_;
    if(ImGui::IsKeyPressed(ImGuiKey_L,false))zoneEntityDetailsVisible_=!zoneEntityDetailsVisible_;
   }
   const float moveSpeed=(2.0f*float(editorPreferences.sceneMoveSpeed)/100.0f)*(0.2f+0.8f*(sceneDistance_/20.0f))*io.DeltaTime;
@@ -1716,7 +1718,18 @@ void EditorUI::drawViewport(){
   // Render each zone object's own GOOL-selected animation through the same
   // projected Face pipeline used by scenery. Neighbor-zone objects are included.
   if(zone&&!zoneAnimationsDisabled_){
-   if(zoneAnimationsPlaying_)zoneAnimationPlaybackFrame_+=std::max(0.0f,ImGui::GetIO().DeltaTime)*30.0;
+   if(zoneAnimationsPlaying_){
+    const double gameFps=editorPreferences.palRegion?25.0:30.0;
+    const double fullSpeedFps=editorPreferences.palRegion?50.0:60.0;
+    const double frameRate=editorPreferences.animationRefreshRateMode?fullSpeedFps:gameFps;
+    const double frameInterval=1.0/frameRate;
+    zoneAnimationFrameTimer_+=std::max(0.0f,ImGui::GetIO().DeltaTime);
+    const auto elapsedTicks=static_cast<std::size_t>(zoneAnimationFrameTimer_/frameInterval);
+    if(elapsedTicks>0U){
+     zoneAnimationFrameTimer_-=static_cast<float>(static_cast<double>(elapsedTicks)*frameInterval);
+     zoneAnimationPlaybackFrame_+=static_cast<double>(elapsedTicks);
+    }
+   }
    std::vector<const Crash::NsfEntry*> entityZones;
    if(zoneEntry)entityZones.push_back(zoneEntry);
    for(const auto*neighbor:neighborZoneEntries)
@@ -1742,8 +1755,28 @@ void EditorUI::drawViewport(){
      }
      if(!animationEntry)continue;
      const auto&animation=animationEntry->animation;
-     const std::size_t frameIndex=static_cast<std::size_t>(std::max(0,requestedFrame))%animation.frames.size();
+     bool animationHalfSpeed=false;
+     for(const auto&goolChunk:nsf_.chunks()){
+      if(!goolChunk.entryTableValid)continue;
+      for(const auto&goolEntry:goolChunk.entries){
+       if(!goolEntry.valid||!goolEntry.gool.frameGroupsDecoded)continue;
+       for(const auto&group:goolEntry.gool.frameGroups)
+        if(group.type==1U&&group.eid==animationEntry->eid){animationHalfSpeed=group.interpolated;break;}
+       if(animationHalfSpeed)break;
+      }
+      if(animationHalfSpeed)break;
+     }
+     const double entityPlaybackFrame=zoneAnimationPlaybackFrame_*(animationHalfSpeed?0.5:1.0);
+     const double poseFramePosition=entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0);
+     const std::size_t frameIndex=static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size();
      const auto&frame=animation.frames[frameIndex];
+     const double interpolationFraction=poseFramePosition-std::floor(poseFramePosition);
+     const Crash::NsfAnimationFrame*nextFrame=nullptr;
+     if(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
+      const auto&candidate=animation.frames[(frameIndex+1U)%animation.frames.size()];
+      if(candidate.verticesDecoded&&candidate.vertices.size()==frame.vertices.size()&&candidate.linkedModelEid==frame.linkedModelEid)
+       nextFrame=&candidate;
+     }
      if(!frame.verticesDecoded||frame.vertices.empty())continue;
      const Crash::NsfEntry*modelEntry=nullptr;
      for(const auto&chunk:nsf_.chunks()){
@@ -1757,13 +1790,25 @@ void EditorUI::drawViewport(){
      const auto&position=entity.positions.front();
      const V3 entityOrigin{zoneOrigin.x+float(position.x)/100.0f,zoneOrigin.y+float(position.y)/100.0f,zoneOrigin.z+float(position.z)/100.0f};
      const float modelScaleX=float(model.scaleX)/(3200.0f*128.0f),modelScaleY=float(model.scaleY)/(3200.0f*128.0f),modelScaleZ=float(model.scaleZ)/(3200.0f*128.0f);
+     auto vertexAtFrame=[&](const Crash::NsfAnimationFrame&sourceFrame,std::int32_t modelVertex)->V3{
+      const std::int64_t index=static_cast<std::int64_t>(modelVertex)+static_cast<std::int64_t>(sourceFrame.specialVertexCount);
+      if(index<0||static_cast<std::size_t>(index)>=sourceFrame.vertices.size())return {FLT_MAX,FLT_MAX,FLT_MAX};
+      const auto&v=sourceFrame.vertices[static_cast<std::size_t>(index)];
+      return {entityOrigin.x+(float(v.x)+float(sourceFrame.xOffset)/4.0f)*modelScaleX,
+              entityOrigin.y+(float(v.z)+float(sourceFrame.yOffset)/4.0f)*modelScaleY,
+              entityOrigin.z+(float(v.y)+float(sourceFrame.zOffset)/4.0f)*modelScaleZ};
+     };
      auto vertexAt=[&](std::int32_t modelVertex)->V3{
-      const std::int64_t index=static_cast<std::int64_t>(modelVertex)+static_cast<std::int64_t>(frame.specialVertexCount);
-      if(index<0||static_cast<std::size_t>(index)>=frame.vertices.size())return {FLT_MAX,FLT_MAX,FLT_MAX};
-      const auto&v=frame.vertices[static_cast<std::size_t>(index)];
-      return {entityOrigin.x+(float(v.x)+float(frame.xOffset)/4.0f)*modelScaleX,
-              entityOrigin.y+(float(v.z)+float(frame.yOffset)/4.0f)*modelScaleY,
-              entityOrigin.z+(float(v.y)+float(frame.zOffset)/4.0f)*modelScaleZ};
+      V3 current=vertexAtFrame(frame,modelVertex);
+      if(nextFrame&&current.x!=FLT_MAX){
+       const V3 next=vertexAtFrame(*nextFrame,modelVertex);
+       if(next.x!=FLT_MAX){
+        current.x+=float((next.x-current.x)*interpolationFraction);
+        current.y+=float((next.y-current.y)*interpolationFraction);
+        current.z+=float((next.z-current.z)*interpolationFraction);
+       }
+      }
+      return current;
      };
      for(const auto&triangle:model.triangles){
       const bool noCull=triangle.triangleSubtype==0||triangle.triangleSubtype==2;
