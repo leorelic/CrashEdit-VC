@@ -1717,7 +1717,7 @@ void EditorUI::drawViewport(){
    for(const auto*neighbor:neighborZoneEntries)
     if(neighbor&&neighbor!=zoneEntry&&std::find(entityZones.begin(),entityZones.end(),neighbor)==entityZones.end())entityZones.push_back(neighbor);
    const int requestedFrame=animationPlaying_?static_cast<int>(animationPlaybackFrame_):animationFrame_;
-   const std::uint32_t textureClock=static_cast<std::uint32_t>(std::max(0,requestedFrame));
+   const std::uint32_t textureClock=static_cast<std::uint32_t>(std::floor(ImGui::GetTime()*30.0));
    for(const auto*zoneResource:entityZones){
     if(!zoneResource||!zoneResource->zone.decoded)continue;
     const auto&renderZone=zoneResource->zone;
@@ -1761,7 +1761,12 @@ void EditorUI::drawViewport(){
               entityOrigin.z+(float(v.y)+float(frame.zOffset)/4.0f)*modelScaleZ};
      };
      for(const auto&triangle:model.triangles){
-      const V3 va=vertexAt(triangle.a),vb=vertexAt(triangle.b),vc=vertexAt(triangle.c);
+      const bool noCull=triangle.triangleSubtype==0||triangle.triangleSubtype==2;
+      const bool flip=((triangle.triangleType==2)^(triangle.triangleSubtype==3))&&!noCull;
+      const int order[3]={flip?2:0,1,flip?0:2};
+      const int baseVertices[3]={triangle.a,triangle.b,triangle.c};
+      const int baseColors[3]={triangle.colorA,triangle.colorB,triangle.colorC};
+      const V3 va=vertexAt(baseVertices[order[0]]),vb=vertexAt(baseVertices[order[1]]),vc=vertexAt(baseVertices[order[2]]);
       if(va.x==FLT_MAX||vb.x==FLT_MAX||vc.x==FLT_MAX)continue;
       const Projected pa=project(va),pb=project(vb),pc=project(vc);
       if(pa.depth<=0.05f||pb.depth<=0.05f||pc.depth<=0.05f)continue;
@@ -1769,7 +1774,7 @@ void EditorUI::drawViewport(){
       const float minY=std::min({pa.y,pb.y,pc.y}),maxY=std::max({pa.y,pb.y,pc.y});
       if(maxX<canvasMin.x||minX>canvasMax.x||maxY<canvasMin.y||minY>canvasMax.y)continue;
       Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
-      const std::uint8_t colorIndices[3]={triangle.colorA,triangle.colorB,triangle.colorC};
+      const std::uint8_t colorIndices[3]={static_cast<std::uint8_t>(baseColors[order[0]]),static_cast<std::uint8_t>(baseColors[order[1]]),static_cast<std::uint8_t>(baseColors[order[2]])};
       for(int ci=0;ci<3;++ci){
        if(colorIndices[ci]<model.colors.size()){const auto&c=model.colors[colorIndices[ci]];face.colors[ci]=IM_COL32(c.r,c.g,c.b,255);}
        else face.colors[ci]=IM_COL32(180,180,180,255);
@@ -1781,15 +1786,20 @@ void EditorUI::drawViewport(){
        face.colorMode=tex.colorMode;face.blendMode=tex.blendMode;face.clutX=tex.clutX;
        face.clutY=(tex.clutY2<<2)|((tex.clutY1>>2)&3);
        const std::uint32_t pageEid=tex.page<model.texturePageEids.size()?model.texturePageEids[tex.page]:0U;
-       for(const auto&chunk:nsf_.chunks())if(chunk.type==1&&chunk.bytes.size()>=65536&&chunk.bytes.size()>=8){
+       for(const auto&chunk:nsf_.chunks())if(chunk.type==1&&chunk.bytes.size()>=65536U){
         const std::uint32_t pageId=std::uint32_t(chunk.bytes[4])|(std::uint32_t(chunk.bytes[5])<<8)|(std::uint32_t(chunk.bytes[6])<<16)|(std::uint32_t(chunk.bytes[7])<<24);
         if(pageId==pageEid){face.page=&chunk.bytes;break;}
        }
-       const int xoff=(1<<(2-std::min<int>(tex.colorMode,2)))*64*tex.segment;
-       float us[4]={float(tex.u1)+xoff,float(tex.u2)+xoff,float(tex.u3)+xoff,float(tex.u4)+xoff};
-       float vs[4]={float(tex.v1),float(tex.v2),float(tex.v3),float(tex.v4)};
-       auto adjust=[](float*values){if(values[0]>values[1]||values[0]>values[2])values[0]+=1.0f;if(values[1]>values[0]||values[1]>values[2])values[1]+=1.0f;if(values[2]>values[1]||values[2]>values[0])values[2]+=1.0f;if(values[3]>values[1]||values[3]>values[2]||values[3]>values[0])values[3]+=1.0f;};
-       adjust(us);adjust(vs);face.uv[0]=ImVec2(us[1],vs[1]);face.uv[1]=ImVec2(us[0],vs[0]);face.uv[2]=ImVec2(us[2],vs[2]);
+       const int mode=std::clamp<int>(tex.colorMode,0,2);
+       const int xoff=(1<<(2-mode))*64*tex.segment;
+       int x1=int(tex.u1)+xoff,x2=int(tex.u2)+xoff,x3=int(tex.u3)+xoff;
+       int y1=tex.v1,y2=tex.v2,y3=tex.v3;
+       if(x1>x2||x1>x3)++x1;if(x2>x1||x2>x3)++x2;if(x3>x2||x3>x1)++x3;
+       if(y1>y2||y1>y3)++y1;if(y2>y1||y2>y3)++y2;if(y3>y2||y3>y1)++y3;
+       const int uvOrder=(((triangle.triangleType!=2&&!flip)||(triangle.triangleType==2&&triangle.triangleSubtype==1))?2:0);
+       const int uv[3]={uvOrder,1,uvOrder==2?0:2};
+       const float us[3]={float(x1),float(x2),float(x3)},vs[3]={float(y1),float(y2),float(y3)};
+       for(int k=0;k<3;++k)face.uv[k]=ImVec2(us[uv[k]],vs[uv[k]]);
        ++texturedFaceCount;if(face.page)++resolvedTexturePageCount;else ++missingTexturePageCount;
       }
       faces.push_back(face);++faceCount;vertexCount+=3U;
@@ -1842,8 +1852,9 @@ void EditorUI::drawViewport(){
     if(!path.empty()){
      const ImU32 entityColor=IM_COL32(80,220,245,255);
      addOverlayMarker(path.front(),entityColor,6.0f);
-     std::string label=entity.hasGoolType&&Crash::isValidEid(static_cast<std::uint32_t>(entity.goolType))?Crash::eidToEName(static_cast<std::uint32_t>(entity.goolType)):"Unknown GOOL";
-     if(entity.hasSubtype)label+=" , Subtype "+std::to_string(entity.subtype);
+     std::string label=entity.hasGoolType?Crash::eidToEName(static_cast<std::uint32_t>(entity.goolType)):"Unknown GOOL";
+     if(entity.hasGoolType){const char*visualName=zoneEntityVisualName(entity.goolType,entity.subtype);if(visualName&&*visualName)label+=" - "+std::string(visualName);}
+     if(entity.hasSubtype)label+=" - Subtype : "+std::to_string(entity.subtype);
      entityLabels.emplace_back(path.front(),std::move(label));
     }
    }
