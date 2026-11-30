@@ -1867,7 +1867,9 @@ void EditorUI::drawViewport(){
      const auto&model=modelEntry->model;
      const auto&position=entity.positions.front();
      const V3 entityOrigin{zoneOrigin.x+float(position.x)/100.0f,zoneOrigin.y+float(position.y)/100.0f,zoneOrigin.z+float(position.z)/100.0f};
-     const float modelScaleX=float(model.scaleX)/(3200.0f*128.0f),modelScaleY=float(model.scaleY)/(3200.0f*128.0f),modelScaleZ=float(model.scaleZ)/(3200.0f*128.0f);
+     float modelScaleX=float(model.scaleX)/(3200.0f*128.0f),modelScaleY=float(model.scaleY)/(3200.0f*128.0f),modelScaleZ=float(model.scaleZ)/(3200.0f*128.0f);
+     // CrashEdit-RE applies PartC bonus-guard scale from setting 1.
+     if(entity.goolType==9&&entity.subtype==39&&entity.settings.size()==4U){const float entityScale=float(entity.settings[1].valueB)/4096.0f;modelScaleX*=entityScale;modelScaleY*=entityScale;modelScaleZ*=entityScale;}
      auto vertexAtFrame=[&](const Crash::NsfAnimationFrame&sourceFrame,std::int32_t modelVertex)->V3{
       const std::int64_t index=static_cast<std::int64_t>(modelVertex)+static_cast<std::int64_t>(sourceFrame.specialVertexCount);
       if(index<0||static_cast<std::size_t>(index)>=sourceFrame.vertices.size())return {FLT_MAX,FLT_MAX,FLT_MAX};
@@ -2019,6 +2021,10 @@ void EditorUI::drawViewport(){
      addOverlayMarker(path.front(),entityColor,6.0f);
      if(zoneEntityDetailsVisible_){
       const char*visualName=entity.hasGoolType&&entity.hasSubtype?zoneEntityVisualName(entity.goolType,entity.subtype):nullptr;
+      if(entity.goolType==9&&entity.subtype==32&&entity.settings.size()==2U){
+       if(entity.settings[1].valueB==0){if(entity.settings[0].valueB==0x100)visualName="El2eV";else if(entity.settings[0].valueB==0)visualName="El1eV";}
+       else if(entity.settings[1].valueB==0x3E00)visualName="El1pV";
+      }
       std::string goolName="Unknown GOOL";
       // CrashEdit-RE resolves Wumpa/apple pickup entities by GOOL Type ID,
       // then renders subtype 16 as its Apple pickup sprite (not an animation).
