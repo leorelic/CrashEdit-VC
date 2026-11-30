@@ -1713,7 +1713,7 @@ void EditorUI::drawViewport(){
   // addressing: model polygon indices are relative to the model vertex stream,
   // with special animated vertices addressed through specialVertexCount.
   // Include entity visuals from the selected zone and its linked neighbors.
-  if(zone){
+  if(zone&&!zoneAnimationsDisabled_){
    const std::uint32_t crashAnimationEid=Crash::eNameToEid("Cr10V");
    const Crash::NsfEntry*crashAnimation=nullptr;
    for(const auto&animationChunk:nsf_.chunks())if(animationChunk.type==0&&animationChunk.entryTableValid)
