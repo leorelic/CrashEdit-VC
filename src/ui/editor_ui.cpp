@@ -1850,15 +1850,17 @@ void EditorUI::drawViewport(){
      if(!animationExcluded&&zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
       const auto&candidate=animation.frames[(frameIndex+1U)%animation.frames.size()];
       const std::uint32_t candidateModelEid=animation.isCrash3?candidate.linkedModelEid:candidate.modelEid;
-      if(candidate.verticesDecoded&&candidate.vertices.size()==frame.vertices.size()&&candidateModelEid==frame.linkedModelEid)
+      const std::uint32_t frameModelEid=animation.isCrash3?frame.linkedModelEid:frame.modelEid;
+      if(candidate.verticesDecoded&&candidate.vertices.size()==frame.vertices.size()&&candidateModelEid==frameModelEid)
        nextFrame=&candidate;
      }
      if(!frame.verticesDecoded||frame.vertices.empty())continue;
+     const std::uint32_t frameModelEid=animation.isCrash3?frame.linkedModelEid:frame.modelEid;
      const Crash::NsfEntry*modelEntry=nullptr;
      for(const auto&chunk:nsf_.chunks()){
       if(chunk.type!=0||!chunk.entryTableValid)continue;
       for(const auto&entry:chunk.entries)
-       if(entry.valid&&entry.type==2&&entry.eid==frame.linkedModelEid&&entry.model.decoded&&entry.model.polygonsDecoded){modelEntry=&entry;break;}
+       if(entry.valid&&entry.type==2&&entry.eid==frameModelEid&&entry.model.decoded&&entry.model.polygonsDecoded){modelEntry=&entry;break;}
       if(modelEntry)break;
      }
      if(!modelEntry)continue;
@@ -1956,6 +1958,7 @@ void EditorUI::drawViewport(){
   struct OverlayMarker{Projected p;ImU32 color;float radius;};
   std::vector<OverlaySegment> overlaySegments;
   std::vector<OverlayMarker> overlayMarkers;
+  std::vector<Projected> wumpaFruitMarkers;
   std::vector<std::pair<Projected,std::string>> entityLabels;
   bool gpuOverlayRendered=false;
   auto addOverlaySegment=[&](Projected a,Projected b,ImU32 color,float width){
@@ -1976,12 +1979,21 @@ void EditorUI::drawViewport(){
     for(std::size_t pi=1;pi<path.size();++pi)addOverlaySegment(path[pi-1],path[pi],IM_COL32(245,190,75,220),1.8f);
     for(const auto&q:path)addOverlayMarker(q,IM_COL32(245,190,75,255),4.0f);
     if(!path.empty()){
+     if(entity.hasGoolType&&entity.hasSubtype&&entity.goolType==3&&entity.subtype==16)wumpaFruitMarkers.push_back(path.front());
      const ImU32 entityColor=IM_COL32(80,220,245,255);
      addOverlayMarker(path.front(),entityColor,6.0f);
      if(zoneEntityDetailsVisible_){
       const char*visualName=entity.hasGoolType&&entity.hasSubtype?zoneEntityVisualName(entity.goolType,entity.subtype):nullptr;
       std::string goolName="Unknown GOOL";
-      if(visualName&&*visualName){
+      // CrashEdit-RE resolves Wumpa/apple pickup entities by GOOL Type ID,
+      // then renders subtype 16 as its Apple pickup sprite (not an animation).
+      if(entity.hasGoolType&&entity.hasSubtype&&entity.goolType==3&&entity.subtype==16){
+       for(const auto&goolChunk:nsf_.chunks())if(goolChunk.type==0){
+        for(const auto&goolEntry:goolChunk.entries)if(goolEntry.valid&&goolEntry.type==11&&goolEntry.gool.decoded&&goolEntry.gool.id==entity.goolType&&Crash::isValidEid(goolEntry.eid)){goolName=Crash::eidToEName(goolEntry.eid);break;}
+        if(goolName!="Unknown GOOL")break;
+       }
+      }
+      if(goolName=="Unknown GOOL"&&visualName&&*visualName){
        const std::uint32_t animationEid=Crash::eNameToEid(visualName);
        for(const auto&goolChunk:nsf_.chunks())if(goolChunk.type==0){
         for(const auto&goolEntry:goolChunk.entries)if(goolEntry.valid&&goolEntry.type==11&&goolEntry.gool.decoded&&goolEntry.gool.frameGroupsDecoded){
@@ -2292,6 +2304,10 @@ void EditorUI::drawViewport(){
    for(const auto&line:overlaySegments)dl->AddLine(ImVec2(line.a.x,line.a.y),ImVec2(line.b.x,line.b.y),line.color,line.width);
    for(const auto&marker:overlayMarkers)dl->AddCircleFilled(ImVec2(marker.p.x,marker.p.y),marker.radius,marker.color);
   }
+  // CrashEdit-RE draws Crash 2 Type 3 / Subtype 16 pickups as a small
+  // billboard Apple sprite. Keep this pickup separate from the GOOL animation
+  // visual map; the viewport overlay uses the same screen-space guide layer.
+  for(const auto&p:wumpaFruitMarkers){if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;const float size=std::clamp(15.0f/std::max(0.25f,p.depth),5.0f,12.0f);const ImVec2 center(p.x,p.y-size*0.45f);dl->AddCircleFilled(ImVec2(center.x-size*0.18f,center.y),size*0.58f,IM_COL32(198,35,30,255),16);dl->AddCircleFilled(ImVec2(center.x+size*0.18f,center.y+size*0.02f),size*0.58f,IM_COL32(224,49,35,255),16);dl->AddCircleFilled(ImVec2(center.x,center.y-size*0.38f),size*0.30f,IM_COL32(224,49,35,255),12);dl->AddLine(ImVec2(center.x,center.y-size*0.55f),ImVec2(center.x+size*0.08f,center.y-size*0.95f),IM_COL32(92,55,24,255),std::max(1.0f,size*0.12f));dl->AddTriangleFilled(ImVec2(center.x+size*0.03f,center.y-size*0.75f),ImVec2(center.x+size*0.60f,center.y-size*1.02f),ImVec2(center.x+size*0.42f,center.y-size*0.55f),IM_COL32(70,160,45,255));}
   for(const auto&entityLabel:entityLabels){const auto&p=entityLabel.first;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;const float labelFontSize=ImGui::GetFontSize()*1.15f;const ImVec2 textPos(p.x+8.0f,p.y-10.0f);const ImVec2 textSize=ImGui::GetFont()->CalcTextSizeA(labelFontSize,FLT_MAX,0.0f,entityLabel.second.c_str());dl->AddRectFilled(ImVec2(textPos.x-4.0f,textPos.y-3.0f),ImVec2(textPos.x+textSize.x+4.0f,textPos.y+textSize.y+3.0f),IM_COL32(0,0,0,230));dl->AddText(ImGui::GetFont(),labelFontSize,textPos,IM_COL32(80,255,110,255),entityLabel.second.c_str());}
   char stats[384];std::snprintf(stats,sizeof(stats),"Scenery: %zu | Vertices: %zu | Faces: %zu | Textured: %zu | TPAG OK: %zu | Missing: %zu | Distance: %.2f",sceneryCount,vertexCount,faceCount,texturedFaceCount,resolvedTexturePageCount,missingTexturePageCount,sceneDistance_);
   char performanceStats[384];std::snprintf(performanceStats,sizeof(performanceStats),"CPU scene build: %.2f ms | GPU submit (CPU): %.2f ms | Draw calls: %zu | Upload: %.1f KiB | Texture cache: %zu (%.2f MiB)",rendererDiagnostics.sceneBuildMs,rendererDiagnostics.gpuSubmitCpuMs,rendererDiagnostics.gpuDrawCalls,double(rendererDiagnostics.gpuUploadBytes)/1024.0,rendererDiagnostics.cachedTextureCount,double(rendererDiagnostics.cachedTextureBytes)/(1024.0*1024.0));
