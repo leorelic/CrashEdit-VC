@@ -462,6 +462,7 @@ bool EditorUI::loadLevel(const std::filesystem::path& file,std::string& error){
  if(haveNsd)for(const auto&warning:level.validationWarnings())Diagnostics::log(DiagnosticLevel::Warning,warning);
  if(!workspace_.open(file.parent_path(),error)){Diagnostics::log(DiagnosticLevel::Error,"Failed to open level workspace: "+error);return false;}
  invalidateBlueprintAnalysisCache();nsf_=std::move(archive);sceneCameraInitialized_=false;sceneCameraChunk_=-1;sceneCameraEntry_=-1;viewerChunk_=-1;viewerEntry_=-1;nsfPath_=file;nsdPath_=sidecar;nsdValid_=haveNsd;if(haveNsd)nsd_=std::move(level);
+ std::string exclusionLoadError;if(!loadZoneAnimationExclusions(exclusionLoadError)){Diagnostics::log(DiagnosticLevel::Warning,"Could not load Zone animation exclusions: "+exclusionLoadError);}
  nsfValid_=true;boneRigBones_.clear();boneRigJoints_.clear();boneRigSelectedEndpoints_.clear();boneRigSelectedBones_.clear();boneRigModelEid_=0;boneRigAnimationEid_=0;selectedChunk_=-1;selectedSpawn_=-1;selectedEntry_=-1;selectedEntity_=-1;gameVersion_=pendingVersion_;workspace_.selectResource(file.string());resetUndoHistory();
  status_=std::string("Loaded ")+versionName(gameVersion_)+" NSF ("+std::to_string(nsf_.chunks().size())+" chunks).";
  if(!haveNsd){status_+=" Matching NSD unavailable: "+nsdError;Diagnostics::log(DiagnosticLevel::Warning,"Matching NSD unavailable: "+nsdError);}
@@ -662,6 +663,114 @@ void EditorUI::drawActionHistory(){
  }
  ImGui::End();
 }
+bool EditorUI::loadZoneAnimationExclusions(std::string& error){
+ zoneExcludedAnimationEids_.clear();zoneExclusionSelectedAnimationEid_=0;
+ if(nsfPath_.empty())return true;
+ const auto dataDirectory=std::filesystem::current_path()/"data";
+ const auto exclusionFile=dataDirectory/(nsfPath_.stem().string()+"-excludedanims.txt");
+ std::error_code ec;
+ if(!std::filesystem::is_regular_file(exclusionFile,ec))return true;
+ std::ifstream input(exclusionFile);
+ if(!input){error="could not open "+exclusionFile.string();return false;}
+ std::string signature;unsigned version=0;
+ if(!(input>>signature>>version)||signature!="CRASHEDIT_ZONE_ANIMATION_EXCLUSIONS"||version!=1U){
+  error="unsupported or malformed exclusion file "+exclusionFile.string();return false;
+ }
+ std::string token;
+ while(input>>token){
+  if(!token.empty()&&token[0]=='#'){std::string rest;std::getline(input,rest);continue;}
+  try{
+   std::size_t consumed=0;const auto value=std::stoull(token,&consumed,16);
+   if(consumed!=token.size()||value>0xffffffffULL||!Crash::isValidEid(static_cast<std::uint32_t>(value)))continue;
+   const auto eid=static_cast<std::uint32_t>(value);
+   if(std::find(zoneExcludedAnimationEids_.begin(),zoneExcludedAnimationEids_.end(),eid)==zoneExcludedAnimationEids_.end())
+    zoneExcludedAnimationEids_.push_back(eid);
+  }catch(const std::exception&){continue;}
+ }
+ if(input.bad()){error="failed while reading "+exclusionFile.string();zoneExcludedAnimationEids_.clear();return false;}
+ return true;
+}
+bool EditorUI::saveZoneAnimationExclusions(){
+ if(!nsfValid_||nsfPath_.empty()){status_="Open a level before saving animation exclusions.";return false;}
+ const auto dataDirectory=std::filesystem::current_path()/"data";
+ const auto exclusionFile=dataDirectory/(nsfPath_.stem().string()+"-excludedanims.txt");
+ const auto temporaryFile=std::filesystem::path(exclusionFile.string()+".tmp");
+ std::error_code ec;std::filesystem::create_directories(dataDirectory,ec);
+ if(ec){status_="Could not create data directory: "+ec.message();return false;}
+ std::ofstream output(temporaryFile,std::ios::trunc);
+ bool saved=static_cast<bool>(output);
+ if(saved){
+  output<<"CRASHEDIT_ZONE_ANIMATION_EXCLUSIONS 1\n";
+  for(const auto eid:zoneExcludedAnimationEids_)
+   output<<std::uppercase<<std::hex<<std::setw(8)<<std::setfill('0')<<eid<<std::dec<<"  # "<<Crash::eidToEName(eid)<<"\n";
+  output.flush();saved=static_cast<bool>(output);output.close();
+ }
+ if(saved){
+#ifdef _WIN32
+  saved=MoveFileExW(temporaryFile.c_str(),exclusionFile.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+#else
+  std::error_code renameError;std::filesystem::rename(temporaryFile,exclusionFile,renameError);saved=!renameError;
+#endif
+ }
+ if(!saved){std::error_code cleanupError;std::filesystem::remove(temporaryFile,cleanupError);}
+ status_=saved?"Saved Zone animation exclusions: "+exclusionFile.filename().string():"Could not save Zone animation exclusions: "+exclusionFile.string();
+ if(saved)Diagnostics::log(DiagnosticLevel::Info,status_);else Diagnostics::log(DiagnosticLevel::Error,status_);
+ return saved;
+}
+void EditorUI::drawZoneDetails(){
+ if(ImGuiWindow*hierarchy=ImGui::FindWindowByName("Resource Hierarchy"))if(hierarchy->DockNode)ImGui::SetNextWindowDockID(hierarchy->DockNode->ID,ImGuiCond_FirstUseEver);
+ if(!ImGui::Begin("Zone Details")){ImGui::End();return;}
+ if(!nsfValid_){ImGui::TextDisabled("Open an NSF level to configure Zone animation exclusions.");ImGui::End();return;}
+ ImGui::TextUnformatted("Animation Exclusions");
+ ImGui::TextWrapped("Animations listed here are skipped when rendering Zone objects. Other eligible object animations continue to play normally.");
+ ImGui::Spacing();
+ std::map<std::uint32_t,std::string> availableAnimations;
+ for(const auto&chunk:nsf_.chunks()){
+  if(chunk.type!=0||!chunk.entryTableValid)continue;
+  for(const auto&entry:chunk.entries){
+   if(!entry.valid||entry.type!=1||!entry.animation.decoded||entry.animation.frames.empty()||!Crash::isValidEid(entry.eid))continue;
+   availableAnimations.emplace(entry.eid,Crash::eidToEName(entry.eid));
+  }
+ }
+ auto selectedIt=availableAnimations.find(zoneExclusionSelectedAnimationEid_);
+ std::string preview=selectedIt==availableAnimations.end()?std::string("Select an animation..."):selectedIt->second;
+ if(ImGui::BeginCombo("Animation to exclude",preview.c_str())){
+  for(const auto&[eid,name]:availableAnimations){
+   char label[96];std::snprintf(label,sizeof(label),"%s  (0x%08X)",name.c_str(),eid);
+   const bool selected=eid==zoneExclusionSelectedAnimationEid_;
+   if(ImGui::Selectable(label,selected))zoneExclusionSelectedAnimationEid_=eid;
+   if(selected)ImGui::SetItemDefaultFocus();
+  }
+  ImGui::EndCombo();
+ }
+ const bool selectedAlready=std::find(zoneExcludedAnimationEids_.begin(),zoneExcludedAnimationEids_.end(),zoneExclusionSelectedAnimationEid_)!=zoneExcludedAnimationEids_.end();
+ ImGui::BeginDisabled(zoneExclusionSelectedAnimationEid_==0||selectedAlready);
+ if(ImGui::Button("Add Exclusion")){
+  zoneExcludedAnimationEids_.push_back(zoneExclusionSelectedAnimationEid_);
+  zoneExclusionSelectedAnimationEid_=0;
+ }
+ ImGui::EndDisabled();
+ ImGui::SameLine();
+ if(ImGui::Button("Load")){std::string error;if(loadZoneAnimationExclusions(error))status_="Loaded Zone animation exclusions for "+nsfPath_.stem().string()+".";else{status_="Could not load Zone animation exclusions: "+error;Diagnostics::log(DiagnosticLevel::Warning,status_);}}
+ ImGui::SameLine();
+ if(ImGui::Button("Save"))saveZoneAnimationExclusions();
+ ImGui::Separator();
+ ImGui::Text("Excluded animations (%zu)",zoneExcludedAnimationEids_.size());
+ if(zoneExcludedAnimationEids_.empty())ImGui::TextDisabled("No animations are excluded.");
+ for(std::size_t i=0;i<zoneExcludedAnimationEids_.size();){
+  const auto eid=zoneExcludedAnimationEids_[i];
+  const std::string name=Crash::eidToEName(eid);
+  ImGui::PushID(static_cast<int>(eid));
+  char label[96];std::snprintf(label,sizeof(label),"%s  (0x%08X)",name.c_str(),eid);
+  ImGui::TextUnformatted(label);ImGui::SameLine();
+  if(ImGui::SmallButton("Remove")){zoneExcludedAnimationEids_.erase(zoneExcludedAnimationEids_.begin()+static_cast<std::ptrdiff_t>(i));ImGui::PopID();continue;}
+  ImGui::PopID();++i;
+ }
+ ImGui::Separator();
+ const auto sidecar=std::filesystem::current_path()/"data"/(nsfPath_.stem().string()+"-excludedanims.txt");
+ ImGui::TextDisabled("Sidecar: %s",sidecar.string().c_str());
+ ImGui::End();
+}
 void EditorUI::undo(){if(historyCursor_>0)restoreHistoryState(historyCursor_-1U);}
 void EditorUI::redo(){if(historyCursor_+1U<historyLabels_.size())restoreHistoryState(historyCursor_+1U);}
 void EditorUI::draw(){
@@ -676,9 +785,9 @@ void EditorUI::draw(){
  ImGuiWindowFlags f=ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoBringToFrontOnFocus|ImGuiWindowFlags_NoNavFocus|ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_MenuBar|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse;
  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0);ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(0,0));ImGui::Begin("CrashEditHost",nullptr,f);ImGui::PopStyleVar(3);drawMenu();drawToolbar();
  auto id=ImGui::GetID("CrashEditDockSpace");
- if(ImGui::DockBuilderGetNode(id)==nullptr||editorPreferences.dockLayoutVersion<11){if(ImGui::DockBuilderGetNode(id)!=nullptr)ImGui::DockBuilderRemoveNode(id);ImGui::DockBuilderAddNode(id,ImGuiDockNodeFlags_DockSpace|ImGuiDockNodeFlags_PassthruCentralNode);ImGui::DockBuilderSetNodeSize(id,v->WorkSize);ImGuiID center=id;auto right=ImGui::DockBuilderSplitNode(center,ImGuiDir_Right,.28f,nullptr,&center);auto rightBottom=ImGui::DockBuilderSplitNode(right,ImGuiDir_Down,.42f,nullptr,&right);auto bottom=ImGui::DockBuilderSplitNode(center,ImGuiDir_Down,.27f,nullptr,&center);ImGui::DockBuilderDockWindow("3D Zone Editor",center);ImGui::DockBuilderDockWindow("3D Animation Editor",center);ImGui::DockBuilderDockWindow("GOOL Inspector",center);ImGui::DockBuilderDockWindow("GOOL Script Editor",center);ImGui::DockBuilderDockWindow("GOOL Blueprint",center);ImGui::DockBuilderDockWindow("Resource Hierarchy",right);ImGui::DockBuilderDockWindow("Action History",right);ImGui::DockBuilderDockWindow("Properties",rightBottom);ImGui::DockBuilderDockWindow("Bone List",rightBottom);ImGui::DockBuilderDockWindow("Animation Frame Editor",rightBottom);ImGui::DockBuilderDockWindow("Model Editor",rightBottom);ImGui::DockBuilderDockWindow("Face Editor",bottom);ImGui::DockBuilderDockWindow("Console / Diagnostics",bottom);ImGui::DockBuilderDockWindow("GOOL Data Pool",bottom);ImGui::DockBuilderDockWindow("GOOL State Map",bottom);ImGui::DockBuilderDockWindow("GOOL State Descriptions",bottom);ImGui::DockBuilderDockWindow("GOOL Frame Groups",bottom);ImGui::DockBuilderDockWindow("Search Entries",bottom);ImGui::DockBuilderDockWindow("Texture Viewer",bottom);ImGui::DockBuilderDockWindow("CLUT",bottom);ImGui::DockBuilderDockWindow("Spawn Points",bottom);ImGui::DockBuilderDockWindow("Animation Timeline",bottom);ImGui::DockBuilderFinish(id);editorPreferences.dockLayoutVersion=11;ImGui::MarkIniSettingsDirty();}
+ if(ImGui::DockBuilderGetNode(id)==nullptr||editorPreferences.dockLayoutVersion<12){if(ImGui::DockBuilderGetNode(id)!=nullptr)ImGui::DockBuilderRemoveNode(id);ImGui::DockBuilderAddNode(id,ImGuiDockNodeFlags_DockSpace|ImGuiDockNodeFlags_PassthruCentralNode);ImGui::DockBuilderSetNodeSize(id,v->WorkSize);ImGuiID center=id;auto right=ImGui::DockBuilderSplitNode(center,ImGuiDir_Right,.28f,nullptr,&center);auto rightBottom=ImGui::DockBuilderSplitNode(right,ImGuiDir_Down,.42f,nullptr,&right);auto bottom=ImGui::DockBuilderSplitNode(center,ImGuiDir_Down,.27f,nullptr,&center);ImGui::DockBuilderDockWindow("3D Zone Editor",center);ImGui::DockBuilderDockWindow("3D Animation Editor",center);ImGui::DockBuilderDockWindow("GOOL Inspector",center);ImGui::DockBuilderDockWindow("GOOL Script Editor",center);ImGui::DockBuilderDockWindow("GOOL Blueprint",center);ImGui::DockBuilderDockWindow("Resource Hierarchy",right);ImGui::DockBuilderDockWindow("Action History",right);ImGui::DockBuilderDockWindow("Zone Details",right);ImGui::DockBuilderDockWindow("Properties",rightBottom);ImGui::DockBuilderDockWindow("Bone List",rightBottom);ImGui::DockBuilderDockWindow("Animation Frame Editor",rightBottom);ImGui::DockBuilderDockWindow("Model Editor",rightBottom);ImGui::DockBuilderDockWindow("Face Editor",bottom);ImGui::DockBuilderDockWindow("Console / Diagnostics",bottom);ImGui::DockBuilderDockWindow("GOOL Data Pool",bottom);ImGui::DockBuilderDockWindow("GOOL State Map",bottom);ImGui::DockBuilderDockWindow("GOOL State Descriptions",bottom);ImGui::DockBuilderDockWindow("GOOL Frame Groups",bottom);ImGui::DockBuilderDockWindow("Search Entries",bottom);ImGui::DockBuilderDockWindow("Texture Viewer",bottom);ImGui::DockBuilderDockWindow("CLUT",bottom);ImGui::DockBuilderDockWindow("Spawn Points",bottom);ImGui::DockBuilderDockWindow("Animation Timeline",bottom);ImGui::DockBuilderFinish(id);editorPreferences.dockLayoutVersion=12;ImGui::MarkIniSettingsDirty();}
  ImGui::DockSpace(id,ImVec2(0,-(ImGui::GetTextLineHeightWithSpacing()+ImGui::GetStyle().ItemSpacing.y+ImGui::GetStyle().ItemSpacing.y)),ImGuiDockNodeFlags_PassthruCentralNode);ImGui::Separator();ImGui::TextUnformatted(status_.c_str());
- drawHierarchy();drawActionHistory();
+ drawHierarchy();drawActionHistory();drawZoneDetails();
  bool showAnimationWorkspace=false;
  const Crash::NsfEntry*selectedAnimationResource=nullptr;
  const Crash::NsfEntry*selectedModelResource=nullptr;
@@ -1745,6 +1854,7 @@ void EditorUI::drawViewport(){
      const char*visualName=zoneEntityVisualName(entity.goolType,entity.subtype);
      if(!visualName)continue;
      const std::uint32_t animationEid=Crash::eNameToEid(visualName);
+     if(std::find(zoneExcludedAnimationEids_.begin(),zoneExcludedAnimationEids_.end(),animationEid)!=zoneExcludedAnimationEids_.end())continue;
      const Crash::NsfEntry*animationEntry=nullptr;
      for(const auto&chunk:nsf_.chunks()){
       if(chunk.type!=0||!chunk.entryTableValid)continue;
