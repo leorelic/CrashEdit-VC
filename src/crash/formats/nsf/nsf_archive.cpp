@@ -682,6 +682,7 @@ static bool replaceEntryItemPayload(NsfChunk&chunk,NsfEntry&entry,std::size_t it
  }
  std::vector<std::uint8_t>newEntry(newEntrySize,0U);
  std::copy_n(chunk.bytes.begin()+static_cast<std::ptrdiff_t>(entry.offset),16U,newEntry.begin());
+ if(firstRelative>oldHeaderEnd)std::copy_n(chunk.bytes.begin()+static_cast<std::ptrdiff_t>(entry.offset+oldHeaderEnd),firstRelative-oldHeaderEnd,newEntry.begin()+static_cast<std::ptrdiff_t>(oldHeaderEnd));
  for(std::size_t i=0;i<itemCount;++i){
   if(relativeOffsets[i]>std::numeric_limits<std::uint32_t>::max())return false;
   write32(newEntry,16U+i*4U,static_cast<std::uint32_t>(relativeOffsets[i]));
