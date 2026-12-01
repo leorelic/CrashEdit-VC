@@ -2442,6 +2442,9 @@ void EditorUI::drawViewport(){
   "R - Reset camera",
   "T - Toggle Zone textures",
   "M - Toggle object animations",
+  "P - Play / pause object animations",
+  "I - Toggle animation interpolation",
+  "L - Toggle entity details",
   "Top-left button - Viewport settings"
  };
  ImDrawList*toolbarDraw=ImGui::GetWindowDrawList();
