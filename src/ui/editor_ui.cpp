@@ -6670,6 +6670,92 @@ void EditorUI::drawModelEditor(){
  ImGui::End();
 }
 
+
+static std::string formatCameraListText(const Crash::NsfEntityProperty*property,bool drawlist){
+ if(!property||!property->valid||property->intValues.empty())return {};
+ std::ostringstream out;
+ std::size_t flat=0;
+ const std::size_t rowCount=property->rowValueCounts.size();
+ if(rowCount==0U){
+  for(std::size_t i=0;i<property->intValues.size();++i){
+   if(i)out<<' ';
+   const auto raw=static_cast<std::uint32_t>(property->intValues[i]);
+   if(drawlist)out<<((raw>>8U)&0xffffU);
+   else if(Crash::isValidEid(raw))out<<"EID:"<<Crash::eidToEName(raw);
+   else out<<"0x"<<std::hex<<std::uppercase<<std::setw(8)<<std::setfill('0')<<raw<<std::dec;
+  }
+  return out.str();
+ }
+ for(std::size_t row=0;row<rowCount;++row){
+  if(row)out<<'\n';
+  if(property->hasMetaValues&&row<property->metaValues.size())out<<"meta="<<property->metaValues[row]<<' ';
+  const std::size_t count=property->rowValueCounts[row];
+  for(std::size_t i=0;i<count&&flat<property->intValues.size();++i,++flat){
+   if(i)out<<' ';
+   const auto raw=static_cast<std::uint32_t>(property->intValues[flat]);
+   if(drawlist)out<<((raw>>8U)&0xffffU);
+   else if(Crash::isValidEid(raw))out<<"EID:"<<Crash::eidToEName(raw);
+   else out<<"0x"<<std::hex<<std::uppercase<<std::setw(8)<<std::setfill('0')<<raw<<std::dec;
+  }
+ }
+ return out.str();
+}
+static bool parseCameraListText(const char*text,bool drawlist,const Crash::NsfEntityProperty*original,
+ std::vector<std::vector<std::int32_t>>&rows,std::vector<std::int16_t>&metaValues,std::string&error){
+ rows.clear();metaValues.clear();std::istringstream input(text?text:"");std::string line;std::size_t flat=0,rowIndex=0;
+ while(std::getline(input,line)){
+  const auto first=line.find_first_not_of(" \t\r");
+  if(first==std::string::npos)continue;
+  line.erase(0,first);
+  const auto last=line.find_last_not_of(" \t\r");
+  if(last!=std::string::npos)line.erase(last+1U);
+  if(line.empty()||line[0]=='#')continue;
+  bool hasMeta=false;std::int16_t meta=0;
+  if(line.rfind("meta=",0)==0){
+   const auto split=line.find_first_of(" \t");
+   const std::string value=line.substr(5U,split==std::string::npos?std::string::npos:split-5U);
+   try{std::size_t used=0;const long parsed=std::stol(value,&used,0);if(used!=value.size()||parsed<-32768L||parsed>32767L)throw std::out_of_range("meta");meta=static_cast<std::int16_t>(parsed);}
+   catch(...){error="A row metadata value is not a valid signed 16-bit integer.";return false;}
+   hasMeta=true;
+   line=split==std::string::npos?std::string{}:line.substr(split+1U);
+  }
+  for(char&ch:line)if(ch==','||ch==';')ch=' ';
+  std::istringstream values(line);std::string token;std::vector<std::int32_t>row;
+  while(values>>token){
+   std::uint32_t raw=0;
+   if(drawlist){
+    try{std::size_t used=0;const long long parsed=std::stoll(token,&used,0);if(used!=token.size()||parsed<0||parsed>65535)throw std::out_of_range("drawlist");}
+    catch(...){error="Drawlist entries must be entity IDs from 0 through 65535.";return false;}
+    const auto parsed=static_cast<std::uint32_t>(std::stoul(token,nullptr,0));
+    std::uint32_t packed=0U;
+    if(original&&!original->intValues.empty())packed=static_cast<std::uint32_t>(original->intValues[std::min(flat,original->intValues.size()-1U)]);
+    packed=(packed&0xff0000ffU)|((parsed&0xffffU)<<8U);
+    raw=packed;
+   }else{
+    if(token.rfind("EID:",0)==0){
+     try{raw=Crash::eNameToEid(token.substr(4U));}
+     catch(...){error="An EID entry must use a valid five-character EName after EID:.";return false;}
+    }else{
+     try{std::size_t used=0;const unsigned long long parsed=std::stoull(token,&used,0);if(used!=token.size()||parsed>0xffffffffULL)throw std::out_of_range("eid");raw=static_cast<std::uint32_t>(parsed);}
+     catch(...){error="Loadlist entries must be EID:ENAME values or unsigned 32-bit numbers (decimal or 0x-prefixed hex).";return false;}
+    }
+   }
+   row.push_back(static_cast<std::int32_t>(raw));++flat;
+  }
+  if(row.empty()){error="Each non-empty camera-position row must contain at least one entry.";return false;}
+  rows.push_back(std::move(row));
+  if(hasMeta)metaValues.push_back(meta);
+  else if(original&&original->hasMetaValues&&rowIndex<original->metaValues.size())metaValues.push_back(original->metaValues[rowIndex]);
+  else if(original&&original->hasMetaValues)metaValues.push_back(0);
+  ++rowIndex;
+ }
+ if(original&&original->hasMetaValues&&metaValues.size()!=rows.size())metaValues.resize(rows.size(),0);
+ return true;
+}
+static const Crash::NsfEntityProperty* findCameraProperty(const Crash::NsfEntity&entity,std::uint16_t id){
+ const auto it=std::find_if(entity.properties.begin(),entity.properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==id;});
+ return it==entity.properties.end()?nullptr:&*it;
+}
 void EditorUI::drawCameraInspector(){
  if(!nsfValid_||selectedChunk_<0||static_cast<std::size_t>(selectedChunk_)>=nsf_.chunks().size()){ImGui::TextDisabled("Select a Camera entity in a loaded Zone.");return;}
  const auto&chunk=nsf_.chunks()[static_cast<std::size_t>(selectedChunk_)];
@@ -6678,87 +6764,171 @@ void EditorUI::drawCameraInspector(){
  if(!entry.valid||entry.type!=7U||!entry.zone.decoded||selectedEntity_<0||static_cast<std::size_t>(selectedEntity_)>=entry.zone.entities.size()){ImGui::TextDisabled("Select a Camera entity in the Zone hierarchy to edit its data.");return;}
  const auto&entity=entry.zone.entities[static_cast<std::size_t>(selectedEntity_)];
  if(!entity.hasCameraIndex||!entity.hasCameraSubIndex){ImGui::TextDisabled("The selected entity is not a Camera record.");return;}
+ ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+ImGui::GetContentRegionAvail().x);
  ImGui::Text("Camera %d — sub-index %d",entity.cameraIndex,entity.cameraSubIndex);
- ImGui::TextDisabled("Edits are applied in-place to decoded values; row layout and property metadata are preserved.");
- ImGui::Separator();
+ ImGui::TextWrapped("Decoded camera properties retain their original raw bytes, row layout, and metadata. Apply list edits explicitly before saving the NSF.");
+ if(cameraListChunk_!=selectedChunk_||cameraListEntry_!=selectedEntry_||cameraListEntity_!=selectedEntity_){
+  cameraListChunk_=selectedChunk_;cameraListEntry_=selectedEntry_;cameraListEntity_=selectedEntity_;cameraListBufferReady_.fill(false);
+ }
+ const std::array<std::uint16_t,4>listIds={0x13BU,0x13CU,0x208U,0x209U};
+ for(std::size_t i=0;i<listIds.size();++i)if(!cameraListBufferReady_[i]){
+  const std::string text=formatCameraListText(findCameraProperty(entity,listIds[i]),i<2U);
+  std::snprintf(cameraListText_[i].data(),cameraListText_[i].size(),"%s",text.c_str());
+  cameraListBufferReady_[i]=true;
+ }
  auto propertyTypeName=[](std::uint8_t type)->const char*{
   switch(type){case 1:return "UInt8";case 3:return "UInt32";case 4:return "T4";case 5:return "Setting";case 6:return "Position";case 18:return "Victim ID";case 19:return "Int32";default:return "Unknown";}
  };
  auto drawProperty=[&](std::uint16_t id,const char*label){
-  const auto it=std::find_if(entity.properties.begin(),entity.properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==id;});
-  if(it==entity.properties.end())return;
-  const auto&property=*it;
+  const auto*property=findCameraProperty(entity,id);if(!property)return;
   ImGui::PushID(static_cast<int>(id));
-  ImGui::Separator();
-  ImGui::Text("%s",label);
-  ImGui::SameLine();ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)",id,propertyTypeName(property.type),static_cast<int>(property.rowCount));
-  if(!property.valid){ImGui::TextDisabled("Could not decode this property: %s",property.error.c_str());ImGui::PopID();return;}
-  if(property.type==6U&&!property.positions.empty()){
-   for(std::size_t i=0;i<property.positions.size();++i){
-    const auto p=property.positions[i];int xyz[3]={p.x,p.y,p.z};ImGui::PushID(static_cast<int>(i));
-    ImGui::Text("Position %zu",i+1);ImGui::SameLine();
-    ImGui::TextUnformatted("X");ImGui::SameLine();ImGui::SetNextItemWidth(90.0f);if(ImGui::InputInt("##X",&xyz[0])){xyz[0]=std::clamp(xyz[0],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,0,xyz[0]))entityDataChanged_=true;}
-    ImGui::SameLine();ImGui::TextUnformatted("Y");ImGui::SameLine();ImGui::SetNextItemWidth(90.0f);if(ImGui::InputInt("##Y",&xyz[1])){xyz[1]=std::clamp(xyz[1],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,1,xyz[1]))entityDataChanged_=true;}
-    ImGui::SameLine();ImGui::TextUnformatted("Z");ImGui::SameLine();ImGui::SetNextItemWidth(90.0f);if(ImGui::InputInt("##Z",&xyz[2])){xyz[2]=std::clamp(xyz[2],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,2,xyz[2]))entityDataChanged_=true;}
-    ImGui::PopID();
+  ImGui::Separator();ImGui::TextWrapped("%s",label);
+  ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)",id,propertyTypeName(property->type),static_cast<int>(property->rowCount));
+  if(!property->valid){ImGui::TextWrapped("Could not decode this property: %s",property->error.c_str());ImGui::PopID();return;}
+  if(property->type==6U&&!property->positions.empty()){
+   if(ImGui::BeginTable("CameraPositionFields",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchSame)){
+    ImGui::TableSetupColumn("Position");ImGui::TableSetupColumn("X");ImGui::TableSetupColumn("Y");ImGui::TableSetupColumn("Z");ImGui::TableHeadersRow();
+    for(std::size_t i=0;i<property->positions.size();++i){
+     const auto p=property->positions[i];int xyz[3]={p.x,p.y,p.z};ImGui::PushID(static_cast<int>(i));ImGui::TableNextRow();
+     ImGui::TableSetColumnIndex(0);ImGui::Text("%zu",i+1U);
+     for(std::size_t axis=0;axis<3U;++axis){ImGui::TableSetColumnIndex(static_cast<int>(axis+1U));ImGui::SetNextItemWidth(-FLT_MIN);const char*hidden=axis==0U?"##X":axis==1U?"##Y":"##Z";if(ImGui::InputInt(hidden,&xyz[axis])){xyz[axis]=std::clamp(xyz[axis],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,axis,xyz[axis]))entityDataChanged_=true;}}
+     ImGui::PopID();
+    }
+    ImGui::EndTable();
    }
-  }else if(!property.intValues.empty()){
-   for(std::size_t i=0;i<property.intValues.size();++i){
-    const std::int32_t stored=property.intValues[i];const auto raw=static_cast<std::uint32_t>(stored);ImGui::PushID(static_cast<int>(i));
-    if(id==0x0109U){
-     ImGui::Text("Neighbor link %zu",i+1);
-     const char* names[4]={"Flags","Camera","Zone","Link"};
-     for(std::size_t part=0;part<4;++part){int component=static_cast<int>((raw>>(part*8U))&0xffU);if(part)ImGui::SameLine();ImGui::TextUnformatted(names[part]);ImGui::SameLine();ImGui::SetNextItemWidth(64.0f);
-      if(ImGui::InputInt(("##"+std::to_string(part)).c_str(),&component)){component=std::clamp(component,0,255);const std::uint32_t mask=0xffU<<(part*8U);const auto changed=(raw&~mask)|(static_cast<std::uint32_t>(component)<<(part*8U));if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(changed)))entityDataChanged_=true;}
-     }
-    }else if((id==0x013BU||id==0x013CU)&&property.type==3U){
-     int entityId=static_cast<int>((raw>>8U)&0xffffU);
-     ImGui::Text("Entity ID %zu",i+1);ImGui::SameLine();ImGui::SetNextItemWidth(150.0f);
-     if(ImGui::InputInt("##entity-id",&entityId)){entityId=std::clamp(entityId,0,65535);const auto changed=(raw&0xff0000ffU)|(static_cast<std::uint32_t>(entityId)<<8U);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(changed)))entityDataChanged_=true;}
-     ImGui::SameLine();ImGui::TextDisabled("packed: 0x%08X",raw);
-    }else if(property.type==5U){
+  }else if(id==0x0109U&&!property->intValues.empty()){
+   if(ImGui::BeginTable("CameraNeighborLinks",5,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchSame)){
+    ImGui::TableSetupColumn("Connection");ImGui::TableSetupColumn("Flags");ImGui::TableSetupColumn("Camera");ImGui::TableSetupColumn("Zone");ImGui::TableSetupColumn("Link");ImGui::TableHeadersRow();
+    for(std::size_t i=0;i<property->intValues.size();++i){
+     const auto raw=static_cast<std::uint32_t>(property->intValues[i]);ImGui::PushID(static_cast<int>(i));ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("%zu",i+1U);
+     for(std::size_t part=0;part<4U;++part){int component=static_cast<int>((raw>>(part*8U))&0xffU);ImGui::TableSetColumnIndex(static_cast<int>(part+1U));ImGui::SetNextItemWidth(-FLT_MIN);if(ImGui::InputInt("##byte",&component)){component=std::clamp(component,0,255);const std::uint32_t mask=0xffU<<(part*8U);const auto changed=(raw&~mask)|(static_cast<std::uint32_t>(component)<<(part*8U));if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(changed)))entityDataChanged_=true;}}
+     ImGui::PopID();
+    }
+    ImGui::EndTable();
+   }
+  }else if(!property->intValues.empty()){
+   for(std::size_t i=0;i<property->intValues.size();++i){
+    const std::int32_t stored=property->intValues[i];const auto raw=static_cast<std::uint32_t>(stored);ImGui::PushID(static_cast<int>(i));
+    if(property->type==4U&&Crash::isValidEid(raw)){
+     ImGui::Text("EID %s",Crash::eidToEName(raw).c_str());ImGui::SameLine();ImGui::TextDisabled("0x%08X%s",raw,nsf_.findEntriesByEid(raw).empty()?" · not found in this NSF":"");
+    }else if(property->type==5U){
      int settingA=static_cast<int>(raw&0xffU);int settingB=static_cast<std::int32_t>(stored)>>8;bool changed=false;
-     ImGui::Text("Setting %zu",i+1);ImGui::SameLine();ImGui::TextUnformatted("A");ImGui::SameLine();ImGui::SetNextItemWidth(72.0f);
-     if(ImGui::InputInt("##setting-a",&settingA)){settingA=std::clamp(settingA,0,255);changed=true;}
-     ImGui::SameLine();ImGui::TextUnformatted("B");ImGui::SameLine();ImGui::SetNextItemWidth(140.0f);
-     if(ImGui::InputInt("##setting-b",&settingB))changed=true;
+     ImGui::Text("Setting %zu",i+1U);ImGui::SameLine();ImGui::TextUnformatted("A");ImGui::SameLine();ImGui::SetNextItemWidth(72.0f);if(ImGui::InputInt("##setting-a",&settingA)){settingA=std::clamp(settingA,0,255);changed=true;}
+     ImGui::SameLine();ImGui::TextUnformatted("B");ImGui::SameLine();ImGui::SetNextItemWidth(140.0f);if(ImGui::InputInt("##setting-b",&settingB))changed=true;
      if(changed){const auto packed=(static_cast<std::uint32_t>(settingB)<<8U)|(static_cast<std::uint32_t>(settingA)&0xffU);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(packed)))entityDataChanged_=true;}
     }else{
-     const char* valueLabel=property.type==18U?"Victim ID":property.type==4U?"T4 entry":property.type==1U?"Byte value":property.type==3U?"Unsigned value":property.type==19U?"Integer value":"Value";
-     ImGui::Text("%s %zu",valueLabel,i+1);ImGui::SameLine();ImGui::SetNextItemWidth(180.0f);
-     if(property.type==3U){
-      std::uint32_t value=raw;
-      if(ImGui::InputScalar("##value",ImGuiDataType_U32,&value)&&nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(value)))entityDataChanged_=true;
+     const char*valueLabel=property->type==18U?"Victim ID":property->type==4U?"T4 value":property->type==1U?"Byte value":property->type==3U?"Unsigned value":property->type==19U?"Integer value":"Value";
+     ImGui::Text("%s %zu",valueLabel,i+1U);ImGui::SameLine();ImGui::SetNextItemWidth(180.0f);
+     if(property->type==3U||property->type==4U){
+      std::uint32_t value=raw;if(ImGui::InputScalar("##value",ImGuiDataType_U32,&value)&&nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(value)))entityDataChanged_=true;
      }else{
-      int value=stored;
-      if(ImGui::InputInt("##value",&value)){
-       const int minimum=property.type==1U?0:property.type==18U?-32768:std::numeric_limits<int>::min();
-       const int maximum=property.type==1U?255:property.type==18U?32767:std::numeric_limits<int>::max();
-       value=std::clamp(value,minimum,maximum);
-       if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,value))entityDataChanged_=true;
-      }
+      int value=stored;if(ImGui::InputInt("##value",&value)){const int minimum=property->type==1U?0:property->type==18U?-32768:std::numeric_limits<int>::min();const int maximum=property->type==1U?255:property->type==18U?32767:std::numeric_limits<int>::max();value=std::clamp(value,minimum,maximum);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,value))entityDataChanged_=true;}
      }
-     if(property.type==4U||property.type==3U||property.type==19U){ImGui::SameLine();ImGui::TextDisabled("0x%08X",raw);}
+     if(property->type==4U||property->type==3U||property->type==19U){ImGui::SameLine();ImGui::TextDisabled("0x%08X",raw);}
     }
     ImGui::PopID();
    }
-  }else ImGui::TextDisabled("%zu raw bytes retained; this property type has no safe typed editor yet.",property.dataSize);
+  }else ImGui::TextWrapped("%zu raw bytes retained; this property type has no safe typed editor yet.",property->dataSize);
   ImGui::PopID();
+ };
+ auto drawCameraListEditor=[&](std::size_t bufferIndex,std::uint16_t id,const char*label,bool drawlist){
+  ImGui::PushID(static_cast<int>(id));ImGui::Separator();ImGui::TextWrapped("%s",label);
+  const auto*property=findCameraProperty(entity,id);
+  if(property)ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)  ·  %zu value(s)",id,propertyTypeName(property->type),static_cast<int>(property->rowCount),property->intValues.size());
+  else ImGui::TextDisabled("[0x%03X]  Not present yet — applying a list will create it.",id);
+  ImGui::TextWrapped(drawlist?"One camera-position row per line. Enter entity IDs (0–65535), separated by spaces or commas. Existing packed flag bytes are preserved.":"One camera-position row per line. Enter EIDs as EID:ENAME or raw unsigned values such as 0x12345679. Valid EIDs are decoded and checked against the loaded NSF.");
+  ImGui::SetNextItemWidth(-FLT_MIN);
+  ImGui::InputTextMultiline("##CameraListText",cameraListText_[bufferIndex].data(),cameraListText_[bufferIndex].size(),ImVec2(-FLT_MIN,170.0f),ImGuiInputTextFlags_AllowTabInput);
+  if(ImGui::Button("Add camera position")){
+   std::string text=cameraListText_[bufferIndex].data();if(!text.empty()&&text.back()!='\n')text.push_back('\n');
+   if(property&&property->hasMetaValues)text+="meta=0 ";
+   text+=drawlist?"0":"EID:00000";
+   std::snprintf(cameraListText_[bufferIndex].data(),cameraListText_[bufferIndex].size(),"%s",text.c_str());
+  }
+  ImGui::SameLine();
+  if(ImGui::Button("Remove last position")){
+   std::string text=cameraListText_[bufferIndex].data();while(!text.empty()&&(text.back()=='\n'||text.back()=='\r'))text.pop_back();
+   const auto line=text.find_last_of('\n');if(line==std::string::npos)text.clear();else text.erase(line+1U);
+   std::snprintf(cameraListText_[bufferIndex].data(),cameraListText_[bufferIndex].size(),"%s",text.c_str());
+  }
+  ImGui::SameLine();
+  if(ImGui::Button("Apply list")){
+   std::vector<std::vector<std::int32_t>>rows;std::vector<std::int16_t>meta;std::string error;
+   if(!parseCameraListText(cameraListText_[bufferIndex].data(),drawlist,property,rows,meta,error)){
+    Diagnostics::log(DiagnosticLevel::Warning,std::string("Camera ")+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" "+label+": "+error);
+   }else if(!nsf_.setEntityPropertyRows(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,drawlist?19U:4U,rows,meta)){
+    Diagnostics::log(DiagnosticLevel::Error,std::string("Camera ")+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" "+label+": the edited list could not be serialized safely.");
+   }else{
+    entityDataChanged_=true;
+    Diagnostics::log(DiagnosticLevel::Info,std::string("Camera ")+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" "+label+" updated: "+std::to_string(rows.size())+" camera-position row(s).");
+   }
+  }
+  ImGui::PopID();
+ };
+ auto verifyListStructure=[&](bool drawlist){
+  const std::uint16_t first=drawlist?0x13BU:0x208U,second=drawlist?0x13CU:0x209U;
+  const auto*a=findCameraProperty(entity,first);const auto*b=findCameraProperty(entity,second);
+  bool warning=false;std::vector<std::string>issues;
+  if((a==nullptr)!=(b==nullptr)){warning=true;issues.push_back("Only one of the A/B list properties is present.");}
+  if(!a&&!b){Diagnostics::log(DiagnosticLevel::Info,std::string("Camera ")+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+(drawlist?" Drawlist":" Loadlist")+": no list properties are present.");return;}
+  auto check=[&](const Crash::NsfEntityProperty*property,std::uint16_t id){
+   if(!property)return;
+   const std::uint8_t expected=drawlist?19U:4U;
+   if(!property->valid){warning=true;issues.push_back("Property 0x"+[&](){std::ostringstream s;s<<std::hex<<id;return s.str();}()+" is invalid: "+property->error);return;}
+   if(property->type!=expected||property->elementSize!=4U){warning=true;issues.push_back("Property type or element size is unexpected.");}
+   if(property->rowCount<0||property->rowValueCounts.size()!=static_cast<std::size_t>(property->rowCount)){warning=true;issues.push_back("Row count metadata does not match the decoded rows.");}
+   std::size_t values=0;for(const auto count:property->rowValueCounts)values+=count;
+   if(values!=property->intValues.size()||property->intValues.size()!=property->valueOffsets.size()){warning=true;issues.push_back("Decoded value count and byte-offset count do not match.");}
+   if(property->hasMetaValues&&property->metaValues.size()!=property->rowValueCounts.size()){warning=true;issues.push_back("Row metadata count does not match the row count.");}
+  };
+  check(a,first);check(b,second);
+  const std::string name=drawlist?"Drawlist":"Loadlist";
+  if(warning){std::string message="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" "+name+" integrity: ";for(std::size_t i=0;i<issues.size();++i){if(i)message+=" ";message+=issues[i];}Diagnostics::log(DiagnosticLevel::Warning,std::move(message));}
+  else Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" "+name+" integrity verified: A/B properties, row structure, and value ranges are consistent.");
+ };
+ auto checkPayload=[&](){
+  std::size_t total=0,validEids=0,resolved=0,missing=0,invalid=0;
+  for(const auto id:{std::uint16_t{0x208U},std::uint16_t{0x209U}}){
+   const auto*property=findCameraProperty(entity,id);if(!property)continue;
+   if(!property->valid){Diagnostics::log(DiagnosticLevel::Error,"Camera load payload check could not read property 0x"+[&](){std::ostringstream s;s<<std::hex<<id;return s.str();}()+": "+property->error);return;}
+   for(const auto value:property->intValues){
+    ++total;const auto eid=static_cast<std::uint32_t>(value);
+    if(!Crash::isValidEid(eid)){++invalid;continue;}
+    ++validEids;if(nsf_.findEntriesByEid(eid).empty())++missing;else ++resolved;
+   }
+  }
+  const auto level=(missing||invalid)?DiagnosticLevel::Warning:DiagnosticLevel::Info;
+  Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist payload: "+std::to_string(total)+" listed item(s), "+std::to_string(validEids)+" valid EID(s), "+std::to_string(resolved)+" resolved resource reference(s), "+std::to_string(missing)+" missing EID target(s), "+std::to_string(invalid)+" non-EID value(s).");
  };
  if(ImGui::BeginTabBar("CameraInspectorSections")){
   if(ImGui::BeginTabItem("Camera")){
-   ImGui::TextUnformatted("Camera routing and view");
-   drawProperty(0x173U,"Camera index");drawProperty(0x174U,"Camera sub-index");drawProperty(0x103U,"Sort List (SLST)");drawProperty(0x109U,"Neighbor connections");drawProperty(0x130U,"Field of View (FOV)");drawProperty(0x142U,"Camera distance");drawProperty(0x176U,"Path links");
+   ImGui::Separator();ImGui::TextUnformatted("Camera identity");
+   drawProperty(0x173U,"Camera index");drawProperty(0x174U,"Camera sub-index");
+   ImGui::Separator();ImGui::TextUnformatted("Camera linking");
+   drawProperty(0x109U,"Neighbor connections");drawProperty(0x176U,"Path links");
+   ImGui::Separator();ImGui::TextUnformatted("Camera view");
+   drawProperty(0x130U,"Field of View (FOV)");drawProperty(0x142U,"Camera distance");
+   ImGui::Separator();ImGui::TextUnformatted("Sort list");
+   drawProperty(0x103U,"Sort List (SLST)");
    ImGui::EndTabItem();
   }
   if(ImGui::BeginTabItem("Drawlists")){
-   drawProperty(0x13BU,"Draw List A");drawProperty(0x13CU,"Draw List B");ImGui::EndTabItem();
+   ImGui::TextWrapped("Drawlists define the entity references associated with this camera. Each list is independently editable.");
+   if(ImGui::Button("Verify List integrity"))verifyListStructure(true);
+   drawCameraListEditor(0U,0x13BU,"Draw List A",true);
+   drawCameraListEditor(1U,0x13CU,"Draw List B",true);
+   ImGui::EndTabItem();
   }
   if(ImGui::BeginTabItem("Loadlists")){
-   drawProperty(0x208U,"Load List A");drawProperty(0x209U,"Load List B");ImGui::EndTabItem();
+   ImGui::TextWrapped("Loadlists contain T4 values, including EIDs where the value is a valid entity identifier. The two lists are checked independently from Drawlists.");
+   if(ImGui::Button("Verify List integrity"))verifyListStructure(false);
+   ImGui::SameLine();if(ImGui::Button("Check payload"))checkPayload();
+   drawCameraListEditor(2U,0x208U,"Load List A",false);
+   drawCameraListEditor(3U,0x209U,"Load List B",false);
+   ImGui::EndTabItem();
   }
   if(ImGui::BeginTabItem("Extras")){
-   ImGui::TextUnformatted("Camera 1 fields");
+   ImGui::Separator();ImGui::TextUnformatted("Camera 1 fields");
    drawProperty(0x162U,"Camera 1 · Field 0x162");drawProperty(0x16DU,"Camera 1 · Setting 0x16D");drawProperty(0x198U,"Event sender");drawProperty(0x1A8U,"Transitions");drawProperty(0x1AAU,"Camera 1 · Field 0x1AA");drawProperty(0x27FU,"Scenery updates");
    ImGui::Separator();ImGui::TextUnformatted("Camera 2 fields");
    drawProperty(0x119U,"Panning");drawProperty(0x131U,"Camera 2 · Field 0x131");drawProperty(0x16EU,"Camera 2 · Field 0x16E");drawProperty(0x183U,"Camera 2 · Field 0x183");drawProperty(0x185U,"Flags");drawProperty(0x186U,"Water settings");drawProperty(0x1B5U,"Particles 1");drawProperty(0x1B6U,"Particles 2");drawProperty(0x1B7U,"Camera 2 · Field 0x1B7");drawProperty(0x1B8U,"FX control");drawProperty(0x1DEU,"Fog distance");drawProperty(0x1F9U,"Camera 2 · Field 0x1F9");drawProperty(0x1FAU,"Backgrounds");drawProperty(0x252U,"Camera 2 · Field 0x252");drawProperty(0x254U,"Camera 2 · Field 0x254");drawProperty(0x297U,"Mirrors");drawProperty(0x2AAU,"Stars");
@@ -6766,6 +6936,7 @@ void EditorUI::drawCameraInspector(){
   }
   ImGui::EndTabBar();
  }
+ ImGui::PopTextWrapPos();
 }
 
 void EditorUI::drawBottom(){if(editorPreferences.showConsole){ImGui::Begin("Console / Diagnostics",&editorPreferences.showConsole);const auto&messages=Diagnostics::messages();ImGui::Text("Messages: %zu  |  Warnings: %zu  |  Errors: %zu",messages.size(),Diagnostics::count(DiagnosticLevel::Warning),Diagnostics::count(DiagnosticLevel::Error));ImGui::SameLine();if(ImGui::SmallButton("Clear"))Diagnostics::clear();ImGui::Separator();if(ImGui::BeginChild("DiagnosticsLog",ImVec2(0,0),false,ImGuiWindowFlags_HorizontalScrollbar)){for(const auto&message:Diagnostics::messages()){const char*prefix=message.level==DiagnosticLevel::Error?"[error]":message.level==DiagnosticLevel::Warning?"[warning]":"[info]";const ImVec4 color=message.level==DiagnosticLevel::Error?ImVec4(1.0f,.38f,.34f,1.0f):message.level==DiagnosticLevel::Warning?ImVec4(1.0f,.78f,.30f,1.0f):ImVec4(.78f,.82f,.88f,1.0f);ImGui::TextColored(color,"%s",prefix);ImGui::SameLine();ImGui::TextWrapped("%s",message.message.c_str());}if(ImGui::GetScrollY()>=ImGui::GetScrollMaxY()-2.0f)ImGui::SetScrollHereY(1.0f);}ImGui::EndChild();ImGui::End();}if(editorPreferences.showProperties){ImGui::Begin("Properties",&editorPreferences.showProperties,ImGuiWindowFlags_HorizontalScrollbar);if(ImGui::BeginTabBar("EntityInspectorTabs")){if(ImGui::BeginTabItem("Properties")){if(nsfValid_&&selectedChunk_==-2&&nsdValid_){ImGui::Text("NSD: %s",nsdPath_.filename().string().c_str());ImGui::Text("Game: %s",versionName(gameVersion_));ImGui::Text("Level ID: %08X",static_cast<unsigned>(nsd_.id));ImGui::Text("Total entities: %d",nsd_.entityCount);ImGui::Text("Chunks: %d | Index entries: %zu",nsd_.chunkCount,nsd_.index.size());ImGui::Text("Spawn points: %zu",nsd_.spawns.size());if(selectedSpawn_>=0&&static_cast<std::size_t>(selectedSpawn_)<nsd_.spawns.size()){const auto&p=nsd_.spawns[static_cast<std::size_t>(selectedSpawn_)];ImGui::Separator();ImGui::Text("Spawn %d",selectedSpawn_);ImGui::Text("Zone EID: %s (%08X)",Crash::eidToEName(static_cast<std::uint32_t>(p.zoneEid)).c_str(),static_cast<unsigned>(p.zoneEid));ImGui::Text("Camera: %d",p.camera);ImGui::Text("Point: %d",p.point);ImGui::Text("X: %08X  Y: %08X  Z: %08X",static_cast<std::uint32_t>(p.x),static_cast<std::uint32_t>(p.y),static_cast<std::uint32_t>(p.z));if(ImGui::Button("Open matching NSF zone")){bool found=false;for(std::size_t ci=0;ci<nsf_.chunks().size()&&!found;++ci){const auto&chunk=nsf_.chunks()[ci];for(std::size_t ei=0;ei<chunk.entries.size();++ei){const auto&entry=chunk.entries[ei];if(entry.valid&&entry.type==7&&entry.eid==static_cast<std::uint32_t>(p.zoneEid)){selectedChunk_=static_cast<int>(ci);selectedEntry_=static_cast<int>(ei);selectedEntity_=-1;selectedSpawn_=-1;openSelectedHierarchy_=true;viewerChunk_=static_cast<int>(ci);viewerEntry_=static_cast<int>(ei);sceneCameraInitialized_=false;found=true;break;}}}if(!found)status_="No matching zone entry was found in this NSF.";}}}else if(nsfValid_&&selectedChunk_>=0&&static_cast<std::size_t>(selectedChunk_)<nsf_.chunks().size()){const auto&c=nsf_.chunks()[static_cast<std::size_t>(selectedChunk_)];ImGui::Text("Chunk %d",selectedChunk_);ImGui::Text("Type: %s (%u)",chunkTypeName(c.type),static_cast<unsigned>(c.type));ImGui::Text("Chunk ID: %04X",static_cast<unsigned>(c.chunkId));ImGui::Text("Size: %zu bytes",c.bytes.size());ImGui::Text("Compressed in NSF: %s",c.wasCompressed?"Yes":"No");if(c.type==0){ImGui::Text("Entry count: %zu",c.entries.size());if(c.entryTableValid&&!c.entries.empty()){const std::size_t u=16U+c.entries.size()*4U;const std::size_t used=static_cast<std::size_t>(c.bytes[u])|(static_cast<std::size_t>(c.bytes[u+1U])<<8U)|(static_cast<std::size_t>(c.bytes[u+2U])<<16U)|(static_cast<std::size_t>(c.bytes[u+3U])<<24U);ImGui::Text("Remaining space: %zu bytes",used<=c.bytes.size()?c.bytes.size()-used:0U);}ImGui::Text("Entry table: %s",c.entryTableValid?"Valid":"Invalid / unavailable");if(!c.entryTableError.empty())ImGui::TextWrapped("%s",c.entryTableError.c_str());if(selectedEntry_>=0&&static_cast<std::size_t>(selectedEntry_)<c.entries.size()){const auto&e=c.entries[static_cast<std::size_t>(selectedEntry_)];ImGui::Separator();ImGui::Text("Entry %d",selectedEntry_);if(e.valid){ImGui::Text("EID: %s (%08X)",Crash::eidToEName(e.eid).c_str(),e.eid);ImGui::Text("Type: %u",e.type);ImGui::Text("Items: %u",e.itemCount);ImGui::Text("Offset: 0x%zX | Size: %zu",e.offset,e.size);if(e.type==7&&e.zone.decoded){const auto&z=e.zone;ImGui::Separator();ImGui::Text("Zone Header: %zu bytes",z.headerSize);ImGui::Text("Worlds: %d | Zones: %d",z.worldCount,z.zoneCount);ImGui::Text("Cameras: %d | Entities: %d | Info: %d",z.cameraCount,z.entityCount,z.infoCount);ImGui::Text("Music: %d | Flags: %08X",z.music,static_cast<unsigned>(z.zoneFlags));ImGui::Separator();ImGui::Text("Layout position: %d, %d, %d",z.x,z.y,z.z);ImGui::Text("Dimensions: %d x %d x %d",z.width,z.height,z.depth);ImGui::Text("Collision depth: %u, %u, %u",z.collisionDepthX,z.collisionDepthY,z.collisionDepthZ);if(selectedEntity_>=0&&static_cast<std::size_t>(selectedEntity_)<z.entities.size()){const auto&ent=z.entities[static_cast<std::size_t>(selectedEntity_)];ImGui::Separator();if(ent.hasCameraIndex&&ent.hasCameraSubIndex){ImGui::TextDisabled("Camera-specific fields are available in the Camera tab.");}else{if(!ent.name.empty()&&ent.hasId)ImGui::Text("%s [ID %d]",ent.name.c_str(),ent.id);else if(ent.hasId)ImGui::Text("Entity [ID %d]",ent.id);else ImGui::Text("Entity %d",selectedEntity_-z.cameraCount);ImGui::Separator();if(ent.hasGoolType&&ent.hasSubtype){const auto goolEid=static_cast<std::uint32_t>(ent.goolType);if(Crash::isValidEid(goolEid))ImGui::Text("GOOL: %s (%08X) | Subtype: %d",Crash::eidToEName(goolEid).c_str(),goolEid,ent.subtype);else ImGui::Text("GOOL: %08X | Subtype: %d",goolEid,ent.subtype);if(ImGui::Button("Open matching GOOL entry")){bool found=false;for(std::size_t gi=0;gi<nsf_.chunks().size()&&!found;++gi){const auto&gc=nsf_.chunks()[gi];if(gc.type!=0)continue;for(std::size_t ge=0;ge<gc.entries.size();++ge){const auto&gEntry=gc.entries[ge];if(gEntry.valid&&gEntry.type==11&&gEntry.eid==goolEid){selectedChunk_=static_cast<int>(gi);selectedEntry_=static_cast<int>(ge);selectedEntity_=-1;selectedSpawn_=-1;openSelectedHierarchy_=true;found=true;break;}}}if(!found)status_="No matching GOOL entry was found for this entity.";}}else ImGui::TextDisabled("GOOL Type/Subtype not defined");if(ent.hasId){int v=ent.id;if(ImGui::InputInt("Object ID",&v)){if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x009fU,0,v))entityDataChanged_=true;}}if(ent.hasGoolType){int v=ent.goolType;if(ImGui::InputInt("GOOL Type / EID",&v)){if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00a9U,0,v))entityDataChanged_=true;}}if(ent.hasSubtype){int v=ent.subtype;if(ImGui::InputInt("GOOL Subtype",&v)){if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00aaU,0,v))entityDataChanged_=true;}}if(ent.hasAlternateId)ImGui::Text("Alternate ID: %d",ent.alternateId);if(!ent.positions.empty()){ImGui::Text("Positions: %zu",ent.positions.size());for(std::size_t pi=0;pi<ent.positions.size();++pi){const auto&pos=ent.positions[pi];ImGui::BulletText("[%zu] X %d  Y %d  Z %d",pi,pos.x,pos.y,pos.z);}}if(!ent.settings.empty()){ImGui::Separator();ImGui::Text("GOOL Arguments / Settings (%zu)",ent.settings.size());if(ImGui::BeginTable("GoolSettingsV2",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingFixedFit|ImGuiTableFlags_ScrollX)){ImGui::TableSetupColumn("#",ImGuiTableColumnFlags_WidthFixed,55.0f);ImGui::TableSetupColumn("A (8-bit)",ImGuiTableColumnFlags_WidthFixed,105.0f);ImGui::TableSetupColumn("B (signed 24-bit)",ImGuiTableColumnFlags_WidthFixed,185.0f);ImGui::TableHeadersRow();for(std::size_t si=0;si<ent.settings.size();++si){ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("%zu",si);ImGui::TableSetColumnIndex(1);int argA=ent.settings[si].valueA;if(ImGui::InputInt(("##argA"+std::to_string(si)).c_str(),&argA)){argA=std::clamp(argA,0,255);const auto raw=(static_cast<std::uint32_t>(ent.settings[si].valueB)<<8)|(static_cast<std::uint32_t>(argA)&0xffU);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00a4U,si,static_cast<std::int32_t>(raw)))entityDataChanged_=true;}ImGui::TableSetColumnIndex(2);int argB=ent.settings[si].valueB;if(ImGui::InputInt(("##argB"+std::to_string(si)).c_str(),&argB)){argB=std::clamp(argB,-8388608,8388607);const auto raw=(static_cast<std::uint32_t>(argB)<<8)|(static_cast<std::uint32_t>(ent.settings[si].valueA)&0xffU);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00a4U,si,static_cast<std::int32_t>(raw)))entityDataChanged_=true;}}ImGui::EndTable();}}if(!ent.victims.empty()){ImGui::Separator();ImGui::Text("Victim List (%zu)",ent.victims.size());for(std::size_t vi=0;vi<ent.victims.size();++vi){int victim=ent.victims[vi];ImGui::PushID(static_cast<int>(vi));if(ImGui::InputInt("Object ID",&victim)){victim=std::clamp(victim,-32768,32767);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0287U,vi,victim))entityDataChanged_=true;}ImGui::PopID();}}if(ent.hasBoxCount){int v=ent.boxCount;if(ImGui::InputInt("Box Count (Willy)",&v)){const auto raw=(static_cast<std::uint32_t>(v)<<8)|(static_cast<std::uint32_t>(ent.properties.empty()?0:0)&0xffU);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x028bU,0,static_cast<std::int32_t>(raw)))entityDataChanged_=true;}}if(ent.hasDdaSettings){int v=ent.ddaDeathCount;if(ImGui::InputInt("DDA Death / 1-Up Count",&v)){const auto raw=static_cast<std::uint32_t>(v)<<8;if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0277U,0,static_cast<std::int32_t>(raw)))entityDataChanged_=true;}}if(ent.hasDdaSection){int v=ent.ddaSection;if(ImGui::InputInt("DDA Section",&v)){if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0288U,0,v))entityDataChanged_=true;}}}ImGui::Text("Declared length: %u | Properties: %zu",ent.declaredLength,ent.properties.size());if(!ent.error.empty())ImGui::TextWrapped("%s",ent.error.c_str());if(ImGui::BeginTable("EntityPropertyTableV2",5,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingFixedFit|ImGuiTableFlags_ScrollX)){ImGui::TableSetupColumn("Property",ImGuiTableColumnFlags_WidthFixed,170.0f);ImGui::TableSetupColumn("ID",ImGuiTableColumnFlags_WidthFixed,65.0f);ImGui::TableSetupColumn("Type",ImGuiTableColumnFlags_WidthFixed,85.0f);ImGui::TableSetupColumn("Rows",ImGuiTableColumnFlags_WidthFixed,65.0f);ImGui::TableSetupColumn("Decoded values",ImGuiTableColumnFlags_WidthFixed,320.0f);ImGui::TableHeadersRow();for(const auto&prop:ent.properties){ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::TextUnformatted(entityPropertyName(static_cast<std::uint16_t>(prop.id)));ImGui::TableSetColumnIndex(1);ImGui::Text("0x%03X",static_cast<unsigned>(static_cast<std::uint16_t>(prop.id)));ImGui::TableSetColumnIndex(2);ImGui::Text("%u / %u B",prop.type,prop.elementSize);ImGui::TableSetColumnIndex(3);ImGui::Text("%d",prop.rowCount);ImGui::TableSetColumnIndex(4);if(!prop.error.empty())ImGui::TextDisabled("%s",prop.error.c_str());else if(!prop.positions.empty()){for(const auto&v:prop.positions)ImGui::Text("%d, %d, %d",v.x,v.y,v.z);}else if(!prop.intValues.empty()){std::string vals;for(std::size_t vi=0;vi<std::min<std::size_t>(prop.intValues.size(),8);++vi){if(vi)vals+=", ";vals+=std::to_string(prop.intValues[vi]);}if(prop.intValues.size()>8)vals+=" ...";ImGui::TextWrapped("%s",vals.c_str());}else ImGui::TextDisabled("%zu bytes (raw)",prop.dataSize);}ImGui::EndTable();}}}}else ImGui::TextWrapped("Entry could not be decoded: %s",e.error.c_str());}}else ImGui::TextDisabled("Specialized resource decoding is pending.");}else ImGui::TextDisabled("Select an NSD, spawn point, or NSF chunk.");ImGui::EndTabItem();}if(ImGui::BeginTabItem("Camera")){drawCameraInspector();ImGui::EndTabItem();}ImGui::EndTabBar();}ImGui::End();}if(entityDataChanged_){nsf_.decodeZones(gameVersion_==GameVersion::Crash3);entityDataChanged_=false;}trackUndoHistory();
