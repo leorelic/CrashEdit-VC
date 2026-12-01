@@ -6694,6 +6694,7 @@ void EditorUI::drawCameraInspector(){
     const auto p=property.positions[i];const int original[3]={p.x,p.y,p.z};int xyz[3]={p.x,p.y,p.z};ImGui::PushID(static_cast<int>(i));
     ImGui::SetNextItemWidth(-1.0f);
     if(ImGui::InputInt3(("Row "+std::to_string(i)).c_str(),xyz)){
+     for(auto&coordinate:xyz)coordinate=std::clamp(coordinate,-32768,32767);
      for(std::size_t axis=0;axis<3U;++axis)if(xyz[axis]!=original[axis]&&nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,axis,xyz[axis]))entityDataChanged_=true;
     }
     ImGui::PopID();
