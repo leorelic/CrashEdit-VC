@@ -111,6 +111,10 @@ Therefore using valueB as the visual-map offset for Type 9 / Subtype 32 is incor
 
 **Next active Zone Editor implementation focus:** Camera entity integration. Drawlists and Loadlists are part of this feature, not separate roadmap stages. The ordered feature plan is in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5.
 
+### First UI inspection pass
+
+Commit [b9866a3](https://github.com/leorelic/CrashEdit-VC/commit/b9866a3d314c844eaa61e9fd918a9de965a8032a) adds Camera-only tabs to the existing Properties window: Camera, Drawlists, Loadlists, and Extras. The tabs display present/absent status, property type/row count, decoded integer values and position rows; undecoded property bytes remain retained and are reported as such. This is intentionally inspection-only: no camera/list values are modified by this pass. Build and user validation are pending. Next step is to validate the view against real Crash 2 camera entities, then implement typed editing without flattening metadata rows.
+
 ### Current CrashEdit-VC structure
 
 - A decoded Zone stores \`cameraCount\` and a unified \`entities\` array. Camera entities occupy the leading \`cameraCount\` entries; ordinary entities follow.
