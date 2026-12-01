@@ -6715,7 +6715,7 @@ void EditorUI::drawCameraInspector(){
  if(ImGui::BeginTabBar("CameraInspectorSections")){
   if(ImGui::BeginTabItem("Camera")){
    ImGui::TextUnformatted("Camera routing and view");
-   drawProperty(0x103U,"Sort List entry (SLST)");drawProperty(0x109U,"Neighbor links");drawProperty(0x130U,"Field of View");drawProperty(0x142U,"Point distance");drawProperty(0x176U,"Path links");
+   drawProperty(0x173U,"Camera index");drawProperty(0x174U,"Camera sub-index");drawProperty(0x103U,"Sort List entry (SLST)");drawProperty(0x109U,"Neighbor links");drawProperty(0x130U,"Field of View");drawProperty(0x142U,"Point distance");drawProperty(0x176U,"Path links");
    ImGui::EndTabItem();
   }
   if(ImGui::BeginTabItem("Drawlists")){
