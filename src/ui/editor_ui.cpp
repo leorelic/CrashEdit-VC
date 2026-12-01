@@ -6877,6 +6877,7 @@ void EditorUI::drawCameraInspector(){
   const auto*a=findCameraProperty(entity,0x13BU);const auto*b=findCameraProperty(entity,0x13CU);
   bool warning=false;std::vector<std::string>issues;
   if(!a&&!b){Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Drawlist integrity: no drawlists are present.");return;}
+  for(const auto id:{std::uint16_t{0x13BU},std::uint16_t{0x13CU}})if(std::count_if(entity.properties.begin(),entity.properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==id;})>1){warning=true;issues.push_back("A drawlist property ID occurs more than once.");}
   for(const auto*property:{a,b}){
    if(!property)continue;
    if(!property->valid){warning=true;issues.push_back("A drawlist property could not be decoded: "+property->error);continue;}
@@ -6900,6 +6901,7 @@ void EditorUI::drawCameraInspector(){
   const auto*a=findCameraProperty(entity,0x208U);const auto*b=findCameraProperty(entity,0x209U);
   bool warning=false;std::vector<std::string>issues;
   if(!a&&!b){Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist integrity: no loadlists are present.");return;}
+  for(const auto id:{std::uint16_t{0x208U},std::uint16_t{0x209U}})if(std::count_if(entity.properties.begin(),entity.properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==id;})>1){warning=true;issues.push_back("A loadlist property ID occurs more than once.");}
   for(const auto*property:{a,b}){
    if(!property)continue;
    if(!property->valid){warning=true;issues.push_back("A loadlist property could not be decoded: "+property->error);continue;}
