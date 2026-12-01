@@ -106,3 +106,39 @@ Therefore using valueB as the visual-map offset for Type 9 / Subtype 32 is incor
 3. Prioritize high-value editing foundations: load/draw-list inspection and validation, entity-property coverage, and collision/octree research; keep scenery/geometry authoring as a distinct track.
 4. Maintain the strict rendering boundary: Zone animated faces, static scenery/geometry, and the dedicated Animation Viewer are separate systems.
 
+
+## Camera entity integration — source mapping checkpoint (2026-12-01)
+
+**Next active Zone Editor implementation focus:** Camera entity integration. Drawlists and Loadlists are part of this feature, not separate roadmap stages. The ordered feature plan is in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5.
+
+### Current CrashEdit-VC structure
+
+- A decoded Zone stores \`cameraCount\` and a unified \`entities\` array. Camera entities occupy the leading \`cameraCount\` entries; ordinary entities follow.
+- The current Zone Viewer draws camera rails in groups of three (\`i += 3\`) using the first entity's position path. This is existing viewer behavior, not yet a complete Camera editor data model.
+- \`NsfEntity\` already retains decoded \`cameraIndex\`, \`cameraSubIndex\`, common entity fields, and the generic raw/decoded \`properties\` array. \`setEntityPropertyInt(...)\` is the current mutation entry point for individual integer property values; list/typed-row editing must respect original property rows and metadata rather than flattening them.
+- The existing Properties window currently displays basic Camera index/subindex information, while ordinary entity properties have basic inline editing. A dedicated structured Camera tab/workflow is not implemented yet.
+
+### CrashEdit-RE \`t/net9\` field mapping
+
+Reference: [CrashEdit-RE Zone Entity.cs](https://github.com/airumu/CrashEdit/blob/t/net9/Crash/Formats/Crash%20Formats/Zone/Entity.cs) and [EntityBox.cs](https://github.com/airumu/CrashEdit/blob/t/net9/CrashEdit/Controls/EntityBox.cs). Use these as format/UI behavior references; retain VC's native implementation and raw-field preservation.
+
+| Property ID | Reference field/type | Camera integration area |
+|---|---|---|
+| 0x103 | SLST / T4 property | Camera path's Sort List entry |
+| 0x109 | Neighbors / UInt32 property | Neighbor links and neighbor metadata |
+| 0x130 | FOV / Victim property | Field-of-view timeline |
+| 0x13B, 0x13C | Draw List A/B / Int32 properties | Drawlists |
+| 0x173, 0x174 | Camera index / sub-index | Camera identity |
+| 0x208, 0x209 | Load List A/B / T4 properties | Loadlists |
+| 0x162, 0x16D, 0x176, 0x198, 0x1A8, 0x1AA, 0x27F | Camera 1 fields (UInt32, Setting, Victim, Setting, UInt32, Victim, UInt8 respectively) | Camera extras |
+| 0x119, 0x131, 0x142, 0x16E, 0x183, 0x185, 0x186, 0x1B5, 0x1B6, 0x1B7, 0x1B8, 0x1DE, 0x1F9, 0x1FA, 0x252, 0x254, 0x297, 0x2AA | Camera 2 fields (typed Victim/UInt32/Int32 properties in RE) | Camera extras |
+
+CrashEdit-RE also contains a compatibility correction for property 0x103 when it arrives with raw type 0x13: it force-loads that field as type 4. Preserve this observed exception when validating VC's decoder/typed presentation.
+
+### Implementation and validation constraints
+
+- Treat Camera index/sub-index, the three camera-entity records, their position paths, neighbor rows, and Zone index/link-type references as related but distinct data. Do not assume the three entity records are interchangeable or that the first record alone contains all Camera Extras.
+- Drawlist and Loadlist properties are paired A/B structures and can contain multiple rows with metadata values. Preserve row ordering, metadata, typed values, and unknown fields on edit/save.
+- Reference UI exposes the Camera, Load List, and Draw List pages for the first camera record; later camera records do not expose those list pages in the same way. Verify this grouping against Crash 2 samples before matching it.
+- Keep unknown camera property IDs visible and round-trippable. Do not assign guessed labels or write semantics into unknown fields.
+- First implementation should establish the selected Camera's identity and structured field display, then add editing with round-trip tests. Validate on multiple real Crash 2 Zones, including cameras with absent properties, multiple metadata rows, neighbors across Zones, and both Camera 1/Camera 2 extra-property sets.
