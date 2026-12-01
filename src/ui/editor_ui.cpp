@@ -6703,7 +6703,7 @@ static std::string formatCameraListText(const Crash::NsfEntityProperty*property,
 }
 static bool parseCameraListText(const char*text,bool drawlist,const Crash::NsfEntityProperty*original,
  std::vector<std::vector<std::int32_t>>&rows,std::vector<std::int16_t>&metaValues,std::string&error){
- rows.clear();metaValues.clear();std::istringstream input(text?text:"");std::string line;std::size_t flat=0,rowIndex=0;
+ rows.clear();metaValues.clear();std::istringstream input(text?text:"");std::string line;std::size_t flat=0,rowIndex=0;bool sawMeta=false,sawPlainRow=false;
  while(std::getline(input,line)){
   const auto first=line.find_first_not_of(" \t\r");
   if(first==std::string::npos)continue;
@@ -6745,12 +6745,13 @@ static bool parseCameraListText(const char*text,bool drawlist,const Crash::NsfEn
   }
   if(row.empty()){error="Each non-empty camera-position row must contain at least one entry.";return false;}
   rows.push_back(std::move(row));
-  if(hasMeta)metaValues.push_back(meta);
-  else if(original&&original->hasMetaValues&&rowIndex<original->metaValues.size())metaValues.push_back(original->metaValues[rowIndex]);
-  else if(original&&original->hasMetaValues)metaValues.push_back(0);
+  if(hasMeta){sawMeta=true;metaValues.push_back(meta);}
+  else{sawPlainRow=true;if(original&&original->hasMetaValues&&rowIndex<original->metaValues.size())metaValues.push_back(original->metaValues[rowIndex]);
+  else if(original&&original->hasMetaValues)metaValues.push_back(0);}
   ++rowIndex;
  }
  if(original&&original->hasMetaValues&&metaValues.size()!=rows.size())metaValues.resize(rows.size(),0);
+ if((!original||!original->hasMetaValues)&&sawMeta&&sawPlainRow){error="Either every camera-position row must include meta= or none of the rows may include it.";return false;}
  return true;
 }
 static const Crash::NsfEntityProperty* findCameraProperty(const Crash::NsfEntity&entity,std::uint16_t id){
