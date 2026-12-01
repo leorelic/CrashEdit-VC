@@ -689,8 +689,8 @@ void EditorUI::rebuildZoneAnimationExclusions(){
  auto parse=[&](const char*text,std::vector<std::string>&names,std::vector<std::uint32_t>&eids){
   std::istringstream input(text);std::string line;
   while(std::getline(input,line)){
-   const auto first=line.find_first_not_of(" \\t\\r\\n");if(first==std::string::npos)continue;
-   const auto last=line.find_last_not_of(" \\t\\r\\n");line=line.substr(first,last-first+1U);
+   const auto first=line.find_first_not_of(" \t\r\n");if(first==std::string::npos)continue;
+   const auto last=line.find_last_not_of(" \t\r\n");line=line.substr(first,last-first+1U);
    if(line.empty()||line[0]=='#'||line.rfind("//",0)==0)continue;
    if(std::find(names.begin(),names.end(),line)==names.end())names.push_back(line);
    if(line.size()==5U){try{const auto eid=Crash::eNameToEid(line);if(Crash::isValidEid(eid)&&std::find(eids.begin(),eids.end(),eid)==eids.end())eids.push_back(eid);}catch(const std::exception&){}}
@@ -700,7 +700,7 @@ void EditorUI::rebuildZoneAnimationExclusions(){
  parse(zoneAnimationPauseText_,zonePausedAnimationNames_,zonePausedAnimationEids_);
 }
 bool EditorUI::loadZoneAnimationExclusions(std::string& error){
- zoneAnimationExclusionText_[0]='\\0';zoneAnimationPauseText_[0]='\\0';
+ zoneAnimationExclusionText_[0]='\0';zoneAnimationPauseText_[0]='\0';
  if(nsfPath_.empty())return true;
  const auto exclusionFile=std::filesystem::current_path()/"data"/(nsfPath_.stem().string()+"-excludedanims.txt");std::error_code ec;
  if(!std::filesystem::is_regular_file(exclusionFile,ec)){rebuildZoneAnimationExclusions();return true;}
@@ -709,26 +709,26 @@ bool EditorUI::loadZoneAnimationExclusions(std::string& error){
  const std::string legacyHeader="CRASHEDIT_ZONE_ANIMATION_EXCLUSIONS 1";
  if(contents.rfind(legacyHeader,0)==0){
   std::istringstream legacy(contents.substr(legacyHeader.size()));std::string token,converted;
-  while(legacy>>token){if(!token.empty()&&token[0]=='#'){std::string rest;std::getline(legacy,rest);continue;}try{std::size_t consumed=0;const auto value=std::stoull(token,&consumed,16);if(consumed!=token.size()||value>0xffffffffULL||!Crash::isValidEid(static_cast<std::uint32_t>(value)))continue;converted+=Crash::eidToEName(static_cast<std::uint32_t>(value));converted+='\\n';}catch(const std::exception&){}}
+  while(legacy>>token){if(!token.empty()&&token[0]=='#'){std::string rest;std::getline(legacy,rest);continue;}try{std::size_t consumed=0;const auto value=std::stoull(token,&consumed,16);if(consumed!=token.size()||value>0xffffffffULL||!Crash::isValidEid(static_cast<std::uint32_t>(value)))continue;converted+=Crash::eidToEName(static_cast<std::uint32_t>(value));converted+='\n';}catch(const std::exception&){}}
   contents=std::move(converted);
  }
  std::string excludeText,pauseText;enum class Section{Legacy,Exclude,Pause};Section section=Section::Legacy;std::istringstream lines(contents);std::string line;
  while(std::getline(lines,line)){
-  const auto first=line.find_first_not_of(" \\t\\r");if(first==std::string::npos)continue;const auto last=line.find_last_not_of(" \\t\\r");const std::string trimmed=line.substr(first,last-first+1U);
+  const auto first=line.find_first_not_of(" \t\r");if(first==std::string::npos)continue;const auto last=line.find_last_not_of(" \t\r");const std::string trimmed=line.substr(first,last-first+1U);
   if(trimmed=="[Exclude]"){section=Section::Exclude;continue;}if(trimmed=="[Pause]"){section=Section::Pause;continue;}
   if(trimmed.size()>2&&trimmed.front()=='['&&trimmed.back()==']'){section=Section::Exclude;continue;}
-  if(section==Section::Pause){pauseText+=line+'\\n';}else{excludeText+=line+'\\n';}
+  if(section==Section::Pause){pauseText+=line+'\n';}else{excludeText+=line+'\n';}
  }
  if(excludeText.size()>=sizeof(zoneAnimationExclusionText_)||pauseText.size()>=sizeof(zoneAnimationPauseText_)){error="animation list text is too large for the editor buffers.";return false;}
- std::memcpy(zoneAnimationExclusionText_,excludeText.data(),excludeText.size());zoneAnimationExclusionText_[excludeText.size()]='\\0';
- std::memcpy(zoneAnimationPauseText_,pauseText.data(),pauseText.size());zoneAnimationPauseText_[pauseText.size()]='\\0';rebuildZoneAnimationExclusions();return true;
+ std::memcpy(zoneAnimationExclusionText_,excludeText.data(),excludeText.size());zoneAnimationExclusionText_[excludeText.size()]='\0';
+ std::memcpy(zoneAnimationPauseText_,pauseText.data(),pauseText.size());zoneAnimationPauseText_[pauseText.size()]='\0';rebuildZoneAnimationExclusions();return true;
 }
 bool EditorUI::saveZoneAnimationExclusions(){
  if(!nsfValid_||nsfPath_.empty()){status_="Open a level before saving animation lists.";return false;}
  const auto dataDirectory=std::filesystem::current_path()/"data";const auto exclusionFile=dataDirectory/(nsfPath_.stem().string()+"-excludedanims.txt");const auto temporaryFile=std::filesystem::path(exclusionFile.string()+".tmp");
  std::error_code ec;std::filesystem::create_directories(dataDirectory,ec);if(ec){status_="Could not create data directory: "+ec.message();return false;}
  std::ofstream output(temporaryFile,std::ios::binary|std::ios::trunc);bool saved=static_cast<bool>(output);
- if(saved){output<<"[Exclude]\\n"<<zoneAnimationExclusionText_;if(std::strlen(zoneAnimationExclusionText_)>0&&zoneAnimationExclusionText_[std::strlen(zoneAnimationExclusionText_)-1]!='\\n')output<<'\\n';output<<"\\n[Pause]\\n"<<zoneAnimationPauseText_;if(std::strlen(zoneAnimationPauseText_)>0&&zoneAnimationPauseText_[std::strlen(zoneAnimationPauseText_)-1]!='\\n')output<<'\\n';output.flush();saved=static_cast<bool>(output);output.close();}
+ if(saved){output<<"[Exclude]\n"<<zoneAnimationExclusionText_;if(std::strlen(zoneAnimationExclusionText_)>0&&zoneAnimationExclusionText_[std::strlen(zoneAnimationExclusionText_)-1]!='\n')output<<'\n';output<<"\n[Pause]\n"<<zoneAnimationPauseText_;if(std::strlen(zoneAnimationPauseText_)>0&&zoneAnimationPauseText_[std::strlen(zoneAnimationPauseText_)-1]!='\n')output<<'\n';output.flush();saved=static_cast<bool>(output);output.close();}
  if(saved){
 #ifdef _WIN32
   saved=MoveFileExW(temporaryFile.c_str(),exclusionFile.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
@@ -1864,7 +1864,8 @@ void EditorUI::drawViewport(){
      const bool fixedEntityAnimationFrame=entity.goolType==9;
      const std::size_t fixedEntityFrame=entity.subtype==33?0U:6U;
      const double entityPlaybackFrame=zoneAnimationPlaybackFrame_*(animationHalfSpeed?0.5:1.0);
-     const bool animationPaused=std::find(zonePausedAnimationEids_.begin(),zonePausedAnimationEids_.end(),animationEntry->eid)!=zonePausedAnimationEids_.end()||std::find(zonePausedAnimationNames_.begin(),zonePausedAnimationNames_.end(),visualName)!=zonePausedAnimationNames_.end()||std::find(zonePausedAnimationNames_.begin(),zonePausedAnimationNames_.end(),actualAnimationName)!=zonePausedAnimationNames_.end();\n     const double poseFramePosition=(animationExcluded||animationPaused)?0.0:(fixedEntityAnimationFrame?double(fixedEntityFrame):entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0));
+     const bool animationPaused=std::find(zonePausedAnimationEids_.begin(),zonePausedAnimationEids_.end(),animationEntry->eid)!=zonePausedAnimationEids_.end()||std::find(zonePausedAnimationNames_.begin(),zonePausedAnimationNames_.end(),visualName)!=zonePausedAnimationNames_.end()||std::find(zonePausedAnimationNames_.begin(),zonePausedAnimationNames_.end(),actualAnimationName)!=zonePausedAnimationNames_.end();
+     const double poseFramePosition=(animationExcluded||animationPaused)?0.0:(fixedEntityAnimationFrame?double(fixedEntityFrame):entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0));
      const std::size_t frameIndex=(animationExcluded||animationPaused)?0U:(fixedEntityAnimationFrame?std::min<std::size_t>(fixedEntityFrame,animation.frames.size()-1U):static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size());
      const auto&frame=animation.frames[frameIndex];
      const double interpolationFraction=poseFramePosition-std::floor(poseFramePosition);
