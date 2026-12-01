@@ -6841,6 +6841,7 @@ void EditorUI::drawCameraInspector(){
   if(property)ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)  ·  %zu value(s)",id,propertyTypeName(property->type),static_cast<int>(property->rowCount),property->intValues.size());
   else ImGui::TextDisabled("[0x%03X]  Not present yet — applying a list will create it.",id);
   ImGui::TextWrapped(drawlist?"One camera-position row per line. Enter entity IDs (0–65535), separated by spaces or commas. Existing packed flag bytes are preserved.":"One camera-position row per line. Enter EIDs as EID:ENAME or raw unsigned values such as 0x12345679. Valid EIDs are decoded and checked against the loaded NSF.");
+  ImGui::TextWrapped("If this property has row metadata, each line starts with meta=VALUE. Keep that prefix to preserve it, or edit the value directly.");
   ImGui::SetNextItemWidth(-FLT_MIN);
   ImGui::InputTextMultiline("##CameraListText",cameraListText_[bufferIndex].data(),cameraListText_[bufferIndex].size(),ImVec2(-FLT_MIN,170.0f),ImGuiInputTextFlags_AllowTabInput);
   if(ImGui::Button("Add camera position")){
