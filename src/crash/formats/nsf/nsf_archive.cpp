@@ -723,7 +723,7 @@ static bool encodeEntityPropertyRows(const std::vector<std::vector<std::int32_t>
  return true;
 }
 static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,const NsfItem&item,const NsfEntity&entity,std::uint16_t propertyId,std::uint8_t propertyType,const std::vector<std::vector<std::int32_t>>&rows,const std::vector<std::int16_t>&metaValues,std::vector<std::uint8_t>&out){
- if(!entity.valid||!has(bytes,item.offset,item.size)||item.size<16U||(propertyType!=4U&&propertyType!=19U)||rows.size()>static_cast<std::size_t>(std::numeric_limits<std::int16_t>::max()))return false;
+ if(!entity.valid||entity.declaredLength!=item.size||!has(bytes,item.offset,item.size)||item.size<16U||(propertyType!=4U&&propertyType!=19U)||rows.size()>static_cast<std::size_t>(std::numeric_limits<std::int16_t>::max()))return false;
  bool sparse=false;
  if(rows.size()>1U){for(std::size_t i=1;i<rows.size();++i)if(rows[i].size()!=rows[0].size()){sparse=true;break;}}
  if(!metaValues.empty()&&metaValues.size()!=rows.size())return false;
