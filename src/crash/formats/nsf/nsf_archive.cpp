@@ -754,7 +754,8 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
   if(cursor<12U||cursor-12U>std::numeric_limits<std::uint16_t>::max()||payload.size()>NsfChunkSize-cursor)return false;
   out.resize(cursor,0U);
   const std::size_t q=16U+i*8U;
-  const auto rawType=static_cast<std::uint8_t>((propertyType==property.type?property.type:property.type)|
+  const auto rawBase=static_cast<std::uint8_t>(static_cast<std::uint16_t>(property.id)==propertyId?propertyType:(property.rawType&0x1fU));
+  const auto rawType=static_cast<std::uint8_t>(rawBase|
    (property.sparse?0x40U:0U)|(property.hasMetaValues?0x20U:0U)|(i+1U==properties.size()?0x80U:0U));
   out[q]=static_cast<std::uint8_t>(property.id);out[q+1U]=static_cast<std::uint8_t>(static_cast<std::uint16_t>(property.id)>>8U);
   out[q+2U]=static_cast<std::uint8_t>(cursor-12U);out[q+3U]=static_cast<std::uint8_t>((cursor-12U)>>8U);
