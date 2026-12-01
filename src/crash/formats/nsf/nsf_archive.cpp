@@ -728,10 +728,19 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
  if(!metaValues.empty()&&metaValues.size()!=rows.size())return false;
  std::vector<NsfEntityProperty>properties=entity.properties;
  auto target=std::find_if(properties.begin(),properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;});
+ std::vector<std::uint8_t>targetTrailingBytes;
  if(target==properties.end()){
   NsfEntityProperty added;added.id=static_cast<std::int16_t>(propertyId);added.rawType=propertyType;added.type=propertyType;added.elementSize=4U;added.valid=true;
   properties.push_back(std::move(added));target=properties.end()-1;
- }else if(!target->valid||target->type!=propertyType||target->elementSize!=4U)return false;
+ }else{
+  if(!target->valid||target->type!=propertyType||target->elementSize!=4U||target->dataOffset>bytes.size()||target->dataSize>bytes.size()-target->dataOffset)return false;
+  std::size_t oldHeaderBytes=target->sparse?static_cast<std::size_t>(target->rowCount)*2U:2U;
+  if(target->hasMetaValues)oldHeaderBytes+=static_cast<std::size_t>(target->rowCount)*2U;
+  const std::size_t oldValuesStart=align4(oldHeaderBytes);
+  const std::size_t oldEncodedSize=align4(oldValuesStart+target->intValues.size()*4U);
+  if(oldEncodedSize>target->dataSize)return false;
+  targetTrailingBytes.assign(bytes.begin()+static_cast<std::ptrdiff_t>(target->dataOffset+oldEncodedSize),bytes.begin()+static_cast<std::ptrdiff_t>(target->dataOffset+target->dataSize));
+ }
  target->rowCount=static_cast<std::int16_t>(rows.size());target->rowValueCounts.clear();target->intValues.clear();target->valueOffsets.clear();target->metaValues=metaValues;target->hasMetaValues=!metaValues.empty();target->sparse=sparse;target->type=propertyType;target->elementSize=4U;
  for(const auto&row:rows){target->rowValueCounts.push_back(static_cast<std::uint16_t>(row.size()));target->intValues.insert(target->intValues.end(),row.begin(),row.end());}
  if(properties.size()>8192U)return false;
@@ -747,6 +756,7 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
   std::vector<std::uint8_t>payload;
   if(static_cast<std::uint16_t>(property.id)==propertyId){
    if(!encodeEntityPropertyRows(rows,metaValues,sparse,payload))return false;
+   payload.insert(payload.end(),targetTrailingBytes.begin(),targetTrailingBytes.end());
   }else{
    payload.assign(bytes.begin()+static_cast<std::ptrdiff_t>(property.dataOffset),bytes.begin()+static_cast<std::ptrdiff_t>(property.dataOffset+property.dataSize));
   }
