@@ -295,3 +295,11 @@ This milestone consolidates the current Zone Viewer rendering and polish accompl
 - Research and rendering boundaries are documented in [ZONE_VIEWER_RESEARCH.md](ZONE_VIEWER_RESEARCH.md).
 
 The user considers this the major milestone for the current 3D Zone Editor phase and is pausing further Zone Viewer polish for now. This does not complete the broader Zone Editor roadmap: complete Type/Subtype coverage, material/blend parity, entity properties/camera workflows, and scenery/geometry authoring remain separate future work.
+
+## Major milestone — Zone animation near-plane projection correction (2026-12-01)
+
+- [91e3a42](https://github.com/leorelic/CrashEdit-VC/commit/91e3a42c3c2952eec98ff56de63afc4c15b4b781) moves the Zone Viewer animated-face near clipping depth from **0.05** to **0.06**. The projection function rejects depth **<= 0.05** and maps rejected vertices to a top-left sentinel, so the old clip plane could create intersection vertices that were immediately treated as invalid.
+- The user reports the runaway animated-face visual issue no longer seems to occur after this change. Extensive testing is still pending; record this as a major technical milestone with initial positive feedback, not a fully validated final fix.
+- Scope is Zone Viewer animated-face rendering only. Do not alter the dedicated Animation Viewer source or static scenery/geometry while validating this fix.
+- The earlier viewport polygon clipping attempt [73ac5c3](https://github.com/leorelic/CrashEdit-VC/commit/73ac5c33f9638c8f562d07e0cc20ae283de2dd39) was reported not to solve the reproduction. The depth mismatch is the targeted correction.
+
