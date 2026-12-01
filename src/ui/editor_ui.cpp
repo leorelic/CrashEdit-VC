@@ -6925,13 +6925,13 @@ void EditorUI::drawCameraInspector(){
   std::size_t total=0,validEids=0,resolved=0,resolvedResources=0,missing=0,invalid=0;
   for(std::size_t row=0;row<rows;++row){
    const std::size_t startA=rowStart(a,row),startB=rowStart(b,row),countA=rowSize(a,row),countB=rowSize(b,row);
-   std::size_t rowResolved=0,rowMissing=0,rowInvalid=0,rowValid=0;
+   std::size_t rowResolved=0,rowResolvedResources=0,rowMissing=0,rowInvalid=0;
    auto inspect=[&](const Crash::NsfEntityProperty*p,std::size_t begin,std::size_t count){
     if(!p)return;
     for(std::size_t i=0;i<count&&begin+i<p->intValues.size();++i){
      ++total;const auto eid=static_cast<std::uint32_t>(p->intValues[begin+i]);
      if(!Crash::isValidEid(eid)){++invalid;++rowInvalid;continue;}
-     ++validEids;++rowValid;
+     ++validEids;
      const auto matches=nsf_.findEntriesByEid(eid);
      if(matches.empty()){++missing;++rowMissing;}
      else{++resolved;++rowResolved;resolvedResources+=matches.size();rowResolvedResources+=matches.size();}
