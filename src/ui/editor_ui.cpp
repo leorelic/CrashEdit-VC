@@ -6880,6 +6880,7 @@ void EditorUI::drawCameraInspector(){
    if(property->rowCount<0||property->rowValueCounts.size()!=static_cast<std::size_t>(property->rowCount)){warning=true;issues.push_back("A drawlist row count does not match its decoded rows.");}
    std::size_t rowValues=0;for(const auto count:property->rowValueCounts)rowValues+=count;
    if(rowValues!=property->intValues.size()||property->intValues.size()!=property->valueOffsets.size()){warning=true;issues.push_back("A drawlist's value count and byte offsets are inconsistent.");}
+   if(property->hasMetaValues&&property->metaValues.size()!=property->rowValueCounts.size()){warning=true;issues.push_back("A drawlist's row metadata count is inconsistent.");}
    for(const auto value:property->intValues){
     const auto objectId=(static_cast<std::uint32_t>(value)>>8U)&0xffffU;
     if(objectId==0U)continue;
