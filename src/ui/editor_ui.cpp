@@ -6725,12 +6725,18 @@ void EditorUI::drawCameraInspector(){
      if(changed){const auto packed=(static_cast<std::uint32_t>(settingB)<<8U)|(static_cast<std::uint32_t>(settingA)&0xffU);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(packed)))entityDataChanged_=true;}
     }else{
      const char* valueLabel=property.type==18U?"Victim ID":property.type==4U?"T4 entry":property.type==1U?"Byte value":property.type==3U?"Unsigned value":property.type==19U?"Integer value":"Value";
-     ImGui::Text("%s %zu",valueLabel,i+1);ImGui::SameLine();ImGui::SetNextItemWidth(180.0f);int value=stored;
-     if(ImGui::InputInt("##value",&value)){
-      const int minimum=property.type==1U?0:property.type==18U?-32768:std::numeric_limits<int>::min();
-      const int maximum=property.type==1U?255:property.type==18U?32767:std::numeric_limits<int>::max();
-      value=std::clamp(value,minimum,maximum);
-      if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,value))entityDataChanged_=true;
+     ImGui::Text("%s %zu",valueLabel,i+1);ImGui::SameLine();ImGui::SetNextItemWidth(180.0f);
+     if(property.type==3U){
+      std::uint32_t value=raw;
+      if(ImGui::InputScalar("##value",ImGuiDataType_U32,&value)&&nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(value)))entityDataChanged_=true;
+     }else{
+      int value=stored;
+      if(ImGui::InputInt("##value",&value)){
+       const int minimum=property.type==1U?0:property.type==18U?-32768:std::numeric_limits<int>::min();
+       const int maximum=property.type==1U?255:property.type==18U?32767:std::numeric_limits<int>::max();
+       value=std::clamp(value,minimum,maximum);
+       if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,value))entityDataChanged_=true;
+      }
      }
      if(property.type==4U||property.type==3U||property.type==19U){ImGui::SameLine();ImGui::TextDisabled("0x%08X",raw);}
     }
