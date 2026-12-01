@@ -4,7 +4,7 @@
 #include <vector>
 
 namespace CrashEdit {
-enum class DiagnosticLevel { Info, Success, Accent, Warning, Error };
+enum class DiagnosticLevel { Info, Warning, Error };
 struct DiagnosticMessage {
     DiagnosticLevel level = DiagnosticLevel::Info;
     std::string message;

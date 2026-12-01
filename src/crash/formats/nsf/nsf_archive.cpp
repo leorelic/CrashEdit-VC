@@ -181,7 +181,7 @@ bool NsfArchive::decodeChunk(const std::vector<std::uint8_t>&in,std::size_t&p,Ns
   if(!has(in,p,skip)){e="Truncated skip region.";return false;}p+=skip;auto tail=NsfChunkSize-length;if(w>NsfChunkSize||tail>NsfChunkSize-w||!has(in,p,tail)){e="Truncated raw tail.";return false;}std::copy_n(in.begin()+static_cast<std::ptrdiff_t>(p),tail,o.bytes.begin()+static_cast<std::ptrdiff_t>(w));p+=tail;o.wasCompressed=true;
  }else{e="Unknown NSF chunk magic.";return false;}
  o.type=u16(o.bytes,2);o.chunkId=static_cast<std::int32_t>(u32(o.bytes,4));
- if(o.type==0||o.type==3||o.type==4){
+ if(o.type==0){
   const std::uint32_t count=u32(o.bytes,8);const std::uint64_t tableEnd=20ULL+static_cast<std::uint64_t>(count)*4ULL;
   if(tableEnd>NsfChunkSize){o.entryTableError="Entry offset table exceeds the 64 KiB chunk.";return true;}
   std::vector<std::uint32_t> offsets;offsets.reserve(static_cast<std::size_t>(count)+1U);
