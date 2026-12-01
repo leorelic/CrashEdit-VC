@@ -579,7 +579,7 @@ bool EditorUI::loadHistorySnapshot(std::size_t stateIndex,EditorSnapshot& snapsh
 }
 void EditorUI::restoreHistoryState(std::size_t stateIndex){
  EditorSnapshot restored;if(!loadHistorySnapshot(stateIndex,restored)){status_="Could not restore history state "+std::to_string(stateIndex)+". The temporary snapshot may be missing or damaged.";return;}
- undoBaseline_=std::move(restored);boneRigBones_=undoBaseline_.bones;boneRigJoints_=undoBaseline_.joints;nsf_=undoBaseline_.nsf;nsd_=undoBaseline_.nsd;nsdValid_=false;
+ undoBaseline_=std::move(restored);boneRigBones_=undoBaseline_.bones;boneRigJoints_=undoBaseline_.joints;nsf_=undoBaseline_.nsf;nsd_=undoBaseline_.nsd;nsdValid_=false;cameraListBufferReady_.fill(false);
  if(stateIndex<historySnapshotPaths_.size()){
   std::ifstream in(historySnapshotPaths_[stateIndex],std::ios::binary);std::uint32_t magic=0,version=0;std::uint8_t hasNsd=0;in.read(reinterpret_cast<char*>(&magic),4);in.read(reinterpret_cast<char*>(&version),4);in.read(reinterpret_cast<char*>(&hasNsd),1);nsdValid_=hasNsd!=0;
  }
