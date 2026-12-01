@@ -1979,20 +1979,67 @@ void EditorUI::drawViewport(){
        if(currentInside)nearClipped.push_back(current);
       }
       if(nearClipped.size()>=3U){
-       for(std::size_t fan=1;fan+1U<nearClipped.size();++fan){
-        const ClipVertex*cv[3]={&nearClipped[0],&nearClipped[fan],&nearClipped[fan+1U]};Face clippedFace=face;
-        for(int k=0;k<3;++k){clippedFace.p[k]=project(cv[k]->world);clippedFace.colors[k]=cv[k]->color;clippedFace.uv[k]=cv[k]->uv;}
-        clippedFace.depth=(clippedFace.p[0].depth+clippedFace.p[1].depth+clippedFace.p[2].depth)/3.0f;
-        const float clippedMinX=std::min({clippedFace.p[0].x,clippedFace.p[1].x,clippedFace.p[2].x}),clippedMaxX=std::max({clippedFace.p[0].x,clippedFace.p[1].x,clippedFace.p[2].x});
-        const float clippedMinY=std::min({clippedFace.p[0].y,clippedFace.p[1].y,clippedFace.p[2].y}),clippedMaxY=std::max({clippedFace.p[0].y,clippedFace.p[1].y,clippedFace.p[2].y});
-        if(clippedMaxX<canvasMin.x||clippedMinX>canvasMax.x||clippedMaxY<canvasMin.y||clippedMinY>canvasMax.y)continue;
-        // Match Animation Viewer back-face handling for entity animation faces only.
-        // Scenery remains two-sided and uses its existing renderer unchanged.
-        if(clippedFace.zoneAnimation&&!clippedFace.animationNoCull){
-         const float screenArea=(clippedFace.p[1].x-clippedFace.p[0].x)*(clippedFace.p[2].y-clippedFace.p[0].y)-(clippedFace.p[1].y-clippedFace.p[0].y)*(clippedFace.p[2].x-clippedFace.p[0].x);
-         if(screenArea>=0.0f)continue;
+       struct ScreenClipVertex{Projected p;ImU32 color;ImVec2 uv;};
+       std::vector<ScreenClipVertex> screenPolygon;
+       screenPolygon.reserve(8U);
+       bool projectionValid=true;
+       for(const auto&cv:nearClipped){
+        const Projected projected=project(cv.world);
+        if(!std::isfinite(projected.x)||!std::isfinite(projected.y)||!std::isfinite(projected.depth)||projected.depth<=0.0f){projectionValid=false;break;}
+        screenPolygon.push_back({projected,cv.color,cv.uv});
+       }
+       auto interpolateScreenVertex=[&](const ScreenClipVertex&a,const ScreenClipVertex&b,float t){
+        ScreenClipVertex out{};
+        out.p={a.p.x+(b.p.x-a.p.x)*t,a.p.y+(b.p.y-a.p.y)*t,a.p.depth+(b.p.depth-a.p.depth)*t};
+        out.color=IM_COL32(mixChannel(a.color,b.color,IM_COL32_R_SHIFT,t),mixChannel(a.color,b.color,IM_COL32_G_SHIFT,t),mixChannel(a.color,b.color,IM_COL32_B_SHIFT,t),mixChannel(a.color,b.color,IM_COL32_A_SHIFT,t));
+        out.uv=ImVec2(a.uv.x+(b.uv.x-a.uv.x)*t,a.uv.y+(b.uv.y-a.uv.y)*t);
+        return out;
+       };
+       // Clip projected entity-animation polygons to the viewport before
+       // triangulating. This prevents very large near-camera coordinates from
+       // reaching the CPU rasterizer when the camera moves across a face.
+       auto clipScreenEdge=[&](int axis,float boundary,bool keepGreater){
+        if(screenPolygon.empty())return;
+        std::vector<ScreenClipVertex> output;
+        output.reserve(screenPolygon.size()+1U);
+        auto coordinate=[&](const ScreenClipVertex&v){return axis==0?v.p.x:v.p.y;};
+        for(std::size_t ci=0;ci<screenPolygon.size();++ci){
+         const auto&current=screenPolygon[ci];
+         const auto&previous=screenPolygon[(ci+screenPolygon.size()-1U)%screenPolygon.size()];
+         const float currentValue=coordinate(current),previousValue=coordinate(previous);
+         const bool currentInside=keepGreater?currentValue>=boundary:currentValue<=boundary;
+         const bool previousInside=keepGreater?previousValue>=boundary:previousValue<=boundary;
+         if(currentInside!=previousInside){
+          const float denominator=currentValue-previousValue;
+          const float t=std::fabs(denominator)>1.0e-20f?std::clamp((boundary-previousValue)/denominator,0.0f,1.0f):0.0f;
+          auto intersection=interpolateScreenVertex(previous,current,t);
+          if(axis==0)intersection.p.x=boundary;else intersection.p.y=boundary;
+          output.push_back(intersection);
+         }
+         if(currentInside)output.push_back(current);
         }
-        faces.push_back(clippedFace);++faceCount;vertexCount+=3U;
+        screenPolygon.swap(output);
+       };
+       if(projectionValid){
+        clipScreenEdge(0,canvasMin.x,true);
+        clipScreenEdge(0,canvasMax.x,false);
+        clipScreenEdge(1,canvasMin.y,true);
+        clipScreenEdge(1,canvasMax.y,false);
+       }
+       if(projectionValid&&screenPolygon.size()>=3U){
+        for(std::size_t fan=1;fan+1U<screenPolygon.size();++fan){
+         const ScreenClipVertex*cv[3]={&screenPolygon[0],&screenPolygon[fan],&screenPolygon[fan+1U]};
+         Face clippedFace=face;
+         for(int k=0;k<3;++k){clippedFace.p[k]=cv[k]->p;clippedFace.colors[k]=cv[k]->color;clippedFace.uv[k]=cv[k]->uv;}
+         clippedFace.depth=(clippedFace.p[0].depth+clippedFace.p[1].depth+clippedFace.p[2].depth)/3.0f;
+         // Match Animation Viewer back-face handling for entity animation faces only.
+         // Scenery remains two-sided and uses its existing renderer unchanged.
+         if(clippedFace.zoneAnimation&&!clippedFace.animationNoCull){
+          const float screenArea=(clippedFace.p[1].x-clippedFace.p[0].x)*(clippedFace.p[2].y-clippedFace.p[0].y)-(clippedFace.p[1].y-clippedFace.p[0].y)*(clippedFace.p[2].x-clippedFace.p[0].x);
+          if(screenArea>=0.0f)continue;
+         }
+         faces.push_back(clippedFace);++faceCount;vertexCount+=3U;
+        }
        }
       }
      }
