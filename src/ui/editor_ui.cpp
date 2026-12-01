@@ -6922,7 +6922,7 @@ void EditorUI::drawCameraInspector(){
   auto rowStart=[&](const Crash::NsfEntityProperty*p,std::size_t row){std::size_t start=0;if(!p)return start;for(std::size_t i=0;i<row;++i)start+=rowSize(p,i);return start;};
   const std::size_t rows=std::max(rowCount(a),rowCount(b));
   if(rows==0U){Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist payload: no items are assigned to this camera position.");return;}
-  std::size_t total=0,validEids=0,resolved=0,missing=0,invalid=0;
+  std::size_t total=0,validEids=0,resolved=0,resolvedResources=0,missing=0,invalid=0;
   for(std::size_t row=0;row<rows;++row){
    const std::size_t startA=rowStart(a,row),startB=rowStart(b,row),countA=rowSize(a,row),countB=rowSize(b,row);
    std::size_t rowResolved=0,rowMissing=0,rowInvalid=0,rowValid=0;
@@ -6932,8 +6932,9 @@ void EditorUI::drawCameraInspector(){
      ++total;const auto eid=static_cast<std::uint32_t>(p->intValues[begin+i]);
      if(!Crash::isValidEid(eid)){++invalid;++rowInvalid;continue;}
      ++validEids;++rowValid;
-     if(nsf_.findEntriesByEid(eid).empty()){++missing;++rowMissing;}
-     else{++resolved;++rowResolved;}
+     const auto matches=nsf_.findEntriesByEid(eid);
+     if(matches.empty()){++missing;++rowMissing;}
+     else{++resolved;++rowResolved;resolvedResources+=matches.size();rowResolvedResources+=matches.size();}
     }
    };
    inspect(a,startA,countA);inspect(b,startB,countB);
@@ -6941,10 +6942,10 @@ void EditorUI::drawCameraInspector(){
    if(a&&a->hasMetaValues&&row<a->metaValues.size())position+=" (A metadata "+std::to_string(a->metaValues[row])+")";
    else if(b&&b->hasMetaValues&&row<b->metaValues.size())position+=" (B metadata "+std::to_string(b->metaValues[row])+")";
    const auto level=(rowMissing||rowInvalid)?DiagnosticLevel::Warning:DiagnosticLevel::Info;
-   Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" payload for "+position+": List A "+std::to_string(countA)+", List B "+std::to_string(countB)+", "+std::to_string(countA+countB)+" listed item(s); "+std::to_string(rowResolved)+" resolved, "+std::to_string(rowMissing)+" missing EID target(s), "+std::to_string(rowInvalid)+" non-EID value(s).");
+   Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" payload for "+position+": List A "+std::to_string(countA)+", List B "+std::to_string(countB)+", "+std::to_string(countA+countB)+" listed item(s); "+std::to_string(rowResolved)+" resolved EID reference(s) / "+std::to_string(rowResolvedResources)+" resource match(es), "+std::to_string(rowMissing)+" missing EID target(s), "+std::to_string(rowInvalid)+" non-EID value(s).");
   }
   const auto level=(missing||invalid)?DiagnosticLevel::Warning:DiagnosticLevel::Info;
-  Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist payload total: "+std::to_string(total)+" item(s), "+std::to_string(validEids)+" valid EID(s), "+std::to_string(resolved)+" resolved resource reference(s), "+std::to_string(missing)+" missing target(s), "+std::to_string(invalid)+" non-EID value(s).");
+  Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist payload total: "+std::to_string(total)+" item(s), "+std::to_string(validEids)+" valid EID(s), "+std::to_string(resolved)+" resolved EID reference(s) / "+std::to_string(resolvedResources)+" resource match(es), "+std::to_string(missing)+" missing target(s), "+std::to_string(invalid)+" non-EID value(s).");
  };
  if(ImGui::BeginTabBar("CameraInspectorSections")){
   if(ImGui::BeginTabItem("Camera")){
