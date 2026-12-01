@@ -375,17 +375,19 @@ Implementation trail: `10d07b5` added six-face selection and transforms; `f058b2
 
 ### 5. Zones / Level Editing — active major focus (2026-11-30)
 
-#### Immediate Zone Viewer polish — next work (added 2026-11-30)
+#### Zone Viewer rendering and label polish — completed for current phase (2026-12-01)
 
-**The Zone Viewer animation playback/interpolation milestone is complete and user-confirmed at [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372).** Playback is finished scope: do not modify the Animation Viewer or the established Zone animation playback/interpolation implementation as part of this polish work.
+**User-confirmed major milestone:** [2fd9534](https://github.com/leorelic/CrashEdit-VC/commit/2fd953472bba52c2d34ebb77694d6f28d60a4786). The user tested the width-aware, multi-line entity details and confirmed they look incredible. This closes the current Zone Viewer rendering/label polish phase.
 
-Priority order:
+Completed and user-confirmed:
+- Zone animation playback/interpolation at [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372); Animation Viewer source remains untouched.
+- Animated entity face rendering fixed within the Zone Viewer at [593673a](https://github.com/leorelic/CrashEdit-VC/commit/593673afd4a5eaef3b54c29c37dfdc2558192ca5); scenery geometry restored by the scoped revert at [4436224](https://github.com/leorelic/CrashEdit-VC/commit/443622401296d22709186347b55b01113a2f12bc).
+- Type 9 / Subtype 32 full-setting visual selection; user confirmed obj_elevator_catch#423_129 in 1l_eZ displays El2eV correctly (not obj_bonus_guard).
+- Pickup sprite anchoring at the entity position.
+- Width-aware wrapping for entity detail labels so they fit between neighboring labels and the viewport boundary.
+- Zone Viewer T (toggle Zone textures) and M (toggle object animations) shortcuts, now shown in the viewport helper text.
 
-1. **Per-entity animation selection policy.** Research and reproduce CrashEdit-RE's distinction between visuals that use the live animation and visuals pinned to a fixed frame. This is a choice of visual mapping metadata (animation + optional fixed frame), not a request to rewrite playback, interpolation, or timing. Also account for Type/Subtype variants selected from entity settings or ID where the reference does so.
-2. **Entity detail text/label readability.** Make the displayed entity identity and detail text unambiguous. Avoid Type vs GOOL ID vs NSF EID conflation. Prevent labels for neighboring/nearby entities from overlapping or merging: use collision-aware placement/offsets, sensible truncation/line layout, and a consistent way to distinguish entities when labels must move. Keep the information available without cluttering the scene.
-3. **Validate and polish the visual mapping.** Check representative live-animation and fixed-frame visuals, plus settings-dependent variants. Keep unknown/unresolved entities visibly diagnosable; don't guess mappings.
-
-Do not add a playback-protection task: the playback/interpolation work is closed and must remain untouched. Only after this polish pass should the roadmap proceed to the larger entity-properties/camera editing workflow below.
+Detailed evidence and the strict scenery/animated-entity rendering separation are in [ZONE_VIEWER_RESEARCH.md](ZONE_VIEWER_RESEARCH.md). Do not reopen this polish phase unless the user reports a regression or requests more work. The larger entity-properties/camera editing workflow and broader Zone Editor roadmap remain future work.
 
 The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93)); Zones / Level Editing is now the active broad development focus. **Zones / Level Editing is substantially broader than Scenery / Geometry Editing.** Scenery and Geometry are important sub-areas within the Zone workflow, not the definition of the entire category. The exact feature breakdown will grow as we research the formats and runtime behavior; do not prematurely constrain this category to the currently known tasks.
 
@@ -394,8 +396,8 @@ The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5
 - [x] Research CrashEdit-RE's Crash 2 entity visual lookup: entity Type/Subtype selects a known Animation EID and optional frame; source includes settings-dependent variants and special transforms. See [RESEARCH_NOTES.md](RESEARCH_NOTES.md), “Zone Viewer entity-animation lookup research”.
 - [ ] Keep entity Type/Subtype, GOOL numeric ID, GOOL NSF EID, Animation EID, and Model EID as distinct identifiers. Correct the current Properties UI's Type/EID conflation.
 - [ ] Add a Crash 2 Type + Subtype → Animation EID/frame mapping and resolve Animation → frame → linked Model for Zone Viewer rendering.
-- [ ] Render known entity visuals at their Zone positions; retain clear labeled markers for unmapped pairs or unresolved resources.
-- [ ] Add explicit setting-dependent variants only when their property/setting interpretation is source-confirmed and tested on real Crash 2 samples.
+- [x] Render known entity visuals at their Zone positions and retain labeled markers for unmapped pairs/unresolved resources (initial, incomplete coverage; current milestone [2fd9534](https://github.com/leorelic/CrashEdit-VC/commit/2fd953472bba52c2d34ebb77694d6f28d60a4786)).
+- [x] Add the validated Type 9 / Subtype 32 full-setting variant for obj_elevator_catch#423_129; broader setting-dependent variants remain to be researched and tested.
 - [ ] Validate mapped/unmapped entities, missing references, fixed-frame/playback behavior, and a settings-dependent variant against CrashEdit-RE.
 
 #### Zone Editor feature checklist (planned, ordered)
