@@ -274,3 +274,9 @@ Zones / Level Editing is the active focus. The detailed ordered checklist is in 
 - This completes the current milestone for properly displaying animated Zone objects; the Animation Viewer source itself was left unchanged.
 - This is a viewer playback/visualization milestone, not a claim that every Crash 2 entity Type/Subtype has a correct visual mapping or that all entity variants/materials are complete.
 - Next Zone work is a bounded polish pass: entity-specific autoplay policy, clearer collision-aware entity detail labels, and broader visual/entity behavior validation. See [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5.
+
+## Zone Viewer research update — 2026-12-01
+
+- Added [ZONE_VIEWER_RESEARCH.md](ZONE_VIEWER_RESEARCH.md) as the current reference for the Zone Viewer rendering split, animated entity face handling, CrashEdit-RE Type/Subtype variant lookup, and pickup anchors.
+- User-confirmed: Zone scenery geometry is restored after reverting the broad face-culling regression; El2eV animated-face rendering is fixed in the Zone Viewer (commit [593673a](https://github.com/leorelic/CrashEdit-VC/commit/593673afd4a5eaef3b54c29c37dfdc2558192ca5)).
+- Current validation build includes a targeted Type 9 / Subtype 32 full-setting lookup fix and removal of the extra +0.5 Y pickup offset. Native-app confirmation is still pending; do not mark the broader Zone rendering milestone complete until the user tests both.
