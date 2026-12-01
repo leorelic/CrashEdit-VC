@@ -769,9 +769,14 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
  return true;
 }
 bool NsfArchive::setEntityPropertyRows(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::uint8_t propertyType,const std::vector<std::vector<std::int32_t>>&rows,const std::vector<std::int16_t>&metaValues){
+ const bool drawlist=propertyId==0x013BU||propertyId==0x013CU;
+ const bool loadlist=propertyId==0x0208U||propertyId==0x0209U;
+ if((!drawlist&&!loadlist)||(drawlist&&propertyType!=19U)||(loadlist&&propertyType!=4U))return false;
  if(chunkIndex>=chunks_.size()||entryIndex>=chunks_[chunkIndex].entries.size())return false;
  auto&chunk=chunks_[chunkIndex];auto&entry=chunk.entries[entryIndex];
  if(!entry.valid||entry.type!=7U||!entry.zone.decoded||entityIndex>=entry.zone.entities.size()||entityIndex+2U>=entry.items.size())return false;
+ const auto&properties=entry.zone.entities[entityIndex].properties;
+ if(std::count_if(properties.begin(),properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;})>1)return false;
  const std::size_t itemIndex=entityIndex+2U;
  std::vector<std::uint8_t>replacement;
  if(!buildEntityWithPropertyRows(chunk.bytes,entry.items[itemIndex],entry.zone.entities[entityIndex],propertyId,propertyType,rows,metaValues,replacement))return false;
