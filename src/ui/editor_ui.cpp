@@ -1961,7 +1961,7 @@ void EditorUI::drawViewport(){
       clippedPolygon.push_back({vc,face.colors[2],face.uv[2]});
       std::vector<ClipVertex> nearClipped;
       nearClipped.reserve(4U);
-      constexpr float nearDepth=0.05f;
+      constexpr float nearDepth=0.06f;
       auto mixChannel=[](ImU32 a,ImU32 b,int shift,float t){return static_cast<unsigned char>(std::clamp(float((a>>shift)&255U)+(float((b>>shift)&255U)-float((a>>shift)&255U))*t,0.0f,255.0f));};
       for(std::size_t ci=0;ci<clippedPolygon.size();++ci){
        const auto&current=clippedPolygon[ci];const auto&previous=clippedPolygon[(ci+clippedPolygon.size()-1U)%clippedPolygon.size()];
