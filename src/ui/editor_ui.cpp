@@ -1661,7 +1661,7 @@ void EditorUI::drawViewport(){
  }
  struct V3{float x=0,y=0,z=0;};
  struct Projected{float x=0,y=0,depth=0;};
- struct Face{Projected p[3];ImU32 colors[3]{};ImVec2 uv[3]{};const std::vector<std::uint8_t>*page=nullptr;int colorMode=0,blendMode=0,clutX=0,clutY=0;float depth=0;bool sky=false,noCull=false;};
+ struct Face{Projected p[3];ImU32 colors[3]{};ImVec2 uv[3]{};const std::vector<std::uint8_t>*page=nullptr;int colorMode=0,blendMode=0,clutX=0,clutY=0;float depth=0;bool sky=false;};
  std::vector<Face>faces;
  std::size_t sceneryCount=0,vertexCount=0,faceCount=0,texturedFaceCount=0,resolvedTexturePageCount=0,missingTexturePageCount=0;
  V3 boundsMin{FLT_MAX,FLT_MAX,FLT_MAX},boundsMax{-FLT_MAX,-FLT_MAX,-FLT_MAX};
@@ -1922,7 +1922,7 @@ void EditorUI::drawViewport(){
       // Do not reject a face because one vertex is behind the near plane.
       // The Animation Viewer submits complete triangles and lets GL clip them;
       // the Zone CPU projection clips the polygon below before rasterizing.
-      Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;face.noCull=noCull;
+      Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
       const std::uint8_t colorIndices[3]={static_cast<std::uint8_t>(baseColors[order[0]]),static_cast<std::uint8_t>(baseColors[order[1]]),static_cast<std::uint8_t>(baseColors[order[2]])};
       for(int ci=0;ci<3;++ci){
        if(colorIndices[ci]<model.colors.size()){const auto&c=model.colors[colorIndices[ci]];face.colors[ci]=IM_COL32(c.r,c.g,c.b,255);}
@@ -2113,8 +2113,6 @@ void EditorUI::drawViewport(){
   }
   if(editorPreferences.softwareRendering){
    for(const auto&f:faces){
-    const float signedArea=(f.p[1].x-f.p[0].x)*(f.p[2].y-f.p[0].y)-(f.p[1].y-f.p[0].y)*(f.p[2].x-f.p[0].x);
-    if(!f.noCull&&signedArea>=0.0f)continue;
     const int subdivisions=2;
     auto point=[&](float a,float b,float c){return ImVec2(f.p[0].x*a+f.p[1].x*b+f.p[2].x*c,f.p[0].y*a+f.p[1].y*b+f.p[2].y*c);};
     for(int i=0;i<subdivisions;++i)for(int j=0;j<subdivisions-i;++j){
@@ -2129,7 +2127,7 @@ void EditorUI::drawViewport(){
   }else{
    const auto gpuCpuStart=std::chrono::steady_clock::now();
    std::size_t gpuDrawCalls=0,gpuUploadBytes=0;
-   struct GpuVertex{float x,y,z,w,r,g,b,a,u,v,noCull;};
+   struct GpuVertex{float x,y,z,w,r,g,b,a,u,v;};
    using TextureKey=std::tuple<const std::vector<std::uint8_t>*,int,int,int,int>;
    using BatchKey=std::tuple<bool,TextureKey>;
    struct GpuState{unsigned int program=0,vao=0,vbo=0,framebuffer=0,colorTexture=0,depthBuffer=0;int width=0,height=0;bool ready=false;std::map<TextureKey,unsigned int> textureCache;std::string textureCachePath;};
@@ -2145,19 +2143,17 @@ void EditorUI::drawViewport(){
      "in vec4 aPosition;\n"
      "in vec4 aColor;\n"
      "in vec2 aUV;\n"
-     "in float aNoCull;\n"
      "out vec4 vColor;\n"
      "out vec2 vUV;\n"
-     "flat out int vNoCull;\n"
-     "void main(){gl_Position=aPosition;vColor=aColor;vUV=aUV;vNoCull=int(aNoCull+0.5);}\n";
+     "void main(){gl_Position=aPosition;vColor=aColor;vUV=aUV;}\n";
     static constexpr const char* fragmentSource=
      "#version 150\n"
-     "flat in int vNoCull;in vec4 vColor;in vec2 vUV;out vec4 fragColor;\n"
-     "uniform sampler2D uTexture;uniform int uHasTexture;uniform int uBlendMask;uniform int uBlendMode;uniform int uCullMode;\n"
-     "void main(){if(uCullMode!=0&&vNoCull==0&&!gl_FrontFacing)discard;if(uHasTexture==0){if(uBlendMask!=3)discard;fragColor=vColor;return;}vec4 texel=texture(uTexture,vUV);if(texel.a<=0.0)discard;bool stp=texel.a<0.999;if(uBlendMask==3){if(stp&&uBlendMode!=3)discard;}else if(uBlendMode!=uBlendMask)discard;float alpha=(uBlendMask==0&&uBlendMode==0&&stp)?0.5:1.0;fragColor=vec4(min(vColor.rgb*texel.rgb*2.0,vec3(1.0)),alpha);}\n";
+     "in vec4 vColor;in vec2 vUV;out vec4 fragColor;\n"
+     "uniform sampler2D uTexture;uniform int uHasTexture;uniform int uBlendMask;uniform int uBlendMode;\n"
+     "void main(){if(uHasTexture==0){if(uBlendMask!=3)discard;fragColor=vColor;return;}vec4 texel=texture(uTexture,vUV);if(texel.a<=0.0)discard;bool stp=texel.a<0.999;if(uBlendMask==3){if(stp&&uBlendMode!=3)discard;}else if(uBlendMode!=uBlendMask)discard;float alpha=(uBlendMask==0&&uBlendMode==0&&stp)?0.5:1.0;fragColor=vec4(min(vColor.rgb*texel.rgb*2.0,vec3(1.0)),alpha);}\n";
     const unsigned int vs=compileShader(0x8B31U,vertexSource),fs=compileShader(0x8B30U,fragmentSource);
     if(vs&&fs){
-     gpu.program=GL::CreateProgram();GL::AttachShader(gpu.program,vs);GL::AttachShader(gpu.program,fs);GL::BindAttribLocation(gpu.program,0,"aPosition");GL::BindAttribLocation(gpu.program,1,"aColor");GL::BindAttribLocation(gpu.program,2,"aUV");GL::BindAttribLocation(gpu.program,3,"aNoCull");GL::LinkProgram(gpu.program);
+     gpu.program=GL::CreateProgram();GL::AttachShader(gpu.program,vs);GL::AttachShader(gpu.program,fs);GL::BindAttribLocation(gpu.program,0,"aPosition");GL::BindAttribLocation(gpu.program,1,"aColor");GL::BindAttribLocation(gpu.program,2,"aUV");GL::LinkProgram(gpu.program);
      int linked=0;GL::GetProgramiv(gpu.program,0x8B82U,&linked);gpu.ready=linked!=0;
     }
     if(vs)GL::DeleteShader(vs);if(fs)GL::DeleteShader(fs);
@@ -2166,7 +2162,7 @@ void EditorUI::drawViewport(){
      GL::BindVertexArray(gpu.vao);GL::BindBuffer(0x8892U,gpu.vbo);
      GL::EnableVertexAttribArray(0);GL::VertexAttribPointer(0,4,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(0));
      GL::EnableVertexAttribArray(1);GL::VertexAttribPointer(1,4,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(4*sizeof(float)));
-     GL::EnableVertexAttribArray(2);GL::VertexAttribPointer(2,2,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(8*sizeof(float)));GL::EnableVertexAttribArray(3);GL::VertexAttribPointer(3,1,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(10*sizeof(float)));
+     GL::EnableVertexAttribArray(2);GL::VertexAttribPointer(2,2,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(8*sizeof(float)));
      GL::BindVertexArray(0);GL::BindBuffer(0x8892U,0);
     }
    }
@@ -2213,7 +2209,7 @@ void EditorUI::drawViewport(){
        const int textureWidth=1024>>std::clamp(face.colorMode,0,2);
        const float u=face.page?face.uv[i].x/float(textureWidth):0.0f;
        const float v=face.page?face.uv[i].y/128.0f:0.0f;
-       vertices.push_back({x*depth,y*depth,clipZ,depth,colorChannel(color,IM_COL32_R_SHIFT),colorChannel(color,IM_COL32_G_SHIFT),colorChannel(color,IM_COL32_B_SHIFT),1.0f,u,v,face.noCull?1.0f:0.0f});
+       vertices.push_back({x*depth,y*depth,clipZ,depth,colorChannel(color,IM_COL32_R_SHIFT),colorChannel(color,IM_COL32_G_SHIFT),colorChannel(color,IM_COL32_B_SHIFT),1.0f,u,v});
       }
       return vertices;
      };
@@ -2231,7 +2227,6 @@ void EditorUI::drawViewport(){
      const int hasTextureLocation=GL::GetUniformLocation(gpu.program,"uHasTexture");
      const int blendMaskLocation=GL::GetUniformLocation(gpu.program,"uBlendMask");
      const int blendModeLocation=GL::GetUniformLocation(gpu.program,"uBlendMode");
-     const int cullModeLocation=GL::GetUniformLocation(gpu.program,"uCullMode");GL::Uniform1i(cullModeLocation,1);
      auto getTexture=[&](const TextureKey&key)->unsigned int{
       const auto*page=std::get<0>(key);if(!page)return 0;
       auto found=gpu.textureCache.find(key);
@@ -2318,7 +2313,7 @@ void EditorUI::drawViewport(){
       constexpr float nearPlane=0.05f,farPlane=200.0f;
       const float clipZ=((farPlane+nearPlane)/(farPlane-nearPlane))*depth-(2.0f*farPlane*nearPlane)/(farPlane-nearPlane);
       auto channel=[](ImU32 c,int shift){return float((c>>shift)&255U)/255.0f;};
-      return GpuVertex{x*depth,y*depth,clipZ,depth,channel(color,IM_COL32_R_SHIFT),channel(color,IM_COL32_G_SHIFT),channel(color,IM_COL32_B_SHIFT),channel(color,IM_COL32_A_SHIFT),0.0f,0.0f,1.0f};
+      return GpuVertex{x*depth,y*depth,clipZ,depth,channel(color,IM_COL32_R_SHIFT),channel(color,IM_COL32_G_SHIFT),channel(color,IM_COL32_B_SHIFT),channel(color,IM_COL32_A_SHIFT),0.0f,0.0f};
      };
      auto addGuideTriangle=[&](const GpuVertex&a,const GpuVertex&b,const GpuVertex&c){guideVertices.push_back(a);guideVertices.push_back(b);guideVertices.push_back(c);};
      for(const auto&line:overlaySegments){
@@ -2343,7 +2338,6 @@ void EditorUI::drawViewport(){
       }
      }
      if(!guideVertices.empty()){
-      GL::Uniform1i(cullModeLocation,0);
       GL::DepthFunc(0x0203U);
       GL::DepthMask(0);
       GL::BlendEquation(0x8006U);
