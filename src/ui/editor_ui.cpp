@@ -6714,7 +6714,7 @@ static bool parseCameraListText(const char*text,bool drawlist,const Crash::NsfEn
   if(line.rfind("meta=",0)==0){
    const auto split=line.find_first_of(" \t");
    const std::string value=line.substr(5U,split==std::string::npos?std::string::npos:split-5U);
-   try{std::size_t used=0;const long parsed=std::stol(value,&used,0);if(used!=value.size()||parsed<-32768L||parsed>32767L)throw std::out_of_range("meta");meta=static_cast<std::int16_t>(parsed);}
+   try{std::size_t used=0;const long parsed=std::stol(value,&used,value.rfind("0x",0)==0||value.rfind("-0x",0)==0?0:10);if(used!=value.size()||parsed<-32768L||parsed>32767L)throw std::out_of_range("meta");meta=static_cast<std::int16_t>(parsed);}
    catch(...){error="A row metadata value is not a valid signed 16-bit integer.";return false;}
    hasMeta=true;
    line=split==std::string::npos?std::string{}:line.substr(split+1U);
@@ -6724,9 +6724,9 @@ static bool parseCameraListText(const char*text,bool drawlist,const Crash::NsfEn
   while(values>>token){
    std::uint32_t raw=0;
    if(drawlist){
-    try{std::size_t used=0;const long long parsed=std::stoll(token,&used,0);if(used!=token.size()||parsed<0||parsed>65535)throw std::out_of_range("drawlist");}
+    try{std::size_t used=0;const long long parsed=std::stoll(token,&used,token.rfind("0x",0)==0?0:10);if(used!=token.size()||parsed<0||parsed>65535)throw std::out_of_range("drawlist");}
     catch(...){error="Drawlist entries must be entity IDs from 0 through 65535.";return false;}
-    const auto parsed=static_cast<std::uint32_t>(std::stoul(token,nullptr,0));
+    const auto parsed=static_cast<std::uint32_t>(std::stoul(token,nullptr,token.rfind("0x",0)==0?0:10));
     std::uint32_t packed=0U;
     if(original&&!original->intValues.empty())packed=static_cast<std::uint32_t>(original->intValues[std::min(flat,original->intValues.size()-1U)]);
     packed=(packed&0xff0000ffU)|((parsed&0xffffU)<<8U);
@@ -6736,7 +6736,7 @@ static bool parseCameraListText(const char*text,bool drawlist,const Crash::NsfEn
      try{raw=Crash::eNameToEid(token.substr(4U));}
      catch(...){error="An EID entry must use a valid five-character EName after EID:.";return false;}
     }else{
-     try{std::size_t used=0;const unsigned long long parsed=std::stoull(token,&used,0);if(used!=token.size()||parsed>0xffffffffULL)throw std::out_of_range("eid");raw=static_cast<std::uint32_t>(parsed);}
+     try{std::size_t used=0;const unsigned long long parsed=std::stoull(token,&used,token.rfind("0x",0)==0?0:10);if(used!=token.size()||parsed>0xffffffffULL)throw std::out_of_range("eid");raw=static_cast<std::uint32_t>(parsed);}
      catch(...){error="Loadlist entries must be EID:ENAME values or unsigned 32-bit numbers (decimal or 0x-prefixed hex).";return false;}
     }
    }
@@ -6914,10 +6914,11 @@ void EditorUI::drawCameraInspector(){
   else Diagnostics::log(DiagnosticLevel::Info,message+"A/B pairing, T4 encoding, row metadata, and EID references are consistent.");
  };
  auto checkPayload=[&](){
-  std::size_t total=0,validEids=0,resolved=0,missing=0,invalid=0;
+  std::size_t total=0,validEids=0,resolved=0,missing=0,invalid=0,countA=0,countB=0;
   for(const auto id:{std::uint16_t{0x208U},std::uint16_t{0x209U}}){
    const auto*property=findCameraProperty(entity,id);if(!property)continue;
    if(!property->valid){Diagnostics::log(DiagnosticLevel::Error,"Camera load payload check could not read property 0x"+[&](){std::ostringstream s;s<<std::hex<<id;return s.str();}()+": "+property->error);return;}
+   if(id==0x208U)countA=property->intValues.size();else countB=property->intValues.size();
    for(const auto value:property->intValues){
     ++total;const auto eid=static_cast<std::uint32_t>(value);
     if(!Crash::isValidEid(eid)){++invalid;continue;}
@@ -6925,7 +6926,7 @@ void EditorUI::drawCameraInspector(){
    }
   }
   const auto level=(missing||invalid)?DiagnosticLevel::Warning:DiagnosticLevel::Info;
-  Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist payload: "+std::to_string(total)+" listed item(s), "+std::to_string(validEids)+" valid EID(s), "+std::to_string(resolved)+" resolved resource reference(s), "+std::to_string(missing)+" missing EID target(s), "+std::to_string(invalid)+" non-EID value(s).");
+  Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist payload: List A "+std::to_string(countA)+", List B "+std::to_string(countB)+", "+std::to_string(total)+" total item(s); "+std::to_string(validEids)+" valid EID(s), "+std::to_string(resolved)+" resolved resource reference(s), "+std::to_string(missing)+" missing EID target(s), "+std::to_string(invalid)+" non-EID value(s).");
  };
  if(ImGui::BeginTabBar("CameraInspectorSections")){
   if(ImGui::BeginTabItem("Camera")){
