@@ -224,11 +224,11 @@ static const char* zoneEntityVisualNameForEntity(const Crash::NsfEntity& entity)
  if(!entity.hasGoolType||!entity.hasSubtype)return nullptr;
  int visualSubtype=entity.subtype;
  if(entity.goolType==9&&entity.subtype==6&&entity.settings.size()==8U)
-  visualSubtype+=static_cast<int>(entity.settings[4].raw>>8U);
+  visualSubtype+=entity.settings[4].valueB;
  else if(entity.goolType==9&&entity.subtype==32&&entity.settings.size()==2U)
-  visualSubtype+=static_cast<int>(entity.settings[1].raw==0U?entity.settings[0].raw:entity.settings[1].raw);
+  visualSubtype+=entity.settings[1].valueB==0?entity.settings[0].valueB:entity.settings[1].valueB;
  else if(entity.goolType==9&&entity.subtype==33&&entity.settings.size()==2U)
-  visualSubtype+=static_cast<int>(entity.settings[1].raw);
+  visualSubtype+=entity.settings[1].valueB;
  return zoneEntityVisualName(entity.goolType,visualSubtype);
 }
 static void usePremultipliedAnimationImageBlend(const ImDrawList*,const ImDrawCmd*){GL::BlendFunc(1U,0x0303U);}
@@ -1661,7 +1661,7 @@ void EditorUI::drawViewport(){
  }
  struct V3{float x=0,y=0,z=0;};
  struct Projected{float x=0,y=0,depth=0;};
- struct Face{Projected p[3];ImU32 colors[3]{};ImVec2 uv[3]{};const std::vector<std::uint8_t>*page=nullptr;int colorMode=0,blendMode=0,clutX=0,clutY=0;float depth=0;bool sky=false;};
+ struct Face{Projected p[3];ImU32 colors[3]{};ImVec2 uv[3]{};const std::vector<std::uint8_t>*page=nullptr;int colorMode=0,blendMode=0,clutX=0,clutY=0;float depth=0;bool sky=false,noCull=false;};
  std::vector<Face>faces;
  std::size_t sceneryCount=0,vertexCount=0,faceCount=0,texturedFaceCount=0,resolvedTexturePageCount=0,missingTexturePageCount=0;
  V3 boundsMin{FLT_MAX,FLT_MAX,FLT_MAX},boundsMax{-FLT_MAX,-FLT_MAX,-FLT_MAX};
@@ -1922,7 +1922,7 @@ void EditorUI::drawViewport(){
       // Do not reject a face because one vertex is behind the near plane.
       // The Animation Viewer submits complete triangles and lets GL clip them;
       // the Zone CPU projection clips the polygon below before rasterizing.
-      Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
+      Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;face.noCull=noCull;
       const std::uint8_t colorIndices[3]={static_cast<std::uint8_t>(baseColors[order[0]]),static_cast<std::uint8_t>(baseColors[order[1]]),static_cast<std::uint8_t>(baseColors[order[2]])};
       for(int ci=0;ci<3;++ci){
        if(colorIndices[ci]<model.colors.size()){const auto&c=model.colors[colorIndices[ci]];face.colors[ci]=IM_COL32(c.r,c.g,c.b,255);}
@@ -2127,7 +2127,7 @@ void EditorUI::drawViewport(){
   }else{
    const auto gpuCpuStart=std::chrono::steady_clock::now();
    std::size_t gpuDrawCalls=0,gpuUploadBytes=0;
-   struct GpuVertex{float x,y,z,w,r,g,b,a,u,v;};
+   struct GpuVertex{float x,y,z,w,r,g,b,a,u,v,noCull;};
    using TextureKey=std::tuple<const std::vector<std::uint8_t>*,int,int,int,int>;
    using BatchKey=std::tuple<bool,TextureKey>;
    struct GpuState{unsigned int program=0,vao=0,vbo=0,framebuffer=0,colorTexture=0,depthBuffer=0;int width=0,height=0;bool ready=false;std::map<TextureKey,unsigned int> textureCache;std::string textureCachePath;};
@@ -2143,17 +2143,19 @@ void EditorUI::drawViewport(){
      "in vec4 aPosition;\n"
      "in vec4 aColor;\n"
      "in vec2 aUV;\n"
+     "in float aNoCull;\n"
      "out vec4 vColor;\n"
      "out vec2 vUV;\n"
-     "void main(){gl_Position=aPosition;vColor=aColor;vUV=aUV;}\n";
+     "flat out int vNoCull;\n"
+     "void main(){gl_Position=aPosition;vColor=aColor;vUV=aUV;vNoCull=int(aNoCull+0.5);}\n";
     static constexpr const char* fragmentSource=
      "#version 150\n"
-     "in vec4 vColor;in vec2 vUV;out vec4 fragColor;\n"
-     "uniform sampler2D uTexture;uniform int uHasTexture;uniform int uBlendMask;uniform int uBlendMode;\n"
-     "void main(){if(uHasTexture==0){if(uBlendMask!=3)discard;fragColor=vColor;return;}vec4 texel=texture(uTexture,vUV);if(texel.a<=0.0)discard;bool stp=texel.a<0.999;if(uBlendMask==3){if(stp&&uBlendMode!=3)discard;}else if(uBlendMode!=uBlendMask)discard;float alpha=(uBlendMask==0&&uBlendMode==0&&stp)?0.5:1.0;fragColor=vec4(min(vColor.rgb*texel.rgb*2.0,vec3(1.0)),alpha);}\n";
+     "flat in int vNoCull;in vec4 vColor;in vec2 vUV;out vec4 fragColor;\n"
+     "uniform sampler2D uTexture;uniform int uHasTexture;uniform int uBlendMask;uniform int uBlendMode;uniform int uCullMode;\n"
+     "void main(){if(uCullMode!=0&&vNoCull==0&&!gl_FrontFacing)discard;if(uHasTexture==0){if(uBlendMask!=3)discard;fragColor=vColor;return;}vec4 texel=texture(uTexture,vUV);if(texel.a<=0.0)discard;bool stp=texel.a<0.999;if(uBlendMask==3){if(stp&&uBlendMode!=3)discard;}else if(uBlendMode!=uBlendMask)discard;float alpha=(uBlendMask==0&&uBlendMode==0&&stp)?0.5:1.0;fragColor=vec4(min(vColor.rgb*texel.rgb*2.0,vec3(1.0)),alpha);}\n";
     const unsigned int vs=compileShader(0x8B31U,vertexSource),fs=compileShader(0x8B30U,fragmentSource);
     if(vs&&fs){
-     gpu.program=GL::CreateProgram();GL::AttachShader(gpu.program,vs);GL::AttachShader(gpu.program,fs);GL::BindAttribLocation(gpu.program,0,"aPosition");GL::BindAttribLocation(gpu.program,1,"aColor");GL::BindAttribLocation(gpu.program,2,"aUV");GL::LinkProgram(gpu.program);
+     gpu.program=GL::CreateProgram();GL::AttachShader(gpu.program,vs);GL::AttachShader(gpu.program,fs);GL::BindAttribLocation(gpu.program,0,"aPosition");GL::BindAttribLocation(gpu.program,1,"aColor");GL::BindAttribLocation(gpu.program,2,"aUV");GL::BindAttribLocation(gpu.program,3,"aNoCull");GL::LinkProgram(gpu.program);
      int linked=0;GL::GetProgramiv(gpu.program,0x8B82U,&linked);gpu.ready=linked!=0;
     }
     if(vs)GL::DeleteShader(vs);if(fs)GL::DeleteShader(fs);
@@ -2162,7 +2164,7 @@ void EditorUI::drawViewport(){
      GL::BindVertexArray(gpu.vao);GL::BindBuffer(0x8892U,gpu.vbo);
      GL::EnableVertexAttribArray(0);GL::VertexAttribPointer(0,4,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(0));
      GL::EnableVertexAttribArray(1);GL::VertexAttribPointer(1,4,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(4*sizeof(float)));
-     GL::EnableVertexAttribArray(2);GL::VertexAttribPointer(2,2,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(8*sizeof(float)));
+     GL::EnableVertexAttribArray(2);GL::VertexAttribPointer(2,2,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(8*sizeof(float)));GL::EnableVertexAttribArray(3);GL::VertexAttribPointer(3,1,0x1406U,0,sizeof(GpuVertex),reinterpret_cast<const void*>(10*sizeof(float)));
      GL::BindVertexArray(0);GL::BindBuffer(0x8892U,0);
     }
    }
@@ -2209,7 +2211,7 @@ void EditorUI::drawViewport(){
        const int textureWidth=1024>>std::clamp(face.colorMode,0,2);
        const float u=face.page?face.uv[i].x/float(textureWidth):0.0f;
        const float v=face.page?face.uv[i].y/128.0f:0.0f;
-       vertices.push_back({x*depth,y*depth,clipZ,depth,colorChannel(color,IM_COL32_R_SHIFT),colorChannel(color,IM_COL32_G_SHIFT),colorChannel(color,IM_COL32_B_SHIFT),1.0f,u,v});
+       vertices.push_back({x*depth,y*depth,clipZ,depth,colorChannel(color,IM_COL32_R_SHIFT),colorChannel(color,IM_COL32_G_SHIFT),colorChannel(color,IM_COL32_B_SHIFT),1.0f,u,v,face.noCull?1.0f:0.0f});
       }
       return vertices;
      };
@@ -2227,6 +2229,7 @@ void EditorUI::drawViewport(){
      const int hasTextureLocation=GL::GetUniformLocation(gpu.program,"uHasTexture");
      const int blendMaskLocation=GL::GetUniformLocation(gpu.program,"uBlendMask");
      const int blendModeLocation=GL::GetUniformLocation(gpu.program,"uBlendMode");
+     const int cullModeLocation=GL::GetUniformLocation(gpu.program,"uCullMode");GL::Uniform1i(cullModeLocation,1);
      auto getTexture=[&](const TextureKey&key)->unsigned int{
       const auto*page=std::get<0>(key);if(!page)return 0;
       auto found=gpu.textureCache.find(key);
@@ -2407,7 +2410,9 @@ void EditorUI::drawViewport(){
   for(const auto&pickup:wumpaFruitMarkers){
    const auto&p=pickup.p;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;
    const bool apple=pickup.subtype==16;const float base=std::clamp((apple?50.0f:130.0f)/std::max(0.25f,p.depth),apple?16.0f:34.0f,apple?42.0f:76.0f);
-   const float width=base,height=base*(apple?1.25f:1.667f);const unsigned int texture=apple?appleTexture:(pickup.subtype==5?lifeTexture:maskTexture);
+   const float pickupFocal=canvasSize.y*0.5f/std::tan(0.785398163f*0.5f);
+   const float width=(apple?0.675f:1.8f)*pickupFocal/p.depth;
+   const float height=(apple?0.84375f:1.125f)*pickupFocal/p.depth;const unsigned int texture=apple?appleTexture:(pickup.subtype==5?lifeTexture:maskTexture);
    const ImVec2 imageMin(p.x-width*0.5f,p.y-height*0.5f),imageMax(p.x+width*0.5f,p.y+height*0.5f);
    dl->AddImage((ImTextureID)(std::intptr_t)texture,imageMin,imageMax,ImVec2(0,0),ImVec2(1,1));
   }
