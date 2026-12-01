@@ -627,10 +627,28 @@ void NsfArchive::decodeGools(NsfGoolVersion version){
 bool NsfArchive::setEntityPropertyInt(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::size_t valueIndex,std::int32_t value){
  if(chunkIndex>=chunks_.size())return false;auto&chunk=chunks_[chunkIndex];if(entryIndex>=chunk.entries.size())return false;auto&entry=chunk.entries[entryIndex];if(!entry.zone.decoded||entityIndex>=entry.zone.entities.size())return false;auto&entity=entry.zone.entities[entityIndex];
  for(auto&property:entity.properties){if(static_cast<std::uint16_t>(property.id)!=propertyId||!property.valid||valueIndex>=property.valueOffsets.size()||valueIndex>=property.intValues.size())continue;
-  const std::size_t offset=property.valueOffsets[valueIndex];if(property.type==18U){if(value<-32768||value>32767||!has(chunk.bytes,offset,2))return false;chunk.bytes[offset]=static_cast<std::uint8_t>(value);chunk.bytes[offset+1]=static_cast<std::uint8_t>(static_cast<std::uint16_t>(value)>>8);}
+  const std::size_t offset=property.valueOffsets[valueIndex];if(property.type==1U){if(value<0||value>255||!has(chunk.bytes,offset,1))return false;chunk.bytes[offset]=static_cast<std::uint8_t>(value);}
+  else if(property.type==18U){if(value<-32768||value>32767||!has(chunk.bytes,offset,2))return false;chunk.bytes[offset]=static_cast<std::uint8_t>(value);chunk.bytes[offset+1]=static_cast<std::uint8_t>(static_cast<std::uint16_t>(value)>>8);}
   else if((property.type==5U||property.type==19U||property.type==3U||property.type==4U)&&has(chunk.bytes,offset,4)){const auto raw=static_cast<std::uint32_t>(value);for(int n=0;n<4;++n)chunk.bytes[offset+static_cast<std::size_t>(n)]=static_cast<std::uint8_t>(raw>>(8*n));}
   else return false;
   property.intValues[valueIndex]=value;return true;
+ }
+ return false;
+}
+bool NsfArchive::setEntityPropertyPosition(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::size_t valueIndex,std::size_t axis,std::int32_t value){
+ if(chunkIndex>=chunks_.size()||axis>=3U||value<-32768||value>32767)return false;
+ auto&chunk=chunks_[chunkIndex];if(entryIndex>=chunk.entries.size())return false;
+ auto&entry=chunk.entries[entryIndex];if(!entry.zone.decoded||entityIndex>=entry.zone.entities.size())return false;
+ auto&entity=entry.zone.entities[entityIndex];
+ for(auto&property:entity.properties){
+  if(static_cast<std::uint16_t>(property.id)!=propertyId||property.type!=6U||!property.valid||valueIndex>=property.valueOffsets.size()||valueIndex>=property.positions.size())continue;
+  const std::size_t offset=property.valueOffsets[valueIndex]+axis*2U;if(!has(chunk.bytes,offset,2U))return false;
+  const auto raw=static_cast<std::uint16_t>(static_cast<std::int16_t>(value));
+  chunk.bytes[offset]=static_cast<std::uint8_t>(raw);chunk.bytes[offset+1U]=static_cast<std::uint8_t>(raw>>8U);
+  auto&position=property.positions[valueIndex];
+  if(axis==0U)position.x=static_cast<std::int16_t>(value);else if(axis==1U)position.y=static_cast<std::int16_t>(value);else position.z=static_cast<std::int16_t>(value);
+  if(propertyId==0x004bU&&valueIndex<entity.positions.size())entity.positions[valueIndex]=position;
+  return true;
  }
  return false;
 }
