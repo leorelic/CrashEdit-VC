@@ -6673,10 +6673,11 @@ void EditorUI::drawModelEditor(){
 
 
 static std::string formatCameraListText(const Crash::NsfEntityProperty*property,bool drawlist){
- if(!property||!property->valid||property->intValues.empty())return {};
+ if(!property||!property->valid)return {};
  std::ostringstream out;
  std::size_t flat=0;
  const std::size_t rowCount=property->rowValueCounts.size();
+ if(rowCount==0U&&property->intValues.empty())return {};
  if(rowCount==0U){
   for(std::size_t i=0;i<property->intValues.size();++i){
    if(i)out<<' ';
@@ -6691,6 +6692,7 @@ static std::string formatCameraListText(const Crash::NsfEntityProperty*property,
   if(row)out<<'\n';
   if(property->hasMetaValues&&row<property->metaValues.size())out<<"meta="<<property->metaValues[row]<<' ';
   const std::size_t count=property->rowValueCounts[row];
+  if(count==0U)out<<"[]";
   for(std::size_t i=0;i<count&&flat<property->intValues.size();++i,++flat){
    if(i)out<<' ';
    const auto raw=static_cast<std::uint32_t>(property->intValues[flat]);
@@ -6721,8 +6723,9 @@ static bool parseCameraListText(const char*text,bool drawlist,const Crash::NsfEn
    line=split==std::string::npos?std::string{}:line.substr(split+1U);
   }
   for(char&ch:line)if(ch==','||ch==';')ch=' ';
-  std::istringstream values(line);std::string token;std::vector<std::int32_t>row;
+  std::istringstream values(line);std::string token;std::vector<std::int32_t>row;bool explicitEmpty=hasMeta&&line.empty();
   while(values>>token){
+   if(token=="[]"||token=="-"){if(explicitEmpty||!row.empty()){error="An empty-row marker cannot be combined with other values.";return false;}explicitEmpty=true;continue;}
    std::uint32_t raw=0;
    if(drawlist){
     try{std::size_t used=0;const long long parsed=std::stoll(token,&used,token.rfind("0x",0)==0?0:10);if(used!=token.size()||parsed<0||parsed>65535)throw std::out_of_range("drawlist");}
@@ -6743,7 +6746,7 @@ static bool parseCameraListText(const char*text,bool drawlist,const Crash::NsfEn
    }
    row.push_back(static_cast<std::int32_t>(raw));++flat;
   }
-  if(row.empty()){error="Each non-empty camera-position row must contain at least one entry.";return false;}
+  if(row.empty()&&!explicitEmpty){error="Each camera-position row must contain an entry, or use [] to preserve an empty row.";return false;}
   rows.push_back(std::move(row));
   if(hasMeta){sawMeta=true;metaValues.push_back(meta);}
   else{sawPlainRow=true;if(original&&original->hasMetaValues&&rowIndex<original->metaValues.size())metaValues.push_back(original->metaValues[rowIndex]);
