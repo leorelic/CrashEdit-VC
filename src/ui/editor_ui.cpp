@@ -6889,7 +6889,7 @@ void EditorUI::drawCameraInspector(){
   }
   std::string message="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Drawlist integrity: ";
   if(warning){for(std::size_t i=0;i<issues.size();++i){if(i)message+=" ";message+=issues[i];}Diagnostics::log(DiagnosticLevel::Warning,std::move(message));}
-  else Diagnostics::log(DiagnosticLevel::Info,message+"A/B pairing, Int32 encoding, row metadata, and entity references are consistent.");
+  else Diagnostics::log(DiagnosticLevel::Info,message+"available-list structure, Int32 encoding, row metadata, and entity references are consistent.");
  };
  auto verifyLoadlistIntegrity=[&](){
   const auto*a=findCameraProperty(entity,0x208U);const auto*b=findCameraProperty(entity,0x209U);
@@ -6910,7 +6910,7 @@ void EditorUI::drawCameraInspector(){
   }
   std::string message="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist integrity: ";
   if(warning){for(std::size_t i=0;i<issues.size();++i){if(i)message+=" ";message+=issues[i];}Diagnostics::log(DiagnosticLevel::Warning,std::move(message));}
-  else Diagnostics::log(DiagnosticLevel::Info,message+"A/B pairing, T4 encoding, row metadata, and EID references are consistent.");
+  else Diagnostics::log(DiagnosticLevel::Info,message+"available-list structure, T4 encoding, row metadata, and resolved EID references are consistent.");
  };
  auto checkPayload=[&](){
   const auto*a=findCameraProperty(entity,0x208U);const auto*b=findCameraProperty(entity,0x209U);
