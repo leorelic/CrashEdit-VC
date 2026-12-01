@@ -741,7 +741,8 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
   if(oldEncodedSize>target->dataSize)return false;
   targetTrailingBytes.assign(bytes.begin()+static_cast<std::ptrdiff_t>(target->dataOffset+oldEncodedSize),bytes.begin()+static_cast<std::ptrdiff_t>(target->dataOffset+target->dataSize));
  }
- target->rowCount=static_cast<std::int16_t>(rows.size());target->rowValueCounts.clear();target->intValues.clear();target->valueOffsets.clear();target->metaValues=metaValues;target->hasMetaValues=!metaValues.empty();target->sparse=sparse;target->type=propertyType;target->elementSize=4U;
+ const bool keepEmptyMeta=rows.empty()&&target->hasMetaValues;
+ target->rowCount=static_cast<std::int16_t>(rows.size());target->rowValueCounts.clear();target->intValues.clear();target->valueOffsets.clear();target->metaValues=metaValues;target->hasMetaValues=!metaValues.empty()||keepEmptyMeta;target->sparse=sparse;target->type=propertyType;target->elementSize=4U;
  for(const auto&row:rows){target->rowValueCounts.push_back(static_cast<std::uint16_t>(row.size()));target->intValues.insert(target->intValues.end(),row.begin(),row.end());}
  if(properties.size()>8192U)return false;
  const std::size_t descriptorEnd=16U+properties.size()*8U;
