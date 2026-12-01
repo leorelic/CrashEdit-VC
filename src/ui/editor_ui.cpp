@@ -6867,26 +6867,51 @@ void EditorUI::drawCameraInspector(){
   }
   ImGui::PopID();
  };
- auto verifyListStructure=[&](bool drawlist){
-  const std::uint16_t first=drawlist?0x13BU:0x208U,second=drawlist?0x13CU:0x209U;
-  const auto*a=findCameraProperty(entity,first);const auto*b=findCameraProperty(entity,second);
+ auto verifyDrawlistIntegrity=[&](){
+  const auto*a=findCameraProperty(entity,0x13BU);const auto*b=findCameraProperty(entity,0x13CU);
   bool warning=false;std::vector<std::string>issues;
-  if((a==nullptr)!=(b==nullptr)){warning=true;issues.push_back("Only one of the A/B list properties is present.");}
-  if(!a&&!b){Diagnostics::log(DiagnosticLevel::Info,std::string("Camera ")+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+(drawlist?" Drawlist":" Loadlist")+": no list properties are present.");return;}
-  auto check=[&](const Crash::NsfEntityProperty*property,std::uint16_t id){
-   if(!property)return;
-   const std::uint8_t expected=drawlist?19U:4U;
-   if(!property->valid){warning=true;issues.push_back("Property 0x"+[&](){std::ostringstream s;s<<std::hex<<id;return s.str();}()+" is invalid: "+property->error);return;}
-   if(property->type!=expected||property->elementSize!=4U){warning=true;issues.push_back("Property type or element size is unexpected.");}
-   if(property->rowCount<0||property->rowValueCounts.size()!=static_cast<std::size_t>(property->rowCount)){warning=true;issues.push_back("Row count metadata does not match the decoded rows.");}
-   std::size_t values=0;for(const auto count:property->rowValueCounts)values+=count;
-   if(values!=property->intValues.size()||property->intValues.size()!=property->valueOffsets.size()){warning=true;issues.push_back("Decoded value count and byte-offset count do not match.");}
-   if(property->hasMetaValues&&property->metaValues.size()!=property->rowValueCounts.size()){warning=true;issues.push_back("Row metadata count does not match the row count.");}
-  };
-  check(a,first);check(b,second);
-  const std::string name=drawlist?"Drawlist":"Loadlist";
-  if(warning){std::string message="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" "+name+" integrity: ";for(std::size_t i=0;i<issues.size();++i){if(i)message+=" ";message+=issues[i];}Diagnostics::log(DiagnosticLevel::Warning,std::move(message));}
-  else Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" "+name+" integrity verified: A/B properties, row structure, and value ranges are consistent.");
+  if((a==nullptr)!=(b==nullptr)){warning=true;issues.push_back("Draw List A and Draw List B must either both be present or both be absent.");}
+  if(!a&&!b){Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Drawlist integrity: no drawlists are present.");return;}
+  for(const auto*property:{a,b}){
+   if(!property)continue;
+   if(!property->valid){warning=true;issues.push_back("A drawlist property could not be decoded: "+property->error);continue;}
+   if(property->type!=19U||property->elementSize!=4U){warning=true;issues.push_back("A drawlist is not an Int32 list with four-byte entries.");}
+   if(property->rowCount<0||property->rowValueCounts.size()!=static_cast<std::size_t>(property->rowCount)){warning=true;issues.push_back("A drawlist row count does not match its decoded rows.");}
+   std::size_t rowValues=0;for(const auto count:property->rowValueCounts)rowValues+=count;
+   if(rowValues!=property->intValues.size()||property->intValues.size()!=property->valueOffsets.size()){warning=true;issues.push_back("A drawlist's value count and byte offsets are inconsistent.");}
+   for(const auto value:property->intValues){
+    const auto objectId=(static_cast<std::uint32_t>(value)>>8U)&0xffffU;
+    if(objectId==0U)continue;
+    const bool found=std::any_of(entry.zone.entities.begin(),entry.zone.entities.end(),[&](const auto&candidate){return candidate.hasId&&candidate.id==static_cast<std::int32_t>(objectId);});
+    if(!found){warning=true;issues.push_back("Drawlist references entity ID "+std::to_string(objectId)+", which is not present in this Zone.");}
+   }
+  }
+  std::string message="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Drawlist integrity: ";
+  if(warning){for(std::size_t i=0;i<issues.size();++i){if(i)message+=" ";message+=issues[i];}Diagnostics::log(DiagnosticLevel::Warning,std::move(message));}
+  else Diagnostics::log(DiagnosticLevel::Info,message+"A/B pairing, Int32 encoding, row metadata, and entity references are consistent.");
+ };
+ auto verifyLoadlistIntegrity=[&](){
+  const auto*a=findCameraProperty(entity,0x208U);const auto*b=findCameraProperty(entity,0x209U);
+  bool warning=false;std::vector<std::string>issues;
+  if((a==nullptr)!=(b==nullptr)){warning=true;issues.push_back("Load List A and Load List B must either both be present or both be absent.");}
+  if(!a&&!b){Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist integrity: no loadlists are present.");return;}
+  for(const auto*property:{a,b}){
+   if(!property)continue;
+   if(!property->valid){warning=true;issues.push_back("A loadlist property could not be decoded: "+property->error);continue;}
+   if(property->type!=4U||property->elementSize!=4U){warning=true;issues.push_back("A loadlist is not a four-byte T4 list.");}
+   if(property->rowCount<0||property->rowValueCounts.size()!=static_cast<std::size_t>(property->rowCount)){warning=true;issues.push_back("A loadlist row count does not match its decoded rows.");}
+   std::size_t rowValues=0;for(const auto count:property->rowValueCounts)rowValues+=count;
+   if(rowValues!=property->intValues.size()||property->intValues.size()!=property->valueOffsets.size()){warning=true;issues.push_back("A loadlist's value count and byte offsets are inconsistent.");}
+   if(property->hasMetaValues&&property->metaValues.size()!=property->rowValueCounts.size()){warning=true;issues.push_back("A loadlist's row metadata count is inconsistent.");}
+   for(const auto value:property->intValues){
+    const auto eid=static_cast<std::uint32_t>(value);
+    if(!Crash::isValidEid(eid)){warning=true;issues.push_back("Loadlist contains a value that is not a valid EID: 0x"+[&](){std::ostringstream s;s<<std::hex<<std::uppercase<<eid;return s.str();}()+".");}
+    else if(nsf_.findEntriesByEid(eid).empty()){warning=true;issues.push_back("Loadlist EID "+Crash::eidToEName(eid)+" has no matching resource in this NSF.");}
+   }
+  }
+  std::string message="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist integrity: ";
+  if(warning){for(std::size_t i=0;i<issues.size();++i){if(i)message+=" ";message+=issues[i];}Diagnostics::log(DiagnosticLevel::Warning,std::move(message));}
+  else Diagnostics::log(DiagnosticLevel::Info,message+"A/B pairing, T4 encoding, row metadata, and EID references are consistent.");
  };
  auto checkPayload=[&](){
   std::size_t total=0,validEids=0,resolved=0,missing=0,invalid=0;
@@ -6916,14 +6941,14 @@ void EditorUI::drawCameraInspector(){
   }
   if(ImGui::BeginTabItem("Drawlists")){
    ImGui::TextWrapped("Drawlists define the entity references associated with this camera. Each list is independently editable.");
-   if(ImGui::Button("Verify List integrity"))verifyListStructure(true);
+   if(ImGui::Button("Verify List integrity"))verifyDrawlistIntegrity();
    drawCameraListEditor(0U,0x13BU,"Draw List A",true);
    drawCameraListEditor(1U,0x13CU,"Draw List B",true);
    ImGui::EndTabItem();
   }
   if(ImGui::BeginTabItem("Loadlists")){
    ImGui::TextWrapped("Loadlists contain T4 values, including EIDs where the value is a valid entity identifier. The two lists are checked independently from Drawlists.");
-   if(ImGui::Button("Verify List integrity"))verifyListStructure(false);
+   if(ImGui::Button("Verify List integrity"))verifyLoadlistIntegrity();
    ImGui::SameLine();if(ImGui::Button("Check payload"))checkPayload();
    drawCameraListEditor(2U,0x208U,"Load List A",false);
    drawCameraListEditor(3U,0x209U,"Load List B",false);
