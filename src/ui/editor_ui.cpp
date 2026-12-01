@@ -1661,7 +1661,7 @@ void EditorUI::drawViewport(){
  }
  struct V3{float x=0,y=0,z=0;};
  struct Projected{float x=0,y=0,depth=0;};
- struct Face{Projected p[3];ImU32 colors[3]{};ImVec2 uv[3]{};const std::vector<std::uint8_t>*page=nullptr;int colorMode=0,blendMode=0,clutX=0,clutY=0;float depth=0;bool sky=false;};
+ struct Face{Projected p[3];ImU32 colors[3]{};ImVec2 uv[3]{};const std::vector<std::uint8_t>*page=nullptr;int colorMode=0,blendMode=0,clutX=0,clutY=0;float depth=0;bool sky=false,zoneAnimation=false,animationNoCull=false;};
  std::vector<Face>faces;
  std::size_t sceneryCount=0,vertexCount=0,faceCount=0,texturedFaceCount=0,resolvedTexturePageCount=0,missingTexturePageCount=0;
  V3 boundsMin{FLT_MAX,FLT_MAX,FLT_MAX},boundsMax{-FLT_MAX,-FLT_MAX,-FLT_MAX};
@@ -1922,7 +1922,7 @@ void EditorUI::drawViewport(){
       // Do not reject a face because one vertex is behind the near plane.
       // The Animation Viewer submits complete triangles and lets GL clip them;
       // the Zone CPU projection clips the polygon below before rasterizing.
-      Face face{};face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
+      Face face{};face.zoneAnimation=true;face.animationNoCull=noCull;face.p[0]=pa;face.p[1]=pb;face.p[2]=pc;face.depth=(pa.depth+pb.depth+pc.depth)/3.0f;
       const std::uint8_t colorIndices[3]={static_cast<std::uint8_t>(baseColors[order[0]]),static_cast<std::uint8_t>(baseColors[order[1]]),static_cast<std::uint8_t>(baseColors[order[2]])};
       for(int ci=0;ci<3;++ci){
        if(colorIndices[ci]<model.colors.size()){const auto&c=model.colors[colorIndices[ci]];face.colors[ci]=IM_COL32(c.r,c.g,c.b,255);}
@@ -1984,6 +1984,12 @@ void EditorUI::drawViewport(){
         const float clippedMinX=std::min({clippedFace.p[0].x,clippedFace.p[1].x,clippedFace.p[2].x}),clippedMaxX=std::max({clippedFace.p[0].x,clippedFace.p[1].x,clippedFace.p[2].x});
         const float clippedMinY=std::min({clippedFace.p[0].y,clippedFace.p[1].y,clippedFace.p[2].y}),clippedMaxY=std::max({clippedFace.p[0].y,clippedFace.p[1].y,clippedFace.p[2].y});
         if(clippedMaxX<canvasMin.x||clippedMinX>canvasMax.x||clippedMaxY<canvasMin.y||clippedMinY>canvasMax.y)continue;
+        // Match Animation Viewer back-face handling for entity animation faces only.
+        // Scenery remains two-sided and uses its existing renderer unchanged.
+        if(clippedFace.zoneAnimation&&!clippedFace.animationNoCull){
+         const float screenArea=(clippedFace.p[1].x-clippedFace.p[0].x)*(clippedFace.p[2].y-clippedFace.p[0].y)-(clippedFace.p[1].y-clippedFace.p[0].y)*(clippedFace.p[2].x-clippedFace.p[0].x);
+         if(screenArea>=0.0f)continue;
+        }
         faces.push_back(clippedFace);++faceCount;vertexCount+=3U;
        }
       }
