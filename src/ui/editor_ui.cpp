@@ -6788,7 +6788,7 @@ void EditorUI::drawCameraInspector(){
   const auto*property=findCameraProperty(entity,id);if(!property)return;
   ImGui::PushID(static_cast<int>(id));
   ImGui::Separator();ImGui::TextWrapped("%s",label);
-  ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)",id,propertyTypeName(property->type),static_cast<int>(property->rowCount));
+  ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)",static_cast<unsigned>(id),propertyTypeName(property->type),static_cast<int>(property->rowCount));
   if(!property->valid){ImGui::TextWrapped("Could not decode this property: %s",property->error.c_str());ImGui::PopID();return;}
   if(property->type==6U&&!property->positions.empty()){
    if(ImGui::BeginTable("CameraPositionFields",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchSame)){
@@ -6841,8 +6841,8 @@ void EditorUI::drawCameraInspector(){
  auto drawCameraListEditor=[&](std::size_t bufferIndex,std::uint16_t id,const char*label,bool drawlist){
   ImGui::PushID(static_cast<int>(id));ImGui::Separator();ImGui::TextWrapped("%s",label);
   const auto*property=findCameraProperty(entity,id);
-  if(property)ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)  ·  %zu value(s)",id,propertyTypeName(property->type),static_cast<int>(property->rowCount),property->intValues.size());
-  else ImGui::TextDisabled("[0x%03X]  Not present yet — applying a list will create it.",id);
+  if(property)ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)  ·  %zu value(s)",static_cast<unsigned>(id),propertyTypeName(property->type),static_cast<int>(property->rowCount),property->intValues.size());
+  else ImGui::TextDisabled("[0x%03X]  Not present yet — applying a list will create it.",static_cast<unsigned>(id));
   ImGui::TextWrapped(drawlist?"One camera-position row per line. Enter entity IDs (0–65535), separated by spaces or commas. Existing packed flag bytes are preserved.":"One camera-position row per line. Enter EIDs as EID:ENAME or raw unsigned values such as 0x12345679. Valid EIDs are decoded and checked against the loaded NSF.");
   ImGui::TextWrapped("If this property has row metadata, each line starts with meta=VALUE. Keep that prefix to preserve it, or edit the value directly. Use [] for an empty row you want to fill in later.");
   ImGui::SetNextItemWidth(-FLT_MIN);
