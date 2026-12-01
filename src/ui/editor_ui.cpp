@@ -685,50 +685,50 @@ void EditorUI::drawActionHistory(){
  ImGui::End();
 }
 void EditorUI::rebuildZoneAnimationExclusions(){
- zoneExcludedAnimationNames_.clear();zoneExcludedAnimationEids_.clear();
- std::istringstream input(zoneAnimationExclusionText_);
- std::string line;
- while(std::getline(input,line)){
-  const auto first=line.find_first_not_of(" \t\r\n");
-  if(first==std::string::npos)continue;
-  const auto last=line.find_last_not_of(" \t\r\n");
-  line=line.substr(first,last-first+1U);
-  if(line.empty()||line[0]=='#'||line.rfind("//",0)==0)continue;
-  if(std::find(zoneExcludedAnimationNames_.begin(),zoneExcludedAnimationNames_.end(),line)==zoneExcludedAnimationNames_.end())zoneExcludedAnimationNames_.push_back(line);
-  if(line.size()==5U){
-   try{const auto eid=Crash::eNameToEid(line);if(Crash::isValidEid(eid)&&std::find(zoneExcludedAnimationEids_.begin(),zoneExcludedAnimationEids_.end(),eid)==zoneExcludedAnimationEids_.end())zoneExcludedAnimationEids_.push_back(eid);}catch(const std::exception&){}
+ zoneExcludedAnimationNames_.clear();zoneExcludedAnimationEids_.clear();zonePausedAnimationNames_.clear();zonePausedAnimationEids_.clear();
+ auto parse=[&](const char*text,std::vector<std::string>&names,std::vector<std::uint32_t>&eids){
+  std::istringstream input(text);std::string line;
+  while(std::getline(input,line)){
+   const auto first=line.find_first_not_of(" \\t\\r\\n");if(first==std::string::npos)continue;
+   const auto last=line.find_last_not_of(" \\t\\r\\n");line=line.substr(first,last-first+1U);
+   if(line.empty()||line[0]=='#'||line.rfind("//",0)==0)continue;
+   if(std::find(names.begin(),names.end(),line)==names.end())names.push_back(line);
+   if(line.size()==5U){try{const auto eid=Crash::eNameToEid(line);if(Crash::isValidEid(eid)&&std::find(eids.begin(),eids.end(),eid)==eids.end())eids.push_back(eid);}catch(const std::exception&){}}
   }
- }
+ };
+ parse(zoneAnimationExclusionText_,zoneExcludedAnimationNames_,zoneExcludedAnimationEids_);
+ parse(zoneAnimationPauseText_,zonePausedAnimationNames_,zonePausedAnimationEids_);
 }
 bool EditorUI::loadZoneAnimationExclusions(std::string& error){
- zoneAnimationExclusionText_[0]='\0';
+ zoneAnimationExclusionText_[0]='\\0';zoneAnimationPauseText_[0]='\\0';
  if(nsfPath_.empty())return true;
- const auto dataDirectory=std::filesystem::current_path()/"data";
- const auto exclusionFile=dataDirectory/(nsfPath_.stem().string()+"-excludedanims.txt");
- std::error_code ec;
+ const auto exclusionFile=std::filesystem::current_path()/"data"/(nsfPath_.stem().string()+"-excludedanims.txt");std::error_code ec;
  if(!std::filesystem::is_regular_file(exclusionFile,ec)){rebuildZoneAnimationExclusions();return true;}
- std::ifstream input(exclusionFile,std::ios::binary);
- if(!input){error="could not open "+exclusionFile.string();return false;}
- std::string contents((std::istreambuf_iterator<char>(input)),std::istreambuf_iterator<char>());
- if(input.bad()){error="failed while reading "+exclusionFile.string();return false;}
+ std::ifstream input(exclusionFile,std::ios::binary);if(!input){error="could not open "+exclusionFile.string();return false;}
+ std::string contents((std::istreambuf_iterator<char>(input)),std::istreambuf_iterator<char>());if(input.bad()){error="failed while reading "+exclusionFile.string();return false;}
  const std::string legacyHeader="CRASHEDIT_ZONE_ANIMATION_EXCLUSIONS 1";
  if(contents.rfind(legacyHeader,0)==0){
   std::istringstream legacy(contents.substr(legacyHeader.size()));std::string token,converted;
-  while(legacy>>token){
-   if(!token.empty()&&token[0]=='#'){std::string rest;std::getline(legacy,rest);continue;}
-   try{std::size_t consumed=0;const auto value=std::stoull(token,&consumed,16);if(consumed!=token.size()||value>0xffffffffULL||!Crash::isValidEid(static_cast<std::uint32_t>(value)))continue;converted+=Crash::eidToEName(static_cast<std::uint32_t>(value));converted+='\n';}catch(const std::exception&){}
-  }
+  while(legacy>>token){if(!token.empty()&&token[0]=='#'){std::string rest;std::getline(legacy,rest);continue;}try{std::size_t consumed=0;const auto value=std::stoull(token,&consumed,16);if(consumed!=token.size()||value>0xffffffffULL||!Crash::isValidEid(static_cast<std::uint32_t>(value)))continue;converted+=Crash::eidToEName(static_cast<std::uint32_t>(value));converted+='\\n';}catch(const std::exception&){}}
   contents=std::move(converted);
  }
- if(contents.size()>=sizeof(zoneAnimationExclusionText_)){error="exclusion text is too large for the editor buffer ("+std::to_string(contents.size())+" bytes).";return false;}
- std::memcpy(zoneAnimationExclusionText_,contents.data(),contents.size());zoneAnimationExclusionText_[contents.size()]='\0';rebuildZoneAnimationExclusions();return true;
+ std::string excludeText,pauseText;enum class Section{Legacy,Exclude,Pause};Section section=Section::Legacy;std::istringstream lines(contents);std::string line;
+ while(std::getline(lines,line)){
+  const auto first=line.find_first_not_of(" \\t\\r");if(first==std::string::npos)continue;const auto last=line.find_last_not_of(" \\t\\r");const std::string trimmed=line.substr(first,last-first+1U);
+  if(trimmed=="[Exclude]"){section=Section::Exclude;continue;}if(trimmed=="[Pause]"){section=Section::Pause;continue;}
+  if(trimmed.size()>2&&trimmed.front()=='['&&trimmed.back()==']'){section=Section::Exclude;continue;}
+  if(section==Section::Pause){pauseText+=line+'\\n';}else{excludeText+=line+'\\n';}
+ }
+ if(excludeText.size()>=sizeof(zoneAnimationExclusionText_)||pauseText.size()>=sizeof(zoneAnimationPauseText_)){error="animation list text is too large for the editor buffers.";return false;}
+ std::memcpy(zoneAnimationExclusionText_,excludeText.data(),excludeText.size());zoneAnimationExclusionText_[excludeText.size()]='\\0';
+ std::memcpy(zoneAnimationPauseText_,pauseText.data(),pauseText.size());zoneAnimationPauseText_[pauseText.size()]='\\0';rebuildZoneAnimationExclusions();return true;
 }
 bool EditorUI::saveZoneAnimationExclusions(){
- if(!nsfValid_||nsfPath_.empty()){status_="Open a level before saving animation exclusions.";return false;}
+ if(!nsfValid_||nsfPath_.empty()){status_="Open a level before saving animation lists.";return false;}
  const auto dataDirectory=std::filesystem::current_path()/"data";const auto exclusionFile=dataDirectory/(nsfPath_.stem().string()+"-excludedanims.txt");const auto temporaryFile=std::filesystem::path(exclusionFile.string()+".tmp");
  std::error_code ec;std::filesystem::create_directories(dataDirectory,ec);if(ec){status_="Could not create data directory: "+ec.message();return false;}
  std::ofstream output(temporaryFile,std::ios::binary|std::ios::trunc);bool saved=static_cast<bool>(output);
- if(saved){output.write(zoneAnimationExclusionText_,static_cast<std::streamsize>(std::strlen(zoneAnimationExclusionText_)));output.flush();saved=static_cast<bool>(output);output.close();}
+ if(saved){output<<"[Exclude]\\n"<<zoneAnimationExclusionText_;if(std::strlen(zoneAnimationExclusionText_)>0&&zoneAnimationExclusionText_[std::strlen(zoneAnimationExclusionText_)-1]!='\\n')output<<'\\n';output<<"\\n[Pause]\\n"<<zoneAnimationPauseText_;if(std::strlen(zoneAnimationPauseText_)>0&&zoneAnimationPauseText_[std::strlen(zoneAnimationPauseText_)-1]!='\\n')output<<'\\n';output.flush();saved=static_cast<bool>(output);output.close();}
  if(saved){
 #ifdef _WIN32
   saved=MoveFileExW(temporaryFile.c_str(),exclusionFile.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
@@ -737,23 +737,23 @@ bool EditorUI::saveZoneAnimationExclusions(){
 #endif
  }
  if(!saved){std::error_code cleanupError;std::filesystem::remove(temporaryFile,cleanupError);}
- status_=saved?"Saved Zone animation exclusions: "+exclusionFile.filename().string():"Could not save Zone animation exclusions: "+exclusionFile.string();if(saved)Diagnostics::log(DiagnosticLevel::Info,status_);else Diagnostics::log(DiagnosticLevel::Error,status_);return saved;
+ status_=saved?"Saved Zone animation lists: "+exclusionFile.filename().string():"Could not save Zone animation lists: "+exclusionFile.string();if(saved)Diagnostics::log(DiagnosticLevel::Info,status_);else Diagnostics::log(DiagnosticLevel::Error,status_);return saved;
 }
 void EditorUI::drawZoneDetails(){
  if(ImGuiWindow*hierarchy=ImGui::FindWindowByName("Resource Hierarchy"))if(hierarchy->DockNode)ImGui::SetNextWindowDockID(hierarchy->DockNode->ID,ImGuiCond_FirstUseEver);
  if(!ImGui::Begin("Zone Details")){ImGui::End();return;}
- if(!nsfValid_){ImGui::TextDisabled("Open an NSF level to configure Zone animation exclusions.");ImGui::End();return;}
- ImGui::TextUnformatted("Animation Exclusions");
- ImGui::TextWrapped("Enter animation names to exclude from Zone playback, one per line. Names are case-sensitive; lines beginning with # are comments.");
- ImGui::Checkbox("Hide excluded animations",&zoneAnimationExclusionsHide_);
- ImGui::SetItemTooltip("Enabled: excluded animations are not rendered. Disabled: excluded animations are rendered but frozen on their first frame.");
+ if(!nsfValid_){ImGui::TextDisabled("Open an NSF level to configure Zone animation lists.");ImGui::End();return;}
+ ImGui::TextUnformatted("Zone Animation Lists");
+ ImGui::TextWrapped("Use separate lists for animations to freeze at their first frame and animations to fully exclude from the Zone Viewer. Names are case-sensitive; one per line.");
+ ImGui::Checkbox("Hide excluded animations",&zoneAnimationExclusionsHide_);ImGui::SetItemTooltip("When enabled, entries in Exclude are not rendered. When disabled, they remain visible frozen on their first frame.");
  ImGui::Spacing();
- if(ImGui::Button("Load")){std::string error;if(loadZoneAnimationExclusions(error))status_="Loaded Zone animation exclusions for "+nsfPath_.stem().string()+".";else{status_="Could not load Zone animation exclusions: "+error;Diagnostics::log(DiagnosticLevel::Warning,status_);}}
- ImGui::SameLine();if(ImGui::Button("Save"))saveZoneAnimationExclusions();
- ImGui::Separator();
- if(ImGui::InputTextMultiline("##ZoneAnimationExclusionText",zoneAnimationExclusionText_,sizeof(zoneAnimationExclusionText_),ImVec2(-FLT_MIN,220.0f)))rebuildZoneAnimationExclusions();
- ImGui::TextDisabled("%zu animation name(s) excluded",zoneExcludedAnimationNames_.size());ImGui::Separator();
- const auto sidecar=std::filesystem::current_path()/"data"/(nsfPath_.stem().string()+"-excludedanims.txt");ImGui::TextDisabled("Sidecar: %s",sidecar.string().c_str());ImGui::End();
+ if(ImGui::Button("Load")){std::string error;if(loadZoneAnimationExclusions(error))status_="Loaded Zone animation lists for "+nsfPath_.stem().string()+".";else{status_="Could not load Zone animation lists: "+error;Diagnostics::log(DiagnosticLevel::Warning,status_);}}
+ ImGui::SameLine();if(ImGui::Button("Save"))saveZoneAnimationExclusions();ImGui::Separator();
+ ImGui::Text("Paused animations (%zu)",zonePausedAnimationNames_.size());
+ if(ImGui::InputTextMultiline("##ZoneAnimationPauseText",zoneAnimationPauseText_,sizeof(zoneAnimationPauseText_),ImVec2(-FLT_MIN,150.0f)))rebuildZoneAnimationExclusions();
+ ImGui::Spacing();ImGui::Text("Excluded animations (%zu)",zoneExcludedAnimationNames_.size());
+ if(ImGui::InputTextMultiline("##ZoneAnimationExcludeText",zoneAnimationExclusionText_,sizeof(zoneAnimationExclusionText_),ImVec2(-FLT_MIN,150.0f)))rebuildZoneAnimationExclusions();
+ ImGui::Separator();const auto sidecar=std::filesystem::current_path()/"data"/(nsfPath_.stem().string()+"-excludedanims.txt");ImGui::TextDisabled("Sidecar: %s",sidecar.string().c_str());ImGui::End();
 }
 void EditorUI::undo(){if(historyCursor_>0)restoreHistoryState(historyCursor_-1U);}
 void EditorUI::redo(){if(historyCursor_+1U<historyLabels_.size())restoreHistoryState(historyCursor_+1U);}
@@ -1864,12 +1864,12 @@ void EditorUI::drawViewport(){
      const bool fixedEntityAnimationFrame=entity.goolType==9;
      const std::size_t fixedEntityFrame=entity.subtype==33?0U:6U;
      const double entityPlaybackFrame=zoneAnimationPlaybackFrame_*(animationHalfSpeed?0.5:1.0);
-     const double poseFramePosition=animationExcluded?0.0:(fixedEntityAnimationFrame?double(fixedEntityFrame):entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0));
-     const std::size_t frameIndex=animationExcluded?0U:(fixedEntityAnimationFrame?std::min<std::size_t>(fixedEntityFrame,animation.frames.size()-1U):static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size());
+     const bool animationPaused=std::find(zonePausedAnimationEids_.begin(),zonePausedAnimationEids_.end(),animationEntry->eid)!=zonePausedAnimationEids_.end()||std::find(zonePausedAnimationNames_.begin(),zonePausedAnimationNames_.end(),visualName)!=zonePausedAnimationNames_.end()||std::find(zonePausedAnimationNames_.begin(),zonePausedAnimationNames_.end(),actualAnimationName)!=zonePausedAnimationNames_.end();\n     const double poseFramePosition=(animationExcluded||animationPaused)?0.0:(fixedEntityAnimationFrame?double(fixedEntityFrame):entityPlaybackFrame+(zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&!animationHalfSpeed?0.5:0.0));
+     const std::size_t frameIndex=(animationExcluded||animationPaused)?0U:(fixedEntityAnimationFrame?std::min<std::size_t>(fixedEntityFrame,animation.frames.size()-1U):static_cast<std::size_t>(std::max(0.0,std::floor(poseFramePosition)))%animation.frames.size());
      const auto&frame=animation.frames[frameIndex];
      const double interpolationFraction=poseFramePosition-std::floor(poseFramePosition);
      const Crash::NsfAnimationFrame*nextFrame=nullptr;
-     if(!animationExcluded&&!fixedEntityAnimationFrame&&zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
+     if(!animationExcluded&&!animationPaused&&!fixedEntityAnimationFrame&&zoneAnimationInterpolate_&&zoneAnimationsPlaying_&&interpolationFraction>0.0&&animation.frames.size()>1U){
       const auto&candidate=animation.frames[(frameIndex+1U)%animation.frames.size()];
       const std::uint32_t candidateModelEid=animation.isCrash3?candidate.linkedModelEid:candidate.modelEid;
       const std::uint32_t frameModelEid=animation.isCrash3?frame.linkedModelEid:frame.modelEid;
