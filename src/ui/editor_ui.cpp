@@ -6871,7 +6871,6 @@ void EditorUI::drawCameraInspector(){
  auto verifyDrawlistIntegrity=[&](){
   const auto*a=findCameraProperty(entity,0x13BU);const auto*b=findCameraProperty(entity,0x13CU);
   bool warning=false;std::vector<std::string>issues;
-  if((a==nullptr)!=(b==nullptr)){warning=true;issues.push_back("Draw List A and Draw List B must either both be present or both be absent.");}
   if(!a&&!b){Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Drawlist integrity: no drawlists are present.");return;}
   for(const auto*property:{a,b}){
    if(!property)continue;
@@ -6895,7 +6894,6 @@ void EditorUI::drawCameraInspector(){
  auto verifyLoadlistIntegrity=[&](){
   const auto*a=findCameraProperty(entity,0x208U);const auto*b=findCameraProperty(entity,0x209U);
   bool warning=false;std::vector<std::string>issues;
-  if((a==nullptr)!=(b==nullptr)){warning=true;issues.push_back("Load List A and Load List B must either both be present or both be absent.");}
   if(!a&&!b){Diagnostics::log(DiagnosticLevel::Info,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist integrity: no loadlists are present.");return;}
   for(const auto*property:{a,b}){
    if(!property)continue;
@@ -6907,8 +6905,7 @@ void EditorUI::drawCameraInspector(){
    if(property->hasMetaValues&&property->metaValues.size()!=property->rowValueCounts.size()){warning=true;issues.push_back("A loadlist's row metadata count is inconsistent.");}
    for(const auto value:property->intValues){
     const auto eid=static_cast<std::uint32_t>(value);
-    if(!Crash::isValidEid(eid)){warning=true;issues.push_back("Loadlist contains a value that is not a valid EID: 0x"+[&](){std::ostringstream s;s<<std::hex<<std::uppercase<<eid;return s.str();}()+".");}
-    else if(nsf_.findEntriesByEid(eid).empty()){warning=true;issues.push_back("Loadlist EID "+Crash::eidToEName(eid)+" has no matching resource in this NSF.");}
+    if(Crash::isValidEid(eid)&&nsf_.findEntriesByEid(eid).empty()){warning=true;issues.push_back("Loadlist EID "+Crash::eidToEName(eid)+" has no matching resource in this NSF.");}
    }
   }
   std::string message="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist integrity: ";
@@ -6945,7 +6942,7 @@ void EditorUI::drawCameraInspector(){
    const auto level=(rowMissing||rowInvalid)?DiagnosticLevel::Warning:DiagnosticLevel::Info;
    Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" payload for "+position+": List A "+std::to_string(countA)+", List B "+std::to_string(countB)+", "+std::to_string(countA+countB)+" listed item(s); "+std::to_string(rowResolved)+" resolved EID reference(s) / "+std::to_string(rowResolvedResources)+" resource match(es), "+std::to_string(rowMissing)+" missing EID target(s), "+std::to_string(rowInvalid)+" non-EID value(s).");
   }
-  const auto level=(missing||invalid)?DiagnosticLevel::Warning:DiagnosticLevel::Info;
+  const auto level=missing?DiagnosticLevel::Warning:DiagnosticLevel::Info;
   Diagnostics::log(level,"Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" Loadlist payload total: "+std::to_string(total)+" item(s), "+std::to_string(validEids)+" valid EID(s), "+std::to_string(resolved)+" resolved EID reference(s) / "+std::to_string(resolvedResources)+" resource match(es), "+std::to_string(missing)+" missing target(s), "+std::to_string(invalid)+" non-EID value(s).");
  };
  if(ImGui::BeginTabBar("CameraInspectorSections")){
