@@ -42,7 +42,7 @@ CrashEdit-VC's decoded NsfEntitySetting stores:
 - valueA: low byte.
 - valueB: upper byte (raw shifted right by 8).
 
-Therefore using valueB as the visual-map offset for Type 9 / Subtype 32 is incorrect: a full 0x0100 bonus selector becomes 1, producing the wrong map key rather than 288. The Zone Viewer selector now uses raw (the full setting) for Type 9 / Subtype 32 and 33 map offsets, following RE's lookup semantics. This is the targeted fix for the 1l_eZ / S000000E.NSF El1eV-versus-El2eV case; verify it in the native viewer before considering the milestone user-confirmed.
+Therefore using valueB as the visual-map offset for Type 9 / Subtype 32 is incorrect: a full 0x0100 bonus selector becomes 1, producing the wrong map key rather than 288. The Zone Viewer selector now uses raw (the full setting) for Type 9 / Subtype 32 and 33 map offsets, following RE's lookup semantics. This is the targeted fix for `obj_elevator_catch#423_129` in `1l_eZ` / `S000000E.NSF`, which was incorrectly showing El1eV instead of El2eV. This is distinct from `obj_bonus_guard` (Type 9 / Subtype 39), which is in a different Zone and already renders El2eV correctly.
 
 ## Pickup sprites and world anchors
 
