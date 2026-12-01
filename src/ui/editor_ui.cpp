@@ -226,9 +226,11 @@ static const char* zoneEntityVisualNameForEntity(const Crash::NsfEntity& entity)
  if(entity.goolType==9&&entity.subtype==6&&entity.settings.size()==8U)
   visualSubtype+=entity.settings[4].valueB;
  else if(entity.goolType==9&&entity.subtype==32&&entity.settings.size()==2U)
-  visualSubtype+=entity.settings[1].valueB==0?entity.settings[0].valueB:entity.settings[1].valueB;
+  // CrashEdit-RE uses the full 16-bit Setting.Value here (e.g. 0x0100 for bonus),
+  // not ValueB alone (the high byte), which would collapse 0x0100 to subtype + 1.
+  visualSubtype+=static_cast<std::int32_t>(entity.settings[1].raw==0U?entity.settings[0].raw:entity.settings[1].raw);
  else if(entity.goolType==9&&entity.subtype==33&&entity.settings.size()==2U)
-  visualSubtype+=entity.settings[1].valueB;
+  visualSubtype+=static_cast<std::int32_t>(entity.settings[1].raw);
  return zoneEntityVisualName(entity.goolType,visualSubtype);
 }
 static void usePremultipliedAnimationImageBlend(const ImDrawList*,const ImDrawCmd*){GL::BlendFunc(1U,0x0303U);}
@@ -2035,7 +2037,7 @@ void EditorUI::drawViewport(){
      const auto&pickupEntity=pickupData.entities[pi];
      if(!pickupEntity.hasGoolType||!pickupEntity.hasSubtype||pickupEntity.goolType!=3||pickupEntity.positions.empty()||(pickupEntity.subtype!=5&&pickupEntity.subtype!=6&&pickupEntity.subtype!=16))continue;
      const auto&pickupPosition=pickupEntity.positions.front();
-     const V3 pickupWorld{pickupZoneOrigin.x+float(pickupPosition.x)/100.0f,pickupZoneOrigin.y+float(pickupPosition.y)/100.0f+0.5f,pickupZoneOrigin.z+float(pickupPosition.z)/100.0f};
+     const V3 pickupWorld{pickupZoneOrigin.x+float(pickupPosition.x)/100.0f,pickupZoneOrigin.y+float(pickupPosition.y)/100.0f,pickupZoneOrigin.z+float(pickupPosition.z)/100.0f};
      wumpaFruitMarkers.push_back({project(pickupWorld),pickupEntity.subtype});
     }
    }
