@@ -2444,7 +2444,8 @@ void EditorUI::drawViewport(){
    if(visibleHeight<=0.0f)continue;
    const ImVec2 clipMin(textPos.x-4.0f,textPos.y-3.0f),clipMax(textPos.x+wrapWidth+4.0f,textPos.y+visibleHeight+3.0f);
    dl->PushClipRect(clipMin,clipMax,true);
-   dl->AddRectFilled(clipMin,ImVec2(clipMax.x,std::min(clipMax.y,textPos.y+visibleHeight+3.0f)),IM_COL32(0,0,0,230));
+   const float backgroundRight=std::min(clipMax.x,textPos.x+std::min(textSize.x,wrapWidth)+4.0f);
+   dl->AddRectFilled(clipMin,ImVec2(backgroundRight,std::min(clipMax.y,textPos.y+visibleHeight+3.0f)),IM_COL32(0,0,0,230));
    dl->AddText(ImGui::GetFont(),labelFontSize,textPos,IM_COL32(80,255,110,255),entityLabel.second.c_str(),nullptr,wrapWidth);
    dl->PopClipRect();
   }
