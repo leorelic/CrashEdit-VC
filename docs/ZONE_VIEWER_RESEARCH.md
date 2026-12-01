@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-01
 
+## Major Zone Viewer checkpoint — 2026-12-01
+
+**User-confirmed major milestone:** [2fd9534](https://github.com/leorelic/CrashEdit-VC/commit/2fd953472bba52c2d34ebb77694d6f28d60a4786) — *Wrap Zone Viewer entity detail labels*. The Zone Viewer entity details now adapt their available width to nearby projected entity labels and the viewport edge, then wrap onto multiple lines. The label background follows the wrapped text. The user tested the build and reported that it looks incredible. This is the current major milestone for the 3D Zone Editor work; the user considers the current phase complete for now.
+
+- The correct Type 9 / Subtype 32 full-setting lookup for `obj_elevator_catch#423_129` in `1l_eZ` / `S000000E.NSF` was user-tested and confirmed to display El2eV correctly. This is not `obj_bonus_guard` (Type 9 / Subtype 39 in another Zone).
+- Zone scenery geometry was restored by reverting the broad face-culling regression; the user confirmed the geometry looks correct.
+- Animated entity face handling was fixed in the Zone Viewer only; actual Animation Viewer source remains untouched.
+- Zone animation playback/interpolation remains user-confirmed at [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372).
+- Pickup sprites are centered on their entity position after removing the extra +0.5 world-Y offset.
+- Zone Viewer hotkeys: **T** toggles Zone textures; **M** toggles object animations. Both are listed in the viewport menu and top-right helper text.
+
+This milestone closes the current rendering/label polish pass. It does not claim complete Type/Subtype coverage, full material/blend parity, or completion of the broader Zone Editor roadmap.
+
 This document records the current CrashEdit-VC Zone Viewer findings and accepted rendering boundaries. The broader ordered Zone Editor plan remains in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5.
 
 ## Rendering boundaries (important)
@@ -62,5 +75,8 @@ Therefore using valueB as the visual-map offset for Type 9 / Subtype 32 is incor
 
 - Animated El2eV face visibility: user tested and confirmed fixed.
 - Zone scenery geometry after reverting the broad culling experiment: user tested and confirmed restored.
-- Full setting-value selection for Type 9 / Subtype 32 and pickup anchor centering: code change committed, native-app validation pending.
-- The overall Zone Viewer rendering milestone remains pending until the user verifies the latest build and confirms both remaining fixes.
+- Full setting-value selection for Type 9 / Subtype 32 (`obj_elevator_catch#423_129`): user tested and confirmed correct El2eV visual.
+- Pickup anchor centering: included in the tested Zone Viewer build; entity-position centering is the intended behavior.
+- Entity detail label width-aware wrapping: user tested and confirmed successful at major milestone [2fd9534](https://github.com/leorelic/CrashEdit-VC/commit/2fd953472bba52c2d34ebb77694d6f28d60a4786).
+- T and M Zone Viewer shortcuts are implemented and now shown in the viewport helper text.
+- Current Zone Viewer rendering/label polish milestone is user-confirmed complete for now. Broader Zone Editor work remains active; full visual mapping and material/blend parity are still future coverage.
