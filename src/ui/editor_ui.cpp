@@ -2440,6 +2440,8 @@ void EditorUI::drawViewport(){
   "W / A / S / D - Move camera relative to view",
   "Shift + W / A / S / D - Move camera along world axes",
   "R - Reset camera",
+  "T - Toggle Zone textures",
+  "M - Toggle object animations",
   "Top-left button - Viewport settings"
  };
  ImDrawList*toolbarDraw=ImGui::GetWindowDrawList();
