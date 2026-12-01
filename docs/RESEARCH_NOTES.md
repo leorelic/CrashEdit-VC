@@ -927,3 +927,13 @@ Commit [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79e
 1. Define which entity visual animations should autoplay and which should remain static/paused by default; encode this per visual/entity rule rather than using one global autoplay behavior.
 2. Improve the Zone entity detail text/label layout. Prevent adjacent entities' labels from overlapping or visually merging, and ensure the displayed identity is accurate (Type/Subtype/GOOL identity rather than conflated EID values).
 3. Validate representative animated, intentionally static, fixed-frame, and settings-dependent entities against CrashEdit-RE and in-app behavior before expanding the mapping.
+
+## Zone Viewer animated-face projection: near-plane mismatch — 2026-12-01
+
+**Finding / fix:** [91e3a42](https://github.com/leorelic/CrashEdit-VC/commit/91e3a42c3c2952eec98ff56de63afc4c15b4b781) changes the Zone animation near clipping depth to **0.06**. In this path, the projection function rejects depths at or below **0.05** and returns the sentinel screen coordinate **(-100000, -100000)**. Previously, near-plane intersections generated at exactly 0.05 could therefore be converted into invalid top-left coordinates, plausibly causing animated polygons to streak/spill when the camera moved.
+
+- The prior screen-space viewport clipping change [73ac5c3](https://github.com/leorelic/CrashEdit-VC/commit/73ac5c33f9638c8f562d07e0cc20ae283de2dd39) did not fix the user's reproduction; this follow-up addresses the earlier projection/clipping boundary directly.
+- User feedback after [91e3a42]: the problem does not seem to happen anymore. Extensive testing remains requested, so validation status is **initially promising, not fully confirmed**.
+- Scope: Zone Viewer animated-face clipping only. Keep the dedicated Animation Viewer source and static scenery/geometry rendering untouched.
+- Test coverage to complete: reproduce the original zoomed-in camera movement; orbit/move around animated objects; test viewport edges and varying zoom; verify no sentinel-coordinate spikes or scenery regressions.
+
