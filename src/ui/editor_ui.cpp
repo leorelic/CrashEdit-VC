@@ -745,7 +745,6 @@ void EditorUI::drawZoneDetails(){
  if(!nsfValid_){ImGui::TextDisabled("Open an NSF level to configure Zone animation lists.");ImGui::End();return;}
  ImGui::TextUnformatted("Zone Animation Lists");
  ImGui::TextWrapped("Use separate lists for animations to freeze at their first frame and animations to fully exclude from the Zone Viewer. Names are case-sensitive; one per line.");
- ImGui::Checkbox("Hide excluded animations",&zoneAnimationExclusionsHide_);ImGui::SetItemTooltip("When enabled, entries in Exclude are not rendered. When disabled, they remain visible frozen on their first frame.");
  ImGui::Spacing();
  if(ImGui::Button("Load")){std::string error;if(loadZoneAnimationExclusions(error))status_="Loaded Zone animation lists for "+nsfPath_.stem().string()+".";else{status_="Could not load Zone animation lists: "+error;Diagnostics::log(DiagnosticLevel::Warning,status_);}}
  ImGui::SameLine();if(ImGui::Button("Save"))saveZoneAnimationExclusions();ImGui::Separator();
@@ -1848,7 +1847,7 @@ void EditorUI::drawViewport(){
      if(!animationEntry)continue;
      const std::string actualAnimationName=Crash::eidToEName(animationEntry->eid);
      const bool animationExcluded=std::find(zoneExcludedAnimationEids_.begin(),zoneExcludedAnimationEids_.end(),animationEntry->eid)!=zoneExcludedAnimationEids_.end()||std::find(zoneExcludedAnimationNames_.begin(),zoneExcludedAnimationNames_.end(),visualName)!=zoneExcludedAnimationNames_.end()||std::find(zoneExcludedAnimationNames_.begin(),zoneExcludedAnimationNames_.end(),actualAnimationName)!=zoneExcludedAnimationNames_.end();
-     if(animationExcluded&&zoneAnimationExclusionsHide_)continue;
+     if(animationExcluded)continue;
      const auto&animation=animationEntry->animation;
      bool animationHalfSpeed=false;
      for(const auto&goolChunk:nsf_.chunks()){
@@ -2422,7 +2421,33 @@ void EditorUI::drawViewport(){
    const ImVec2 imageMin(p.x-width*0.5f,p.y-height*0.5f),imageMax(p.x+width*0.5f,p.y+height*0.5f);
    dl->AddImage((ImTextureID)(std::intptr_t)texture,imageMin,imageMax,ImVec2(0,0),ImVec2(1,1));
   }
-  for(const auto&entityLabel:entityLabels){const auto&p=entityLabel.first;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;const float labelFontSize=ImGui::GetFontSize()*1.15f;const ImVec2 textPos(p.x+8.0f,p.y-10.0f);float wrapWidth=std::max(24.0f,canvasMax.x-textPos.x-8.0f);for(const auto&otherLabel:entityLabels){const auto&other=otherLabel.first;if(&otherLabel==&entityLabel||other.depth<=0.05f||other.x<=p.x||std::abs(other.y-p.y)>labelFontSize*2.0f)continue;wrapWidth=std::min(wrapWidth,std::max(24.0f,other.x-textPos.x-12.0f));}const ImVec2 textSize=ImGui::GetFont()->CalcTextSizeA(labelFontSize,wrapWidth,wrapWidth,entityLabel.second.c_str());dl->AddRectFilled(ImVec2(textPos.x-4.0f,textPos.y-3.0f),ImVec2(textPos.x+textSize.x+4.0f,textPos.y+textSize.y+3.0f),IM_COL32(0,0,0,230));dl->AddText(ImGui::GetFont(),labelFontSize,textPos,IM_COL32(80,255,110,255),entityLabel.second.c_str(),nullptr,wrapWidth);}
+  for(const auto&entityLabel:entityLabels){
+   const auto&p=entityLabel.first;
+   if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;
+   const float labelFontSize=ImGui::GetFontSize()*1.15f;
+   const ImVec2 textPos(p.x+8.0f,p.y-10.0f);
+   float wrapWidth=std::max(24.0f,canvasMax.x-textPos.x-8.0f);
+   float clipBottom=canvasMax.y;
+   for(const auto&otherLabel:entityLabels){
+    const auto&other=otherLabel.first;
+    if(&otherLabel==&entityLabel||other.depth<=0.05f)continue;
+    if(other.x>p.x&&std::abs(other.y-p.y)<=labelFontSize*2.0f)
+     wrapWidth=std::min(wrapWidth,std::max(24.0f,other.x-textPos.x-12.0f));
+    // Keep a label from extending down across the next entity marker in its
+    // immediate column. The text is clipped, not allowed to cover that entity.
+    if(other.y>textPos.y+labelFontSize&&other.x>=p.x-24.0f&&other.x<=textPos.x+wrapWidth+24.0f)
+     clipBottom=std::min(clipBottom,other.y-7.0f);
+   }
+   wrapWidth=std::max(24.0f,wrapWidth);
+   const ImVec2 textSize=ImGui::GetFont()->CalcTextSizeA(labelFontSize,wrapWidth,wrapWidth,entityLabel.second.c_str());
+   const float visibleHeight=std::max(0.0f,std::min(textSize.y,clipBottom-textPos.y));
+   if(visibleHeight<=0.0f)continue;
+   const ImVec2 clipMin(textPos.x-4.0f,textPos.y-3.0f),clipMax(textPos.x+wrapWidth+4.0f,textPos.y+visibleHeight+3.0f);
+   dl->PushClipRect(clipMin,clipMax,true);
+   dl->AddRectFilled(clipMin,ImVec2(clipMax.x,std::min(clipMax.y,textPos.y+visibleHeight+3.0f)),IM_COL32(0,0,0,230));
+   dl->AddText(ImGui::GetFont(),labelFontSize,textPos,IM_COL32(80,255,110,255),entityLabel.second.c_str(),nullptr,wrapWidth);
+   dl->PopClipRect();
+  }
   char stats[384];std::snprintf(stats,sizeof(stats),"Scenery: %zu | Vertices: %zu | Faces: %zu | Textured: %zu | TPAG OK: %zu | Missing: %zu | Distance: %.2f",sceneryCount,vertexCount,faceCount,texturedFaceCount,resolvedTexturePageCount,missingTexturePageCount,sceneDistance_);
   char performanceStats[384];std::snprintf(performanceStats,sizeof(performanceStats),"CPU scene build: %.2f ms | GPU submit (CPU): %.2f ms | Draw calls: %zu | Upload: %.1f KiB | Texture cache: %zu (%.2f MiB)",rendererDiagnostics.sceneBuildMs,rendererDiagnostics.gpuSubmitCpuMs,rendererDiagnostics.gpuDrawCalls,double(rendererDiagnostics.gpuUploadBytes)/1024.0,rendererDiagnostics.cachedTextureCount,double(rendererDiagnostics.cachedTextureBytes)/(1024.0*1024.0));
   const char* resourceLabel=zoneEntry?Crash::eidToEName(zoneEntry->eid).c_str():(sceneryEntry?Crash::eidToEName(sceneryEntry->eid).c_str():"No scenery selected");
