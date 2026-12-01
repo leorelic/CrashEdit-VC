@@ -2113,6 +2113,8 @@ void EditorUI::drawViewport(){
   }
   if(editorPreferences.softwareRendering){
    for(const auto&f:faces){
+    const float signedArea=(f.p[1].x-f.p[0].x)*(f.p[2].y-f.p[0].y)-(f.p[1].y-f.p[0].y)*(f.p[2].x-f.p[0].x);
+    if(!f.noCull&&signedArea>=0.0f)continue;
     const int subdivisions=2;
     auto point=[&](float a,float b,float c){return ImVec2(f.p[0].x*a+f.p[1].x*b+f.p[2].x*c,f.p[0].y*a+f.p[1].y*b+f.p[2].y*c);};
     for(int i=0;i<subdivisions;++i)for(int j=0;j<subdivisions-i;++j){
@@ -2316,7 +2318,7 @@ void EditorUI::drawViewport(){
       constexpr float nearPlane=0.05f,farPlane=200.0f;
       const float clipZ=((farPlane+nearPlane)/(farPlane-nearPlane))*depth-(2.0f*farPlane*nearPlane)/(farPlane-nearPlane);
       auto channel=[](ImU32 c,int shift){return float((c>>shift)&255U)/255.0f;};
-      return GpuVertex{x*depth,y*depth,clipZ,depth,channel(color,IM_COL32_R_SHIFT),channel(color,IM_COL32_G_SHIFT),channel(color,IM_COL32_B_SHIFT),channel(color,IM_COL32_A_SHIFT),0.0f,0.0f};
+      return GpuVertex{x*depth,y*depth,clipZ,depth,channel(color,IM_COL32_R_SHIFT),channel(color,IM_COL32_G_SHIFT),channel(color,IM_COL32_B_SHIFT),channel(color,IM_COL32_A_SHIFT),0.0f,0.0f,1.0f};
      };
      auto addGuideTriangle=[&](const GpuVertex&a,const GpuVertex&b,const GpuVertex&c){guideVertices.push_back(a);guideVertices.push_back(b);guideVertices.push_back(c);};
      for(const auto&line:overlaySegments){
@@ -2341,6 +2343,7 @@ void EditorUI::drawViewport(){
       }
      }
      if(!guideVertices.empty()){
+      GL::Uniform1i(cullModeLocation,0);
       GL::DepthFunc(0x0203U);
       GL::DepthMask(0);
       GL::BlendEquation(0x8006U);
@@ -2409,7 +2412,7 @@ void EditorUI::drawViewport(){
   }
   for(const auto&pickup:wumpaFruitMarkers){
    const auto&p=pickup.p;if(p.depth<=0.05f||p.x<canvasMin.x||p.x>canvasMax.x||p.y<canvasMin.y||p.y>canvasMax.y)continue;
-   const bool apple=pickup.subtype==16;const float base=std::clamp((apple?50.0f:130.0f)/std::max(0.25f,p.depth),apple?16.0f:34.0f,apple?42.0f:76.0f);
+   const bool apple=pickup.subtype==16;
    const float pickupFocal=canvasSize.y*0.5f/std::tan(0.785398163f*0.5f);
    const float width=(apple?0.675f:1.8f)*pickupFocal/p.depth;
    const float height=(apple?0.84375f:1.125f)*pickupFocal/p.depth;const unsigned int texture=apple?appleTexture:(pickup.subtype==5?lifeTexture:maskTexture);
