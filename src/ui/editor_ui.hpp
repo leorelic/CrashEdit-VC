@@ -66,6 +66,9 @@ private:
  unsigned int animationDockId_=0;
  int animationViewerChunk_=-1,animationViewerEntry_=-1,animationFrame_=0;
  int animationCameraEntryEid_=-1;
+ std::array<std::array<char,16384>,4> cameraListText_{};
+ int cameraListChunk_=-1,cameraListEntry_=-1,cameraListEntity_=-1;
+ std::array<bool,4> cameraListBufferReady_{};
  bool animationPlaying_=false,animationCameraInitialized_=false,animationWireframe_=false,animationInterpolate_=true,animationHalfSpeed_=false,animationCollisionViewer_=false,animationTexturesDisabled_=false,animationShowVertices_=false,animationFrameBoundsVisible_=false,animationFaceEditing_=false,animationTextureSelectorOpen_=false; int animationSelectedVertex_=-1,animationSelectedFace_=-1,animationHoveredFace_=-1; std::vector<int> animationSelectedVertices_;
  bool sceneCameraInitialized_=false,zoneTexturesDisabled_=false,zoneAnimationsDisabled_=false,zoneAnimationsPlaying_=true,zoneAnimationInterpolate_=true,zoneEntityDetailsVisible_=true; double zoneAnimationPlaybackFrame_=0.0; float zoneAnimationFrameTimer_=0.0f;
  char zoneAnimationExclusionText_[32768]{},zoneAnimationPauseText_[32768]{}; std::vector<std::string> zoneExcludedAnimationNames_,zonePausedAnimationNames_; std::vector<std::uint32_t> zoneExcludedAnimationEids_,zonePausedAnimationEids_;
