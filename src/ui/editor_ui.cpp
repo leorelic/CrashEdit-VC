@@ -6767,7 +6767,7 @@ void EditorUI::drawCameraInspector(){
   for(std::size_t targetChunkIndex=0;targetChunkIndex<nsf_.chunks().size();++targetChunkIndex){const auto&targetChunk=nsf_.chunks()[targetChunkIndex];if(targetChunk.type!=0U)continue;
    for(const auto&targetZoneEntry:targetChunk.entries){if(!targetZoneEntry.valid||targetZoneEntry.type!=7U||!targetZoneEntry.zone.decoded)continue;
     for(std::size_t targetEntityIndex=0;targetEntityIndex<targetZoneEntry.zone.entities.size();++targetEntityIndex){const auto&targetEntity=targetZoneEntry.zone.entities[targetEntityIndex];if(!targetEntity.hasId||targetEntity.id!=static_cast<std::int32_t>(objectId)||targetEntityIndex<static_cast<std::size_t>(targetZoneEntry.zone.cameraCount))continue;
-     for(std::size_t zoneIndex=0;zoneIndex<entry.zone.zones.size()&&zoneIndex<256U;++zoneIndex)if(entry.zone.zones[zoneIndex]==static_cast<std::int32_t>(targetZoneEntry.eid)){const std::uint32_t relativeEntity=static_cast<std::uint32_t>(targetEntityIndex-static_cast<std::size_t>(targetZoneEntry.zone.cameraCount));packed=static_cast<std::uint32_t>(zoneIndex)|(objectId<<8U)|(relativeEntity<<24U);return packed!=0U;}
+     for(std::size_t zoneIndex=0;zoneIndex<entry.zone.zones.size()&&zoneIndex<static_cast<std::size_t>(std::max(0,entry.zone.zoneCount))&&zoneIndex<256U;++zoneIndex)if(entry.zone.zones[zoneIndex]==static_cast<std::int32_t>(targetZoneEntry.eid)){const std::uint32_t relativeEntity=static_cast<std::uint32_t>(targetEntityIndex-static_cast<std::size_t>(targetZoneEntry.zone.cameraCount));packed=static_cast<std::uint32_t>(zoneIndex)|(objectId<<8U)|(relativeEntity<<24U);return packed!=0U;}
     }
    }
   }return false;
