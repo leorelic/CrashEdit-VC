@@ -1,0 +1,66 @@
+# Zone Viewer Research and Rendering Notes
+
+Last updated: 2026-12-01
+
+This document records the current CrashEdit-VC Zone Viewer findings and accepted rendering boundaries. The broader ordered Zone Editor plan remains in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5.
+
+## Rendering boundaries (important)
+
+The Zone Viewer displays two distinct categories:
+
+1. **Zone scenery/geometry** — the static scenery renderer and its existing material/texture behavior.
+2. **Animated entity visuals** — animation-linked Model faces selected from the Zone entity Type/Subtype and settings, then rendered in the Zone Viewer.
+
+These are not interchangeable render paths. A fix for an animated entity face must stay in the entity-animation face path and must not modify the scenery renderer.
+
+The actual Animation Viewer implementation is a reference for proven behavior only. Do not edit its source when fixing Zone Viewer rendering.
+
+## Animated entity face visibility
+
+- User-confirmed fixed in commit [593673a](https://github.com/leorelic/CrashEdit-VC/commit/593673afd4a5eaef3b54c29c37dfdc2558192ca5): El2eV now renders correctly in the Zone Viewer.
+- The Zone Viewer marks only faces submitted from entity animation models and applies Animation Viewer-compatible front/back-face handling to those faces.
+- Animation triangle flags that request no culling are respected.
+- Scenery faces retain their pre-existing two-sided rendering behavior. The earlier broad Zone face-culling experiment caused a scenery regression and was reverted; do not reintroduce it.
+- The Zone animated-face fix is isolated to the Zone Viewer. Animation Viewer source was not changed.
+
+## Type/Subtype visual selection and setting variants
+
+CrashEdit-RE's Crash 2 Zone viewer uses an authored Type/Subtype visual map, with entity-specific branches for variants. Its EntityVisual entries include fixed animation frames where appropriate.
+
+Relevant RE behavior observed in ZoneEntryViewer.RenderEntityVisual(Entity, ...) and EntityVisual.MapCrash2:
+
+- Type 9 / Subtype 32 is the elevator catch visual.
+- RE checks the full Setting.Value:
+  - If Setting[1].Value is zero, lookup Type 9 / (Subtype 32 + Setting[0].Value).
+  - Otherwise lookup Type 9 / (Subtype 32 + Setting[1].Value).
+- The authored map has Type 9 / Subtype 32 → El1eV and Type 9 / Subtype 32 + 0x0100 (decimal 288) → El2eV.
+- Type 9 / Subtype 33 (hole gate) similarly adds the full Setting[1].Value; the 0x0100 variant selects HG2bV.
+- Type 9 / Subtype 39 is explicitly the bonus guard in RE and uses El2eV; RE applies a scale from Setting[1].Value / 4096.
+
+CrashEdit-VC's decoded NsfEntitySetting stores:
+- raw: complete encoded setting value.
+- valueA: low byte.
+- valueB: upper byte (raw shifted right by 8).
+
+Therefore using valueB as the visual-map offset for Type 9 / Subtype 32 is incorrect: a full 0x0100 bonus selector becomes 1, producing the wrong map key rather than 288. The Zone Viewer selector now uses raw (the full setting) for Type 9 / Subtype 32 and 33 map offsets, following RE's lookup semantics. This is the targeted fix for the 1l_eZ / S000000E.NSF El1eV-versus-El2eV case; verify it in the native viewer before considering the milestone user-confirmed.
+
+## Pickup sprites and world anchors
+
+- The Zone Viewer currently visualizes Wumpa fruit (Apple), Life, and Mask pickups using dedicated pickup textures.
+- Pickup size is projected from a world-space size and camera depth, rather than using the earlier tiny fixed screen-space marker.
+- Pickup sprite bounds are centered around the projected entity position.
+- RE places pickup visuals at the entity's stored position. VC previously added an extra +0.5 world-unit Y offset before projection, which made the sprite float above its anchor. That offset has been removed; the entity position is now the visual center/anchor. Verify in the native viewer, including linked neighboring zones.
+
+## Zone animation playback and exclusion
+
+- Zone animation playback/interpolation is user-confirmed working at commit [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372).
+- Keep that playback behavior separate from geometry/scenery rendering.
+- The Zone-only animation exclusion list is editable and saved/loaded separately. Its mode can either hide excluded animations or keep them visible frozen at their first frame.
+- Do not change Animation Viewer source or playback behavior while addressing Zone entity visual selection/rendering.
+
+## Validation status as of 2026-12-01
+
+- Animated El2eV face visibility: user tested and confirmed fixed.
+- Zone scenery geometry after reverting the broad culling experiment: user tested and confirmed restored.
+- Full setting-value selection for Type 9 / Subtype 32 and pickup anchor centering: code change committed, native-app validation pending.
+- The overall Zone Viewer rendering milestone remains pending until the user verifies the latest build and confirms both remaining fixes.
