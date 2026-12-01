@@ -14,6 +14,7 @@ struct NsfEntityProperty {
  bool last=false, sparse=false, hasMetaValues=false, valid=false;
  std::size_t dataOffset=0, dataSize=0;
  std::vector<std::int32_t> intValues; std::vector<std::size_t> valueOffsets;
+ std::vector<std::uint16_t> rowValueCounts; std::vector<std::int16_t> metaValues;
  struct Position { std::int16_t x=0,y=0,z=0; };
  std::vector<Position> positions;
  std::string error;
@@ -204,6 +205,7 @@ public:
  void decodeZones(bool crash3Retail); void decodeGools(NsfGoolVersion version); void decodeAnimationModels(bool crash3);
  bool setEntityPropertyInt(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::size_t valueIndex,std::int32_t value);
  bool setEntityPropertyPosition(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::size_t valueIndex,std::size_t axis,std::int32_t value);
+ bool setEntityPropertyRows(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::uint8_t propertyType,const std::vector<std::vector<std::int32_t>>& rows,const std::vector<std::int16_t>& metaValues={});
  bool setGoolStateDescriptor(std::size_t chunkIndex,std::size_t entryIndex,std::size_t descriptorIndex,const NsfGoolStateDescriptor& descriptor);
  bool setGoolDataPoolWord(std::size_t chunkIndex,std::size_t entryIndex,std::size_t wordIndex,std::uint32_t value);
  bool setGoolFrameGroupEid(std::size_t chunkIndex,std::size_t entryIndex,std::size_t groupIndex,std::uint32_t eid);
