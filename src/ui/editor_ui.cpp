@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <string_view>
 #include <sstream>
+#include <stdexcept>
 #include <chrono>
 #include <ctime>
 #include <filesystem>
