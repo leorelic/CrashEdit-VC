@@ -730,7 +730,7 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
  auto target=std::find_if(properties.begin(),properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;});
  if(target==properties.end()){
   NsfEntityProperty added;added.id=static_cast<std::int16_t>(propertyId);added.rawType=propertyType;added.type=propertyType;added.elementSize=4U;added.valid=true;
-  properties.push_back(std::move(added));target=std::prev(properties.end());
+  properties.push_back(std::move(added));target=properties.end()-1;
  }else if(!target->valid||target->type!=propertyType||target->elementSize!=4U)return false;
  target->rowCount=static_cast<std::int16_t>(rows.size());target->rowValueCounts.clear();target->intValues.clear();target->valueOffsets.clear();target->metaValues=metaValues;target->hasMetaValues=!metaValues.empty();target->sparse=sparse;target->type=propertyType;target->elementSize=4U;
  for(const auto&row:rows){target->rowValueCounts.push_back(static_cast<std::uint16_t>(row.size()));target->intValues.insert(target->intValues.end(),row.begin(),row.end());}
