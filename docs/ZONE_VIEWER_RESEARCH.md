@@ -80,3 +80,29 @@ Therefore using valueB as the visual-map offset for Type 9 / Subtype 32 is incor
 - Entity detail label width-aware wrapping: user tested and confirmed successful at major milestone [2fd9534](https://github.com/leorelic/CrashEdit-VC/commit/2fd953472bba52c2d34ebb77694d6f28d60a4786).
 - T and M Zone Viewer shortcuts are implemented and now shown in the viewport helper text.
 - Current Zone Viewer rendering/label polish milestone is user-confirmed complete for now. Broader Zone Editor work remains active; full visual mapping and material/blend parity are still future coverage.
+
+## Zone animation projection clipping milestone — 2026-12-01
+
+**Major Zone Editor milestone (user-reported initial success; extensive testing still pending):** [91e3a42](https://github.com/leorelic/CrashEdit-VC/commit/91e3a42c3c2952eec98ff56de63afc4c15b4b781) — *Keep Zone animation clip intersections in valid projection range*.
+
+- The Zone Viewer animation near-plane clip now uses depth **0.06** instead of **0.05**, while the projection function treats depth **0.05 or less** as invalid and returns a top-left sentinel coordinate.
+- This avoids generating clipped intersection vertices exactly on the projection function's invalid boundary, which could turn them into runaway top-left coordinates and cause animated faces to visually stretch/spill during camera movement.
+- This fix is scoped to the Zone Viewer animated-face path. Do not change the actual Animation Viewer source, shared projection behavior, or static scenery/geometry as part of this correction.
+- The preceding screen-space viewport clipping attempt [73ac5c3](https://github.com/leorelic/CrashEdit-VC/commit/73ac5c33f9638c8f562d07e0cc20ae283de2dd39) did not resolve the user's reproduction; the depth-threshold mismatch was the more direct root-cause candidate.
+- The user reports that the issue no longer seems to occur, but requests extensive testing. Track this as promising and pending broad confirmation, not fully verified.
+
+### Regression checklist
+
+- Repeat the original zoomed-in camera movement at the animation's top-left/near-plane region.
+- Move and orbit past animated entities while zoomed in and out.
+- Test animated faces at viewport edges and during rapid camera movement.
+- Confirm no top-left coordinate spikes, stretched polygons, or scenery regressions.
+- If reproduced again, capture the exact camera/animation setup and inspect the Zone animation projection/clipping path before changing unrelated rendering code.
+
+### Next Zone Editor priorities
+
+1. Finish regression testing of the Zone animation clipping fix; keep the implementation stable while the user tests.
+2. Once stable, resume broader Zone Editor feature work from the existing Zone Editor checklist rather than adding more speculative renderer changes.
+3. Prioritize high-value editing foundations: load/draw-list inspection and validation, entity-property coverage, and collision/octree research; keep scenery/geometry authoring as a distinct track.
+4. Maintain the strict rendering boundary: Zone animated faces, static scenery/geometry, and the dedicated Animation Viewer are separate systems.
+
