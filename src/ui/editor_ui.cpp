@@ -6761,7 +6761,7 @@ void EditorUI::drawCameraInspector(){
    }
   }else if(id==0x0103U&&!property->intValues.empty()){
    for(std::size_t i=0;i<property->intValues.size();++i){const auto raw=static_cast<std::uint32_t>(property->intValues[i]);ImGui::PushID(static_cast<int>(i));const bool resolved=Crash::isValidEid(raw);const std::string currentName=resolved?Crash::eidToEName(raw):std::string();char nameBuffer[16]{};if(resolved)std::snprintf(nameBuffer,sizeof(nameBuffer),"%s",currentName.c_str());ImGui::Text("SLST entry %zu",i+1U);ImGui::SameLine();ImGui::SetNextItemWidth(180.0f);if(ImGui::InputText("EName##slst",nameBuffer,sizeof(nameBuffer),ImGuiInputTextFlags_EnterReturnsTrue)){try{const auto eid=Crash::eNameToEid(nameBuffer);if(Crash::isValidEid(eid)){if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(eid)))entityDataChanged_=true;}else Diagnostics::log(DiagnosticLevel::Warning,"SLST: the entered EName did not resolve to a valid EID.");}catch(...){Diagnostics::log(DiagnosticLevel::Warning,"SLST: enter a valid five-character EName.");}}if(!resolved)ImGui::TextColored(ImVec4(1.0f,.72f,.30f,1.0f),"Unresolved raw EID preserved: 0x%08X",raw);else ImGui::TextDisabled("EID 0x%08X",raw);ImGui::PopID();}
-
+  }else if(!property->intValues.empty()){
    for(std::size_t i=0;i<property->intValues.size();++i){
     const std::int32_t stored=property->intValues[i];const auto raw=static_cast<std::uint32_t>(stored);ImGui::PushID(static_cast<int>(i));
     if(property->type==4U&&Crash::isValidEid(raw)){
