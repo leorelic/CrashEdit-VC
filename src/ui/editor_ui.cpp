@@ -6827,7 +6827,7 @@ void EditorUI::drawCameraInspector(){
   }
   ImGui::Text("Position");ImGui::SameLine();ImGui::SetNextItemWidth(150.0f);const int maxPosition=entity.positions.empty()?32767:static_cast<int>(entity.positions.size()-1U);
   if(ImGui::InputInt("##target-camera-position",&cameraListMetaValue_[bufferIndex]))cameraListMetaValue_[bufferIndex]=std::clamp(cameraListMetaValue_[bufferIndex],0,maxPosition);
-  if(entity.positions.empty())ImGui::TextDisabled("No decoded path positions exist; add positions in Entity Settings first.");
+  if(entity.positions.empty())ImGui::TextDisabled("No Camera path positions exist; add one using the controls above.");
   else{cameraListMetaValue_[bufferIndex]=std::clamp(cameraListMetaValue_[bufferIndex],0,maxPosition);const auto&p=entity.positions[static_cast<std::size_t>(cameraListMetaValue_[bufferIndex])];ImGui::TextWrapped("Path coordinates: X %d, Y %d, Z %d",p.x,p.y,p.z);}
   ImGui::TextWrapped(drawlist?"Enter one entity ID per line. IDs are resolved through the Zones linked to this Camera and stored in the original packed Drawlist format.":"Enter one EName (EID) per line. Invalid ENames are rejected; raw 0x-prefixed EIDs are accepted for preserving unusual T4 values.");
   ImGui::SetNextItemWidth(-FLT_MIN);ImGui::InputTextMultiline("##CameraListRowText",cameraListText_[bufferIndex].data(),cameraListText_[bufferIndex].size(),ImVec2(-FLT_MIN,190.0f),ImGuiInputTextFlags_AllowTabInput);
