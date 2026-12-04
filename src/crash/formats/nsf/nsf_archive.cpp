@@ -723,7 +723,7 @@ static bool encodeEntityPropertyRows(const std::vector<std::vector<std::int32_t>
  return true;
 }
 static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,const NsfItem&item,const NsfEntity&entity,std::uint16_t propertyId,std::uint8_t propertyType,const std::vector<std::vector<std::int32_t>>&rows,const std::vector<std::int16_t>&metaValues,std::vector<std::uint8_t>&out){
- if(!entity.valid||entity.declaredLength!=item.size||!has(bytes,item.offset,item.size)||item.size<16U||(propertyType!=3U&&propertyType!=4U&&propertyType!=19U)||rows.size()>static_cast<std::size_t>(std::numeric_limits<std::int16_t>::max()))return false;
+ if(!entity.valid||entity.declaredLength!=item.size||!has(bytes,item.offset,item.size)||item.size<16U||(propertyType!=3U&&propertyType!=4U&&propertyType!=5U&&propertyType!=19U)||rows.size()>static_cast<std::size_t>(std::numeric_limits<std::int16_t>::max()))return false;
  bool sparse=false;
  if(rows.size()>1U){for(std::size_t i=1;i<rows.size();++i)if(rows[i].size()!=rows[0].size()){sparse=true;break;}}
  if(!metaValues.empty()&&metaValues.size()!=rows.size())return false;
@@ -836,7 +836,8 @@ bool NsfArchive::setEntityPropertyRows(std::size_t chunkIndex,std::size_t entryI
  const bool drawlist=propertyId==0x013BU||propertyId==0x013CU;
  const bool loadlist=propertyId==0x0208U||propertyId==0x0209U;
  const bool neighbors=propertyId==0x0109U;
- if((!drawlist&&!loadlist&&!neighbors)||(drawlist&&propertyType!=19U)||(loadlist&&propertyType!=4U)||(neighbors&&propertyType!=3U))return false;
+ const bool goolArguments=propertyId==0x00A4U;
+ if((!drawlist&&!loadlist&&!neighbors&&!goolArguments)||(drawlist&&propertyType!=19U)||(loadlist&&propertyType!=4U)||(neighbors&&propertyType!=3U)||(goolArguments&&propertyType!=5U))return false;
  if(chunkIndex>=chunks_.size()||entryIndex>=chunks_[chunkIndex].entries.size())return false;
  auto&chunk=chunks_[chunkIndex];auto&entry=chunk.entries[entryIndex];
  if(!entry.valid||entry.type!=7U||!entry.zone.decoded||entityIndex>=entry.zone.entities.size()||entityIndex+2U>=entry.items.size())return false;
