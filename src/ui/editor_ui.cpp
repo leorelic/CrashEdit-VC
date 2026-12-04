@@ -6943,7 +6943,13 @@ void EditorUI::drawBottom(){if(editorPreferences.showConsole){ImGui::Begin("Cons
     if(settingsEntity.hasGoolType){
      for(std::size_t gi=0;gi<nsf_.chunks().size()&&resolvedGoolEntry<0;++gi){const auto&goolChunk=nsf_.chunks()[gi];if(goolChunk.type!=0U)continue;for(std::size_t ge=0;ge<goolChunk.entries.size();++ge){const auto&goolEntry=goolChunk.entries[ge];if(goolEntry.valid&&goolEntry.type==11U&&goolEntry.gool.decoded&&goolEntry.gool.id==settingsEntity.goolType&&Crash::isValidEid(goolEntry.eid)){resolvedGoolChunk=static_cast<int>(gi);resolvedGoolEntry=static_cast<int>(ge);resolvedGoolName=Crash::eidToEName(goolEntry.eid);break;}}}
     }
+    const char*visualName=zoneEntityVisualNameForEntity(settingsEntity);
+    if(resolvedGoolEntry<0&&visualName&&*visualName){
+     const std::uint32_t animationEid=Crash::eNameToEid(visualName);
+     for(std::size_t gi=0;gi<nsf_.chunks().size()&&resolvedGoolEntry<0;++gi){const auto&goolChunk=nsf_.chunks()[gi];if(goolChunk.type!=0U)continue;for(std::size_t ge=0;ge<goolChunk.entries.size();++ge){const auto&goolEntry=goolChunk.entries[ge];if(!goolEntry.valid||goolEntry.type!=11U||!goolEntry.gool.decoded||!goolEntry.gool.frameGroupsDecoded)continue;const bool usesAnimation=std::any_of(goolEntry.gool.frameGroups.begin(),goolEntry.gool.frameGroups.end(),[&](const auto&group){return group.eid==animationEid;});if(usesAnimation&&Crash::isValidEid(goolEntry.eid)){resolvedGoolChunk=static_cast<int>(gi);resolvedGoolEntry=static_cast<int>(ge);resolvedGoolName=Crash::eidToEName(goolEntry.eid);break;}}}
+    }
     if(!resolvedGoolName.empty())ImGui::Text("GOOL: %s",resolvedGoolName.c_str());
+    if(visualName&&*visualName)ImGui::Text("Object animation: %s",visualName);
     else if(settingsEntity.hasGoolType)ImGui::TextDisabled("GOOL type %d (unresolved)",settingsEntity.goolType);
     if(settingsEntity.hasGoolType){int value=settingsEntity.goolType;ImGui::Text("Type");ImGui::SameLine();ImGui::SetNextItemWidth(130.0f);if(ImGui::InputInt("##entity-gool-type",&value)){if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00A9U,0,value))entityDataChanged_=true;}}
     if(settingsEntity.hasSubtype){int value=settingsEntity.subtype;ImGui::Text("Subtype");ImGui::SameLine();ImGui::SetNextItemWidth(130.0f);if(ImGui::InputInt("##entity-gool-subtype",&value)){if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00AAU,0,value))entityDataChanged_=true;}}
