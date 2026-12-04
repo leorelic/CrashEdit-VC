@@ -941,7 +941,7 @@ Commit [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79e
 
 ## Zone Camera Entity research — 2026-12-04
 
-A focused research document, [CAMERA_RESEARCH.md](CAMERA_RESEARCH.md), now records the CrashEdit-RE source mapping, the current VC implementation snapshot at `538693e`, and the agreed Camera editor sequence.
+The detailed Camera Entity research is consolidated in [ZONE_VIEWER_RESEARCH.md](ZONE_VIEWER_RESEARCH.md#camera-entity-format-and-editor-research), alongside the Zone Viewer and Zone Editor findings. It records the CrashEdit-RE source mapping, the current VC implementation snapshot at `538693e`, and the agreed Camera editor sequence.
 
 Key source-confirmed findings:
 
