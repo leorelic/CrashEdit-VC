@@ -204,6 +204,7 @@ public:
  std::size_t compressedChunkCount()const noexcept;
  void decodeZones(bool crash3Retail); void decodeGools(NsfGoolVersion version); void decodeAnimationModels(bool crash3);
  bool setEntityPropertyInt(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::size_t valueIndex,std::int32_t value);
+ bool setEntityPositions(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,const std::vector<NsfEntityProperty::Position>& positions);
  bool setEntityPropertyPosition(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::size_t valueIndex,std::size_t axis,std::int32_t value);
  bool setEntityPropertyRows(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::uint8_t propertyType,const std::vector<std::vector<std::int32_t>>& rows,const std::vector<std::int16_t>& metaValues={});
  bool setGoolStateDescriptor(std::size_t chunkIndex,std::size_t entryIndex,std::size_t descriptorIndex,const NsfGoolStateDescriptor& descriptor);
