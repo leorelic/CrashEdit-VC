@@ -6724,15 +6724,76 @@ void EditorUI::drawCameraInspector(){
     }
     ImGui::EndTable();
    }
-  }else if(id==0x0109U&&!property->intValues.empty()){
-   if(ImGui::BeginTable("CameraNeighborLinks",5,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchSame)){
-    ImGui::TableSetupColumn("Connection");ImGui::TableSetupColumn("Flags");ImGui::TableSetupColumn("Camera");ImGui::TableSetupColumn("Zone");ImGui::TableSetupColumn("Link");ImGui::TableHeadersRow();
-    for(std::size_t i=0;i<property->intValues.size();++i){
-     const auto raw=static_cast<std::uint32_t>(property->intValues[i]);ImGui::PushID(static_cast<int>(i));ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("%zu",i+1U);
-     for(std::size_t part=0;part<4U;++part){int component=static_cast<int>((raw>>(part*8U))&0xffU);ImGui::TableSetColumnIndex(static_cast<int>(part+1U));ImGui::SetNextItemWidth(-FLT_MIN);ImGui::PushID(static_cast<int>(part));if(ImGui::InputInt("##byte",&component)){component=std::clamp(component,0,255);const std::uint32_t mask=0xffU<<(part*8U);const auto changed=(raw&~mask)|(static_cast<std::uint32_t>(component)<<(part*8U));if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(changed)))entityDataChanged_=true;}ImGui::PopID();}
-     ImGui::PopID();
+  }else if(id==0x0109U){
+   // Neighbors is a position-keyed row property. Each row may contain several
+   // packed connections; keep MetaValue and row boundaries intact while editing.
+   if(property->type!=3U||property->elementSize!=4U){ImGui::TextDisabled("Unexpected Neighbors storage; raw data is preserved.");}
+   else{
+    std::vector<std::vector<std::int32_t>> rows;
+    std::vector<std::int16_t> meta;
+    std::size_t flat=0;
+    rows.reserve(property->rowValueCounts.size());
+    for(std::size_t ri=0;ri<property->rowValueCounts.size();++ri){
+     const std::size_t count=property->rowValueCounts[ri];
+     if(flat+count>property->intValues.size()){rows.clear();break;}
+     rows.emplace_back(property->intValues.begin()+static_cast<std::ptrdiff_t>(flat),property->intValues.begin()+static_cast<std::ptrdiff_t>(flat+count));
+     flat+=count;
+     meta.push_back(property->hasMetaValues&&ri<property->metaValues.size()?property->metaValues[ri]:0);
     }
-    ImGui::EndTable();
+    if(flat!=property->intValues.size())rows.clear();
+    if(rows.size()!=property->rowValueCounts.size()){ImGui::TextColored(ImVec4(1.0f,.38f,.34f,1.0f),"Neighbor rows could not be reconstructed safely; values were not modified.");}
+    else{
+     auto writeNeighborRows=[&](const std::vector<std::vector<std::int32_t>>&nextRows,const std::vector<std::int16_t>&nextMeta){
+      if(nsf_.setEntityPropertyRows(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0109U,3U,nextRows,nextMeta))entityDataChanged_=true;
+      else Diagnostics::log(DiagnosticLevel::Error,"Camera Neighbors: row edit could not be serialized safely.");
+     };
+     ImGui::TextDisabled("Each row is attached to a Camera path position. Multiple links at one position are supported.");
+     if(ImGui::Button("Add position row")){
+      rows.emplace_back();meta.push_back(static_cast<std::int16_t>(std::clamp(cameraPayloadPosition_,0,32767)));writeNeighborRows(rows,meta);
+     }
+     for(std::size_t ri=0;ri<rows.size();++ri){
+      ImGui::PushID(static_cast<int>(ri));
+      ImGui::Separator();
+      int pathPosition=meta[ri];
+      ImGui::AlignTextToFramePadding();ImGui::Text("Position row %zu",ri+1U);ImGui::SameLine();
+      ImGui::SetNextItemWidth(100.0f);
+      if(ImGui::InputInt("Path position",&pathPosition)){
+       meta[ri]=static_cast<std::int16_t>(std::clamp(pathPosition,-32768,32767));writeNeighborRows(rows,meta);
+      }
+      ImGui::SameLine();
+      if(ImGui::SmallButton("Add link")){rows[ri].push_back(0);writeNeighborRows(rows,meta);}
+      ImGui::SameLine();
+      if(ImGui::SmallButton("Remove row")){rows.erase(rows.begin()+static_cast<std::ptrdiff_t>(ri));meta.erase(meta.begin()+static_cast<std::ptrdiff_t>(ri));writeNeighborRows(rows,meta);ImGui::PopID();break;}
+      if(meta[ri]>=0&&static_cast<std::size_t>(meta[ri])<entity.positions.size()){
+       const auto&position=entity.positions[static_cast<std::size_t>(meta[ri])];
+       ImGui::TextDisabled("Path XYZ: %d, %d, %d",position.x,position.y,position.z);
+      }else ImGui::TextDisabled("Path position is not defined in this Camera.");
+      for(std::size_t ci=0;ci<rows[ri].size();++ci){
+       const auto raw=static_cast<std::uint32_t>(rows[ri][ci]);
+       ImGui::PushID(static_cast<int>(ci));
+       ImGui::Text("Link %zu",ci+1U);
+       const char*names[4]={"Flag","Camera","Zone","Link"};
+       for(std::size_t part=0;part<4U;++part){
+        if(part)ImGui::SameLine();
+        ImGui::TextDisabled("%s",names[part]);ImGui::SameLine();
+        int component=static_cast<int>((raw>>(part*8U))&0xffU);
+        ImGui::SetNextItemWidth(62.0f);
+        if(ImGui::InputInt("##byte",&component)){
+         component=std::clamp(component,0,255);
+         const std::uint32_t mask=0xffU<<(part*8U);
+         const auto changed=(raw&~mask)|(static_cast<std::uint32_t>(component)<<(part*8U));
+         rows[ri][ci]=static_cast<std::int32_t>(changed);
+         writeNeighborRows(rows,meta);
+        }
+       }
+       ImGui::SameLine();
+       if(ImGui::SmallButton("Remove link")){rows[ri].erase(rows[ri].begin()+static_cast<std::ptrdiff_t>(ci));writeNeighborRows(rows,meta);ImGui::PopID();break;}
+       ImGui::TextDisabled("Raw: 0x%08X",raw);
+       ImGui::PopID();
+      }
+      ImGui::PopID();
+     }
+    }
    }
   }else if(!property->intValues.empty()){
    for(std::size_t i=0;i<property->intValues.size();++i){
