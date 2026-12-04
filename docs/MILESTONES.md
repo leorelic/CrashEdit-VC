@@ -303,3 +303,17 @@ The user considers this the major milestone for the current 3D Zone Editor phase
 - Scope is Zone Viewer animated-face rendering only. Do not alter the dedicated Animation Viewer source or static scenery/geometry while validating this fix.
 - The earlier viewport polygon clipping attempt [73ac5c3](https://github.com/leorelic/CrashEdit-VC/commit/73ac5c33f9638c8f562d07e0cc20ae283de2dd39) was reported not to solve the reproduction. The depth mismatch is the targeted correction.
 
+
+
+## Zone Camera Entity research checkpoint — 2026-12-04
+
+**Research-only checkpoint; no Camera editor implementation is claimed.** Source comparison against CrashEdit-RE `t/net9` and inspection of CrashEdit-VC at [baseline `538693e`](https://github.com/leorelic/CrashEdit-VC/commit/538693e903b03c8a2670f3fdf9dda135889a6060) established the key data relationships for the next Zone editing phase.
+
+- `0x04B` is the shared signed XYZ position list for ordinary and Camera Entities; a shared position editor is required.
+- `0x103` is the SLST EID association and is not a Zone link.
+- `0x0109` stores Camera Neighbors as position-keyed rows containing one or more packed connection values. The 32-bit value is exposed as Flag, Camera, Zone, and Link bytes.
+- `0x0176` is a separate Camera Path Links Victim-property field, not the `0x0109` row count.
+- The current VC Camera inspector flattens the `0x0109` values and does not yet preserve their position grouping in the UI. The next editor work must address the row structure, multiple connections per position, and safe add/remove serialization.
+- Drawlists/Loadlists remain editable text lists, one entry per line, with their existing row/position association, validation, and source-specific encoding. Camera Extras remain a separate future decoding/effects workstream.
+
+Detailed findings, current VC source status, and acceptance order are in [CAMERA_RESEARCH.md](CAMERA_RESEARCH.md). The roadmap is updated in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5. This checkpoint does not change or supersede the user-confirmed Zone Viewer, scenery, Animation Viewer, Bone Rig, or other existing milestones.

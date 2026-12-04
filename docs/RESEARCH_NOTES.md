@@ -937,3 +937,19 @@ Commit [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79e
 - Scope: Zone Viewer animated-face clipping only. Keep the dedicated Animation Viewer source and static scenery/geometry rendering untouched.
 - Test coverage to complete: reproduce the original zoomed-in camera movement; orbit/move around animated objects; test viewport edges and varying zoom; verify no sentinel-coordinate spikes or scenery regressions.
 
+
+
+## Zone Camera Entity research — 2026-12-04
+
+A focused research document, [CAMERA_RESEARCH.md](CAMERA_RESEARCH.md), now records the CrashEdit-RE source mapping, the current VC implementation snapshot at `538693e`, and the agreed Camera editor sequence.
+
+Key source-confirmed findings:
+
+- Entity property `0x04B` is the shared six-byte signed XYZ position record for ordinary and Camera Entities. The editor needs one shared position workflow with navigation and Append/Insert/Remove, not a Camera-only position implementation.
+- Property `0x103` is the Camera's SLST EID (Sort List association). It is not a Zone connection or link destination.
+- Property `0x0109` is the actual position-keyed Neighbors table: each row's MetaValue selects a position along the current Camera path, and its Values collection contains one or more packed 32-bit connections. Each value is four bytes exposed by CrashEdit-RE as Flag, Camera, Zone, and Link.
+- Property `0x0176` is a separate Victim-property field named Camera Path Links; it must not be confused with the `0x0109` Neighbors rows.
+- The current VC inspector flattens `0x0109` values and therefore does not yet show the path-position grouping or multiple links per position. Its current generic row serializer is not enabled for `0x0109`.
+- Drawlists and Loadlists must remain editable text lists with one entry per line, preserving their existing source-specific packing, position rows, and Check behavior.
+
+The Camera link byte names are source-confirmed; the runtime meaning and valid value ranges for every Flag/Link combination remain pending Zone-table/sample/runtime validation. Camera Extras are also a future decoding/effects workstream. No Zone Viewer, scenery, Animation Viewer, or renderer changes are part of this research checkpoint.
