@@ -6902,7 +6902,7 @@ void EditorUI::drawCameraInspector(){
   ImGui::Text("Position");ImGui::SameLine();ImGui::SetNextItemWidth(110.0f);const int count=static_cast<int>(entity.positions.size());if(ImGui::InputInt("##camera-path-position",&cameraPayloadPosition_))cameraPayloadPosition_=std::clamp(cameraPayloadPosition_,0,std::max(0,count));
   if(count>0&&cameraPayloadPosition_<count){const auto&p=entity.positions[static_cast<std::size_t>(cameraPayloadPosition_)];ImGui::SameLine();ImGui::TextDisabled("X %d  Y %d  Z %d",p.x,p.y,p.z);}
   if(ImGui::Button("Add position")){editAttempted=true;if(editCameraPathPosition(true))Diagnostics::log(DiagnosticLevel::Success,"Camera path position added; list rows were shifted to keep their position references aligned.");}
-  ImGui::SameLine();if(ImGui::Button("Remove position")&&count>0){editAttempted=true;if(editCameraPathPosition(false))Diagnostics::log(DiagnosticLevel::Success,"Camera path position removed; attached list rows were removed and later positions shifted.");}
+  ImGui::SameLine();if(ImGui::Button("Remove position")&&count>0&&cameraPayloadPosition_<count){editAttempted=true;if(editCameraPathPosition(false))Diagnostics::log(DiagnosticLevel::Success,"Camera path position removed; attached list rows were removed and later positions shifted.");}
   return editAttempted;
  };
  if(ImGui::BeginTabBar("CameraInspectorSections")){
