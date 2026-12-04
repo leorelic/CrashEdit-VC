@@ -817,6 +817,7 @@ static bool buildEntityWithPositions(const std::vector<std::uint8_t>&bytes,const
   const auto&property=properties[i];const bool isTarget=static_cast<std::uint16_t>(property.id)==propertyId;
   if(!property.valid||(!isTarget&&(property.dataOffset>bytes.size()||property.dataSize>bytes.size()-property.dataOffset)))return false;
   cursor=align4(cursor);if(cursor<12U||cursor-12U>std::numeric_limits<std::uint16_t>::max())return false;
+  out.resize(cursor,0U);
   const std::size_t q=16U+i*8U;
   const auto rawBase=static_cast<std::uint8_t>(isTarget?6U:(property.rawType&0x1fU));
   const auto rawType=static_cast<std::uint8_t>(rawBase|(property.sparse?0x40U:0U)|(property.hasMetaValues?0x20U:0U)|(i+1U==properties.size()?0x80U:0U));
@@ -826,6 +827,7 @@ static bool buildEntityWithPositions(const std::vector<std::uint8_t>&bytes,const
   out[q+6U]=static_cast<std::uint8_t>(property.rowCount);out[q+7U]=static_cast<std::uint8_t>(static_cast<std::uint16_t>(property.rowCount)>>8U);
   if(isTarget)out.insert(out.end(),payload.begin(),payload.end());
   else out.insert(out.end(),bytes.begin()+static_cast<std::ptrdiff_t>(property.dataOffset),bytes.begin()+static_cast<std::ptrdiff_t>(property.dataOffset+property.dataSize));
+  cursor=out.size();
   if(out.size()>NsfChunkSize)return false;
  }
  out.resize(align4(out.size()),0U);if(out.size()>std::numeric_limits<std::uint32_t>::max())return false;write32(out,0U,static_cast<std::uint32_t>(out.size()));return true;
