@@ -343,3 +343,54 @@ This is a source snapshot, not a claim that every control is currently user-vali
 6. **Acceptance.** Add synthetic and real-Zone regression coverage; verify edit/save/reopen and compare relevant behavior with CrashEdit-RE and the original game. Keep unknown fields and unrelated Zone resources byte-preserved.
 
 The Camera work should be implemented in focused, testable changes. This document records the research and order; it does not authorize changing unrelated systems.
+
+## Camera / Entity inspector UI polish — approved prerequisite (2026-12-04)
+
+**User-approved next task:** polish the existing Entity and Camera inspector layout and interactions before expanding the feature into a full Camera Editor. Treat this as the immediate next implementation milestone. Do not begin the broader Camera Extras/effects work until this UI pass is accepted.
+
+### Properties window tab structure
+
+- [ ] Replace the current mixed Properties presentation with three clearly separated tabs:
+  - **Entity Settings** — the shared editable Entity position/path controls.
+  - **Details** — the existing Properties-tab detail/metadata presentation, moved here without losing any current information or editing capability.
+  - **Camera** — Camera-specific controls, remaining a separate peer tab rather than being nested inside Properties.
+- [ ] Show the **Camera** tab only when the selected Entity is actually a Camera Entity (both Camera identity fields are present/valid). Hide it entirely for ordinary Entities; do not leave an empty or disabled Camera tab.
+- [ ] Keep the Camera tab's existing feature scope intact during this layout change. This task is a UI reorganization and polish pass, not permission to remove existing Camera fields or change unrelated editor behavior.
+
+### Entity Settings presentation
+
+- [ ] Move the shared 0x04B position editor into **Entity Settings** for every Entity, including Camera Entities. It must no longer appear at the bottom of the old Properties view or be duplicated in Camera.
+- [ ] Put each position component on its own clearly aligned row: the **X / Y / Z label comes first**, followed by its input box. Never render the input before/behind its label.
+- [ ] Add proper horizontal and vertical text wrapping to Entity Settings labels and explanatory/details text. Long content must remain readable within the available panel width and height without overlapping controls or being clipped.
+- [ ] Keep the navigation and Append / Insert / Remove position operations already implemented, with the existing six-byte XYZ format and safe serialization/preservation rules unchanged.
+
+### Camera tab interaction and presentation corrections
+
+- [ ] **SLST (0x103) must be selected by EName/name**, using the same human-readable EID-to-EName and EName-to-EID resolution as CrashEdit-RE. Do not ask users to type or inspect a hexadecimal EID as the normal editing workflow. Preserve unresolved/raw values visibly and losslessly when no name can be resolved.
+- [ ] Redesign **Neighbors / Camera Links (0x109)** to follow the CrashEdit-RE interaction model instead of the current generic byte-grid/table presentation:
+  - Make the selected path-position row explicit and navigable.
+  - Make the selected connection within that position explicit and navigable when multiple connections exist.
+  - Present the Flag, Camera, Zone, and Link fields as clearly labeled, individually editable controls in a compact, readable layout.
+  - Provide direct Add / Insert / Remove operations for position rows and individual connections, matching the source's two-level row/value structure.
+  - Show the associated Camera path position and its XYZ coordinates where available.
+  - Resolve and display destination Zone/Camera names when the linked-Zone data supports it; clearly mark unresolved values rather than guessing.
+  - Preserve raw packed values, metadata, row ordering, and multiple connections per position.
+- [ ] Keep 0x176 Camera Path Links separate from 0x109 Neighbors; do not merge their controls or imply they are the same relationship.
+
+### Drawlist and Loadlist position selection
+
+- [ ] Stop presenting every Camera path position as an available list entry. The position selector must show **only positions that actually have a populated Drawlist/Loadlist row**.
+- [ ] Replace the long position list as the primary way to choose a target with a clearly labeled numeric **Position** input. The user can enter any path-position index they want to inspect or edit.
+- [ ] At the entered position, allow the user to add a missing list row or remove the existing row. Adding/removing a list must work for any valid path position, not only positions already present in the populated-row list.
+- [ ] Keep the existing editable multiline text workflow: one identifier per line, existing Drawlist packing and Loadlist EID/name conversion, and current Check buttons/reporting. Do not replace the text editors with binary-value grids or silently change their token/serialization semantics.
+- [ ] Distinguish clearly between the set of populated rows (for browsing) and the full valid Camera path-position range (for numeric targeting and adding a row).
+
+### Scope and acceptance
+
+- [ ] This milestone is UI polish and organization first. Do not expand into speculative Camera Extras decoding, Zone rendering changes, scenery/geometry changes, or Animation Viewer changes.
+- [ ] Preserve all current Entity/Camera data, unknown fields, Drawlist/Loadlist text, Check behavior, and save/reload behavior while moving controls.
+- [ ] Verify the tab visibility when switching between ordinary Entities and Camera Entities; confirm no stale Camera tab remains selected or visible after selection changes.
+- [ ] Test long labels/content at narrow and short panel sizes, label-before-input alignment, empty and multi-position Entities, and Camera Entities with sparse Drawlist/Loadlist rows.
+- [ ] Compare SLST selection and Neighbors row/value navigation against CrashEdit-RE EntityBox; verify multiple connections at one path position and add/remove operations.
+- [ ] Save/reopen representative Zones and confirm all edited values and row metadata survive unchanged.
+
