@@ -81,6 +81,13 @@ int main(){using namespace CrashEdit::Crash;assert(eidToEName(0x0200007BU)=="100
  assert(editedNeighbor->metaValues.size()==2&&editedNeighbor->metaValues[0]==1&&editedNeighbor->metaValues[1]==0);
  assert(editedNeighbor->intValues.size()==3&&static_cast<std::uint32_t>(editedNeighbor->intValues[0])==0x12345678U&&static_cast<std::uint32_t>(editedNeighbor->intValues[1])==0x9abcdef0U&&static_cast<std::uint32_t>(editedNeighbor->intValues[2])==0x01020304U);
  assert(editedObject.hasId&&editedObject.id==77&&editedObject.positions.size()==1&&editedObject.positions[0].x==10);
+ const std::vector<NsfEntityProperty::Position> editedPositions={{10,20,30},{40,50,60}};
+ assert(a.setEntityPositions(0,0,0,editedPositions));
+ const auto&positionEditedObject=a.chunks()[0].entries[0].zone.entities[0];
+ assert(positionEditedObject.positions.size()==2&&positionEditedObject.positions[0].x==10&&positionEditedObject.positions[1].x==40&&positionEditedObject.positions[1].y==50&&positionEditedObject.positions[1].z==60);
+ assert(positionEditedObject.hasId&&positionEditedObject.id==77);
+ const auto positionProperty=std::find_if(positionEditedObject.properties.begin(),positionEditedObject.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x004bU;});
+ assert(positionProperty!=positionEditedObject.properties.end()&&positionProperty->valid&&positionProperty->elementSize==6U&&positionProperty->rowValueCounts.size()==1&&positionProperty->rowValueCounts[0]==2);
  assert(object.hasDdaSettings&&object.ddaDeathCount==5&&object.hasDdaSection&&object.ddaSection==2&&object.hasBoxCount&&object.boxCount==9);
 
  // A Crash 2 scenery entry with one vertex, triangle, quad, texture, color, and animated texture.
