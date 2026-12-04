@@ -6962,7 +6962,7 @@ void EditorUI::drawBottom(){if(editorPreferences.showConsole){ImGui::Begin("Cons
     else{
      static bool showGoolArgumentsHex=false;
      ImGui::Separator();ImGui::Text("Arguments (%zu)",settingsEntity.settings.size());ImGui::SameLine();
-     if(ImGui::RadioButton("A/B",&showGoolArgumentsHex,false)){}ImGui::SameLine();if(ImGui::RadioButton("Hex",&showGoolArgumentsHex,true)){}
+     if(ImGui::RadioButton("A/B",!showGoolArgumentsHex))showGoolArgumentsHex=false;ImGui::SameLine();if(ImGui::RadioButton("Hex",showGoolArgumentsHex))showGoolArgumentsHex=true;
      int removeArgument=-1;
      for(std::size_t ai=0;ai<settingsEntity.settings.size();++ai){
       const auto&argument=settingsEntity.settings[ai];ImGui::PushID(static_cast<int>(ai));ImGui::Text("%zu",ai);ImGui::SameLine();
