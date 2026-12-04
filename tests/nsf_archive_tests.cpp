@@ -55,6 +55,8 @@ int main(){using namespace CrashEdit::Crash;assert(eidToEName(0x0200007BU)=="100
  p32(entity,12,static_cast<std::uint32_t>(props.size()));
  std::size_t dataAt=entityHeader;
  for(std::size_t n=0;n<props.size();++n){const auto&pr=props[n];p16(entity,16+n*8,pr.id);p16(entity,18+n*8,static_cast<std::uint16_t>(dataAt-12));entity[20+n*8]=pr.type;entity[21+n*8]=pr.size;p16(entity,22+n*8,1);entity.insert(entity.end(),pr.data.begin(),pr.data.end());dataAt+=pr.data.size();}
+ // The synthetic Neighbors property has two sparse position rows.
+ p16(entity,22U+(props.size()-1U)*8U,2U);
  p32(entity,0,static_cast<std::uint32_t>(entity.size()));
  const std::size_t objectEntrySize=32+objectHeaderSize+objectLayoutSize+entity.size();
  p32(objectChunk,16,objectEntry);p32(objectChunk,20,objectEntry+objectEntrySize);
