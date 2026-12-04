@@ -49,6 +49,8 @@ int main(){using namespace CrashEdit::Crash;assert(eidToEName(0x0200007BU)=="100
  props.push_back({0x0277,19,4,numeric(5U<<8)});
  props.push_back({0x0288,19,4,numeric(2)});
  props.push_back({0x028b,5,4,numeric(9U<<8)});
+ std::vector<std::uint8_t> neighborRows(20U);p16(neighborRows,0,1);p16(neighborRows,2,2);p16(neighborRows,4,0);p16(neighborRows,6,1);p32(neighborRows,8,0x04030201U);p32(neighborRows,12,0x08070605U);p32(neighborRows,16,0x0c0b0a09U);
+ props.push_back({0x0109,0x63,4,neighborRows});
  const std::size_t entityHeader=16+props.size()*8;std::vector<std::uint8_t> entity(entityHeader);
  p32(entity,12,static_cast<std::uint32_t>(props.size()));
  std::size_t dataAt=entityHeader;
@@ -66,6 +68,19 @@ int main(){using namespace CrashEdit::Crash;assert(eidToEName(0x0200007BU)=="100
  assert(object.positions.size()==1&&object.positions[0].x==10&&object.positions[0].y==20&&object.positions[0].z==30);
  assert(object.settings.size()==1&&object.settings[0].valueA==0x34&&object.settings[0].valueB==0x12);
  assert(object.victims.size()==2&&object.victims[0]==7&&object.victims[1]==8);
+ const auto neighborIt=std::find_if(object.properties.begin(),object.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x0109U;});
+ assert(neighborIt!=object.properties.end()&&neighborIt->valid&&neighborIt->type==3U&&neighborIt->sparse&&neighborIt->hasMetaValues);
+ assert(neighborIt->rowValueCounts.size()==2&&neighborIt->rowValueCounts[0]==1&&neighborIt->rowValueCounts[1]==2);
+ assert(neighborIt->metaValues.size()==2&&neighborIt->metaValues[0]==0&&neighborIt->metaValues[1]==1);
+ const std::vector<std::vector<std::int32_t>> editedNeighborRows={{static_cast<std::int32_t>(0x12345678U),static_cast<std::int32_t>(0x9abcdef0U)},{static_cast<std::int32_t>(0x01020304U)}};
+ assert(a.setEntityPropertyRows(0,0,0,0x0109U,3U,editedNeighborRows,{1,0}));
+ const auto&editedObject=a.chunks()[0].entries[0].zone.entities[0];
+ const auto editedNeighbor=std::find_if(editedObject.properties.begin(),editedObject.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x0109U;});
+ assert(editedNeighbor!=editedObject.properties.end()&&editedNeighbor->valid&&editedNeighbor->rowValueCounts.size()==2);
+ assert(editedNeighbor->rowValueCounts[0]==2&&editedNeighbor->rowValueCounts[1]==1);
+ assert(editedNeighbor->metaValues.size()==2&&editedNeighbor->metaValues[0]==1&&editedNeighbor->metaValues[1]==0);
+ assert(editedNeighbor->intValues.size()==3&&static_cast<std::uint32_t>(editedNeighbor->intValues[0])==0x12345678U&&static_cast<std::uint32_t>(editedNeighbor->intValues[1])==0x9abcdef0U&&static_cast<std::uint32_t>(editedNeighbor->intValues[2])==0x01020304U);
+ assert(editedObject.hasId&&editedObject.id==77&&editedObject.positions.size()==1&&editedObject.positions[0].x==10);
  assert(object.hasDdaSettings&&object.ddaDeathCount==5&&object.hasDdaSection&&object.ddaSection==2&&object.hasBoxCount&&object.boxCount==9);
 
  // A Crash 2 scenery entry with one vertex, triangle, quad, texture, color, and animated texture.
