@@ -837,7 +837,8 @@ bool NsfArchive::setEntityPropertyRows(std::size_t chunkIndex,std::size_t entryI
  const bool neighbors=propertyId==0x0109U;
  const bool goolArguments=propertyId==0x00A4U;
  const bool victims=propertyId==0x0287U;
- if((!drawlist&&!loadlist&&!neighbors&&!goolArguments&&!victims)||(drawlist&&propertyType!=19U)||(loadlist&&propertyType!=4U)||(neighbors&&propertyType!=3U)||(goolArguments&&propertyType!=5U)||(victims&&propertyType!=18U))return false;
+ const bool fovValues=propertyId==0x0142U;
+ if((!drawlist&&!loadlist&&!neighbors&&!goolArguments&&!victims&&!fovValues)||(drawlist&&propertyType!=19U)||(loadlist&&propertyType!=4U)||(neighbors&&propertyType!=3U)||(goolArguments&&propertyType!=5U)||(victims&&propertyType!=18U)||(fovValues&&propertyType!=18U&&propertyType!=3U&&propertyType!=19U))return false;
  if(chunkIndex>=chunks_.size()||entryIndex>=chunks_[chunkIndex].entries.size())return false;
  auto&chunk=chunks_[chunkIndex];auto&entry=chunk.entries[entryIndex];
  if(!entry.valid||entry.type!=7U||!entry.zone.decoded||entityIndex>=entry.zone.entities.size()||entityIndex+2U>=entry.items.size())return false;
