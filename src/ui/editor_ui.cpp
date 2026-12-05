@@ -6718,7 +6718,23 @@ void EditorUI::drawCameraInspector(){
   else if(id==0x0130U||id==0x0142U){ImGui::Separator();}
   else{ImGui::Separator();ImGui::TextWrapped("%s",label);ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)",static_cast<unsigned>(id),propertyTypeName(property->type),static_cast<int>(property->rowCount));}
   if(!property->valid){ImGui::TextWrapped("Could not decode this property: %s",property->error.c_str());ImGui::PopID();return;}
-  if(id==0x0130U&&property->type==6U){
+  if(id==0x0130U&&(property->type==18U||property->type==3U||property->type==19U)){
+   std::vector<std::vector<std::int32_t>> rows;std::vector<std::int16_t> meta;std::size_t flat=0;bool safe=true;
+   for(std::size_t ri=0;ri<property->rowValueCounts.size();++ri){const auto count=property->rowValueCounts[ri];if(flat+count>property->intValues.size()){safe=false;break;}rows.emplace_back(property->intValues.begin()+static_cast<std::ptrdiff_t>(flat),property->intValues.begin()+static_cast<std::ptrdiff_t>(flat+count));flat+=count;meta.push_back(property->hasMetaValues&&ri<property->metaValues.size()?property->metaValues[ri]:0);}
+   if(flat!=property->intValues.size()||rows.size()!=property->rowValueCounts.size())safe=false;
+   if(!safe)ImGui::TextDisabled("Camera position timeline cannot be edited safely; raw data is preserved.");
+   else{
+    static int timelinePositionSelection=0,timelineChunk=-1,timelineEntry=-1,timelineEntity=-1;
+    if(timelineChunk!=selectedChunk_||timelineEntry!=selectedEntry_||timelineEntity!=selectedEntity_){timelineChunk=selectedChunk_;timelineEntry=selectedEntry_;timelineEntity=selectedEntity_;timelinePositionSelection=0;}
+    const std::size_t count=property->intValues.size();timelinePositionSelection=count?std::clamp(timelinePositionSelection,0,static_cast<int>(count)-1):0;
+    if(count){if(ImGui::SmallButton("Previous##camera-position-prev")&&timelinePositionSelection>0)--timelinePositionSelection;ImGui::SameLine();if(ImGui::SmallButton("Next##camera-position-next")&&timelinePositionSelection+1<static_cast<int>(count))++timelinePositionSelection;ImGui::Text("%d / %zu",timelinePositionSelection+1,count);}
+    auto writeTimeline=[&](){if(nsf_.setEntityPropertyRows(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0130U,property->type,rows,meta))entityDataChanged_=true;else Diagnostics::log(DiagnosticLevel::Error,"Camera position timeline: edit could not be serialized safely.");};
+    if(count){int position=property->intValues[static_cast<std::size_t>(timelinePositionSelection)];ImGui::TextUnformatted("Position");ImGui::SameLine();ImGui::SetNextItemWidth(-FLT_MIN);if(ImGui::InputInt("##camera-position-value",&position)){if(property->type==18U)position=std::clamp(position,-32768,32767);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,static_cast<std::size_t>(timelinePositionSelection),position))entityDataChanged_=true;}}
+    else ImGui::TextDisabled("No Camera positions.");
+    if(count&&ImGui::SmallButton("Remove##camera-position-value")){std::size_t base=0;for(auto&row:rows){if(timelinePositionSelection>=static_cast<int>(base+row.size())){base+=row.size();continue;}row.erase(row.begin()+static_cast<std::ptrdiff_t>(static_cast<std::size_t>(timelinePositionSelection)-base));break;}writeTimeline();timelinePositionSelection=count<=1U?0:std::min(timelinePositionSelection,static_cast<int>(count-2U));ImGui::PopID();return;}
+    ImGui::SameLine();if(ImGui::SmallButton("Insert##camera-position-value")){if(rows.empty())rows.emplace_back();std::size_t base=0;bool inserted=false;for(auto&row:rows){if(timelinePositionSelection<=static_cast<int>(base+row.size())){const auto local=std::min(row.size(),static_cast<std::size_t>(std::max(0,timelinePositionSelection-static_cast<int>(base))));row.insert(row.begin()+static_cast<std::ptrdiff_t>(local),0);inserted=true;break;}base+=row.size();}if(!inserted)rows.back().push_back(0);writeTimeline();ImGui::PopID();return;}
+   }
+  }else if(id==0x0130U&&property->type==6U){
    static int fovTimelineSelection=0,fovTimelineChunk=-1,fovTimelineEntry=-1,fovTimelineEntity=-1;
    if(fovTimelineChunk!=selectedChunk_||fovTimelineEntry!=selectedEntry_||fovTimelineEntity!=selectedEntity_){fovTimelineChunk=selectedChunk_;fovTimelineEntry=selectedEntry_;fovTimelineEntity=selectedEntity_;fovTimelineSelection=0;}
    const std::size_t positionCount=property->positions.size();fovTimelineSelection=positionCount?std::clamp(fovTimelineSelection,0,static_cast<int>(positionCount)-1):0;
@@ -6742,9 +6758,7 @@ void EditorUI::drawCameraInspector(){
     if(fovValueChunk!=selectedChunk_||fovValueEntry!=selectedEntry_||fovValueEntity!=selectedEntity_){fovValueChunk=selectedChunk_;fovValueEntry=selectedEntry_;fovValueEntity=selectedEntity_;fovValueSelection=0;}
     const std::size_t count=property->intValues.size();fovValueSelection=count?std::clamp(fovValueSelection,0,static_cast<int>(count)-1):0;
     ImGui::TextUnformatted("Field-of-View");
-    if(ImGui::SmallButton("<##fov-value-prev")&&fovValueSelection>0)--fovValueSelection;
-    ImGui::SameLine();ImGui::Text("%d / %zu",count?fovValueSelection+1:0,count);ImGui::SameLine();
-    if(ImGui::SmallButton(">##fov-value-next")&&fovValueSelection+1<static_cast<int>(count))++fovValueSelection;
+    if(count){if(ImGui::SmallButton("Previous##fov-value-prev")&&fovValueSelection>0)--fovValueSelection;ImGui::SameLine();if(ImGui::SmallButton("Next##fov-value-next")&&fovValueSelection+1<static_cast<int>(count))++fovValueSelection;ImGui::Text("%d / %zu",fovValueSelection+1,count);}
     auto writeFovValues=[&](){if(nsf_.setEntityPropertyRows(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0142U,property->type,rows,meta))entityDataChanged_=true;else Diagnostics::log(DiagnosticLevel::Error,"Camera Field-of-View: keyframe edit could not be serialized safely.");};
     if(count&&ImGui::SmallButton("Remove##fov-value")){std::size_t base=0;for(auto&row:rows){if(fovValueSelection>=static_cast<int>(base+row.size())){base+=row.size();continue;}row.erase(row.begin()+static_cast<std::ptrdiff_t>(static_cast<std::size_t>(fovValueSelection)-base));break;}writeFovValues();fovValueSelection=count<=1U?0:std::min(fovValueSelection,static_cast<int>(count-2U));ImGui::PopID();return;}
     ImGui::SameLine();if(ImGui::SmallButton("Insert##fov-value")){if(rows.empty())rows.emplace_back();std::size_t base=0;bool inserted=false;for(auto&row:rows){if(fovValueSelection<=static_cast<int>(base+row.size())){const auto local=std::min(row.size(),static_cast<std::size_t>(std::max(0,fovValueSelection-static_cast<int>(base))));row.insert(row.begin()+static_cast<std::ptrdiff_t>(local),0);inserted=true;break;}base+=row.size();}if(!inserted)rows.back().push_back(0);writeFovValues();ImGui::PopID();return;}
