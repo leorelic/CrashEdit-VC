@@ -6714,8 +6714,9 @@ void EditorUI::drawCameraInspector(){
    for(std::size_t i=0;i<property->intValues.size();++i){const auto raw=static_cast<std::uint32_t>(property->intValues[i]);ImGui::PushID(static_cast<int>(i));static std::map<std::string,std::array<char,16>> slstNameBuffers;const std::string bufferKey=std::to_string(selectedChunk_)+":"+std::to_string(selectedEntry_)+":"+std::to_string(selectedEntity_)+":"+std::to_string(i);auto bufferIt=slstNameBuffers.find(bufferKey);if(bufferIt==slstNameBuffers.end()){std::array<char,16> initial{};if(Crash::isValidEid(raw)){const auto currentName=Crash::eidToEName(raw);std::snprintf(initial.data(),initial.size(),"%s",currentName.c_str());}bufferIt=slstNameBuffers.emplace(bufferKey,initial).first;}ImGui::SetNextItemWidth(92.0f);if(ImGui::InputText("##slst",bufferIt->second.data(),bufferIt->second.size(),ImGuiInputTextFlags_EnterReturnsTrue)){try{const auto eid=Crash::eNameToEid(bufferIt->second.data());if(Crash::isValidEid(eid)&&nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,static_cast<std::int32_t>(eid)))entityDataChanged_=true;else Diagnostics::log(DiagnosticLevel::Warning,"SLST: enter a valid EName.");}catch(...){Diagnostics::log(DiagnosticLevel::Warning,"SLST: enter a valid five-character EName.");}}ImGui::PopID();ImGui::SameLine();}
    ImGui::NewLine();ImGui::PopID();return;
   }
-  ImGui::Separator();ImGui::TextWrapped("%s",label);
-  ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)",static_cast<unsigned>(id),propertyTypeName(property->type),static_cast<int>(property->rowCount));
+  if(id==0x0109U){ImGui::Separator();ImGui::TextUnformatted("Neighbors");}
+  else if(id==0x0130U||id==0x0142U){ImGui::Separator();}
+  else{ImGui::Separator();ImGui::TextWrapped("%s",label);ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)",static_cast<unsigned>(id),propertyTypeName(property->type),static_cast<int>(property->rowCount));}
   if(!property->valid){ImGui::TextWrapped("Could not decode this property: %s",property->error.c_str());ImGui::PopID();return;}
   if(id==0x0130U&&property->type==6U&&!property->positions.empty()){
    static int fovTimelineSelection=0,fovTimelineChunk=-1,fovTimelineEntry=-1,fovTimelineEntity=-1;
@@ -6946,12 +6947,12 @@ void EditorUI::drawCameraInspector(){
  if(ImGui::BeginTabBar("CameraInspectorSections")){
   if(ImGui::BeginTabItem("Camera")){
     ImGui::BeginChild("CameraFieldsContent",ImVec2(0,0),false,ImGuiWindowFlags_AlwaysVerticalScrollbar);
-    ImGui::TextUnformatted("SLST");drawProperty(0x103U,"SLST");ImGui::Separator();
+    drawProperty(0x103U,"SLST");ImGui::Separator();
     if(ImGui::BeginTable("CameraIdentityFields",4,ImGuiTableFlags_SizingStretchProp)){
      ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::TextUnformatted("Index");ImGui::TableSetColumnIndex(1);ImGui::SetNextItemWidth(-FLT_MIN);int cameraIndexValue=entity.cameraIndex;if(ImGui::InputInt("##camera-index",&cameraIndexValue)){cameraIndexValue=std::clamp(cameraIndexValue,-32768,32767);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x173U,0,cameraIndexValue))entityDataChanged_=true;}
      ImGui::TableSetColumnIndex(2);ImGui::TextUnformatted("Subindex");ImGui::TableSetColumnIndex(3);ImGui::SetNextItemWidth(-FLT_MIN);int cameraSubIndexValue=entity.cameraSubIndex;if(ImGui::InputInt("##camera-subindex",&cameraSubIndexValue)){cameraSubIndexValue=std::clamp(cameraSubIndexValue,-32768,32767);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x174U,0,cameraSubIndexValue))entityDataChanged_=true;}ImGui::EndTable();}
-    ImGui::Separator();ImGui::TextUnformatted("Neighbors");drawProperty(0x109U,"Neighbors");
-    ImGui::Separator();ImGui::TextUnformatted("Field-of-View Timeline");drawProperty(0x130U,"Field-of-View");drawProperty(0x142U,"Camera distance");
+    ImGui::Separator();drawProperty(0x109U,"Neighbors");
+    ImGui::Separator();drawProperty(0x130U,"Field-of-View Timeline");drawProperty(0x142U,"Field-of-View");
     ImGui::EndChild();ImGui::EndTabItem();
    }
   if(ImGui::BeginTabItem("Drawlists")){ImGui::TextWrapped("Draw List B records entities drawn at each camera position; Draw List A records the matching undraw operations. Entity IDs are shown as one editable value per line.");if(drawCameraPathPositionControls("Drawlists")){ImGui::EndTabItem();ImGui::EndTabBar();ImGui::EndChild();ImGui::PopTextWrapPos();return;}if(ImGui::Button("Verify List integrity"))verifyDrawlistIntegrity();drawCameraListEditor(0U,0x13BU,"Draw List A",true);drawCameraListEditor(1U,0x13CU,"Draw List B",true);ImGui::EndTabItem();}
@@ -6971,7 +6972,6 @@ void EditorUI::drawBottom(){if(editorPreferences.showConsole){ImGui::Begin("Cons
    if(settingsEntry.valid&&settingsEntry.type==7U&&settingsEntry.zone.decoded&&selectedEntity_>=0&&static_cast<std::size_t>(selectedEntity_)<settingsEntry.zone.entities.size()){
     const auto&settingsEntity=settingsEntry.zone.entities[static_cast<std::size_t>(selectedEntity_)];
     ImGui::BeginChild("EntitySettingsContent",ImVec2(0,0),false,ImGuiWindowFlags_AlwaysVerticalScrollbar);
-    ImGui::TextWrapped("Shared Entity path positions (0x04B). Each record stores signed X, Y, and Z coordinates.");
     const bool settingsIsCamera=settingsEntity.hasCameraIndex&&settingsEntity.hasCameraSubIndex;
     if(!settingsIsCamera){
      const auto*nameProperty=findCameraProperty(settingsEntity,0x002CU);
@@ -6989,6 +6989,7 @@ void EditorUI::drawBottom(){if(editorPreferences.showConsole){ImGui::Begin("Cons
      }else if(nameProperty&&!nameProperty->valid)ImGui::TextDisabled("Entity name cannot be edited safely: %s",nameProperty->error.c_str());
     }
 
+    ImGui::Separator();ImGui::TextWrapped("Shared Entity path positions (0x04B). Each record stores signed X, Y, and Z coordinates.");
     static int entityPositionSelection=-1,positionSelectionChunk=-1,positionSelectionEntry=-1,positionSelectionEntity=-1;
     if(positionSelectionChunk!=selectedChunk_||positionSelectionEntry!=selectedEntry_||positionSelectionEntity!=selectedEntity_){positionSelectionChunk=selectedChunk_;positionSelectionEntry=selectedEntry_;positionSelectionEntity=selectedEntity_;entityPositionSelection=0;}
     entityPositionSelection=settingsEntity.positions.empty()?-1:std::clamp(entityPositionSelection,0,static_cast<int>(settingsEntity.positions.size())-1);
