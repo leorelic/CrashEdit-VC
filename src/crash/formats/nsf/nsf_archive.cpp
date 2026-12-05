@@ -706,7 +706,7 @@ static bool replaceEntryItemPayload(NsfChunk&chunk,NsfEntry&entry,std::size_t it
  write32(chunk.bytes,16U+chunk.entries.size()*4U,static_cast<std::uint32_t>(newUsedEnd));
  return true;
 }
-static bool encodeEntityPropertyRows(const std::vector<std::vector<std::int32_t>>&rows,const std::vector<std::int16_t>&metaValues,bool sparse,std::vector<std::uint8_t>&out){
+static bool encodeEntityPropertyRows(const std::vector<std::vector<std::int32_t>>&rows,const std::vector<std::int16_t>&metaValues,bool sparse,bool twoByteValues,std::vector<std::uint8_t>&out){
  if(rows.size()>static_cast<std::size_t>(std::numeric_limits<std::int16_t>::max()))return false;
  if(!metaValues.empty()&&metaValues.size()!=rows.size())return false;
  std::size_t total=0;
@@ -718,12 +718,12 @@ static bool encodeEntityPropertyRows(const std::vector<std::vector<std::int32_t>
  else append16(rows.empty()?0U:static_cast<std::uint16_t>(rows.front().size()));
  for(const auto value:metaValues)append16(static_cast<std::uint16_t>(value));
  out.resize(align4(out.size()),0U);
- for(const auto&row:rows)for(const auto value:row)append32(static_cast<std::uint32_t>(value));
+ for(const auto&row:rows)for(const auto value:row){if(twoByteValues)append16(static_cast<std::uint16_t>(value));else append32(static_cast<std::uint32_t>(value));}
  out.resize(align4(out.size()),0U);
  return true;
 }
 static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,const NsfItem&item,const NsfEntity&entity,std::uint16_t propertyId,std::uint8_t propertyType,const std::vector<std::vector<std::int32_t>>&rows,const std::vector<std::int16_t>&metaValues,std::vector<std::uint8_t>&out){
- if(!entity.valid||entity.declaredLength!=item.size||!has(bytes,item.offset,item.size)||item.size<16U||(propertyType!=3U&&propertyType!=4U&&propertyType!=5U&&propertyType!=19U)||rows.size()>static_cast<std::size_t>(std::numeric_limits<std::int16_t>::max()))return false;
+ if(!entity.valid||entity.declaredLength!=item.size||!has(bytes,item.offset,item.size)||item.size<16U||(propertyType!=3U&&propertyType!=4U&&propertyType!=5U&&propertyType!=18U&&propertyType!=19U)||rows.size()>static_cast<std::size_t>(std::numeric_limits<std::int16_t>::max()))return false;
  bool sparse=false;
  if(rows.size()>1U){for(std::size_t i=1;i<rows.size();++i)if(rows[i].size()!=rows[0].size()){sparse=true;break;}}
  if(!metaValues.empty()&&metaValues.size()!=rows.size())return false;
@@ -731,19 +731,19 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
  auto target=std::find_if(properties.begin(),properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;});
  std::vector<std::uint8_t>targetTrailingBytes;
  if(target==properties.end()){
-  NsfEntityProperty added;added.id=static_cast<std::int16_t>(propertyId);added.rawType=propertyType;added.type=propertyType;added.elementSize=4U;added.valid=true;
+  NsfEntityProperty added;added.id=static_cast<std::int16_t>(propertyId);added.rawType=propertyType;added.type=propertyType;added.elementSize=propertyType==18U?2U:4U;added.valid=true;
   properties.push_back(std::move(added));target=properties.end()-1;
  }else{
-  if(!target->valid||target->type!=propertyType||target->elementSize!=4U||target->dataOffset>bytes.size()||target->dataSize>bytes.size()-target->dataOffset)return false;
+  if(!target->valid||target->type!=propertyType||target->elementSize!=(propertyType==18U?2U:4U)||target->dataOffset>bytes.size()||target->dataSize>bytes.size()-target->dataOffset)return false;
   std::size_t oldHeaderBytes=target->sparse?static_cast<std::size_t>(target->rowCount)*2U:2U;
   if(target->hasMetaValues)oldHeaderBytes+=static_cast<std::size_t>(target->rowCount)*2U;
   const std::size_t oldValuesStart=align4(oldHeaderBytes);
-  const std::size_t oldEncodedSize=align4(oldValuesStart+target->intValues.size()*4U);
+  const std::size_t oldEncodedSize=align4(oldValuesStart+target->intValues.size()*target->elementSize);
   if(oldEncodedSize>target->dataSize)return false;
   targetTrailingBytes.assign(bytes.begin()+static_cast<std::ptrdiff_t>(target->dataOffset+oldEncodedSize),bytes.begin()+static_cast<std::ptrdiff_t>(target->dataOffset+target->dataSize));
  }
  const bool keepEmptyMeta=rows.empty()&&target->hasMetaValues;
- target->rowCount=static_cast<std::int16_t>(rows.size());target->rowValueCounts.clear();target->intValues.clear();target->valueOffsets.clear();target->metaValues=metaValues;target->hasMetaValues=!metaValues.empty()||keepEmptyMeta;target->sparse=sparse;target->type=propertyType;target->elementSize=4U;
+ target->rowCount=static_cast<std::int16_t>(rows.size());target->rowValueCounts.clear();target->intValues.clear();target->valueOffsets.clear();target->metaValues=metaValues;target->hasMetaValues=!metaValues.empty()||keepEmptyMeta;target->sparse=sparse;target->type=propertyType;target->elementSize=propertyType==18U?2U:4U;
  for(const auto&row:rows){target->rowValueCounts.push_back(static_cast<std::uint16_t>(row.size()));target->intValues.insert(target->intValues.end(),row.begin(),row.end());}
  if(properties.size()>8192U)return false;
  const std::size_t descriptorEnd=16U+properties.size()*8U;
@@ -757,7 +757,7 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
   if(!property.valid||property.dataOffset>bytes.size()||property.dataSize>bytes.size()-property.dataOffset)return false;
   std::vector<std::uint8_t>payload;
   if(static_cast<std::uint16_t>(property.id)==propertyId){
-   if(!encodeEntityPropertyRows(rows,metaValues,sparse,payload))return false;
+   if(!encodeEntityPropertyRows(rows,metaValues,sparse,propertyType==18U,payload))return false;
    payload.insert(payload.end(),targetTrailingBytes.begin(),targetTrailingBytes.end());
   }else{
    payload.assign(bytes.begin()+static_cast<std::ptrdiff_t>(property.dataOffset),bytes.begin()+static_cast<std::ptrdiff_t>(property.dataOffset+property.dataSize));
@@ -837,7 +837,8 @@ bool NsfArchive::setEntityPropertyRows(std::size_t chunkIndex,std::size_t entryI
  const bool loadlist=propertyId==0x0208U||propertyId==0x0209U;
  const bool neighbors=propertyId==0x0109U;
  const bool goolArguments=propertyId==0x00A4U;
- if((!drawlist&&!loadlist&&!neighbors&&!goolArguments)||(drawlist&&propertyType!=19U)||(loadlist&&propertyType!=4U)||(neighbors&&propertyType!=3U)||(goolArguments&&propertyType!=5U))return false;
+ const bool victims=propertyId==0x0287U;
+ if((!drawlist&&!loadlist&&!neighbors&&!goolArguments&&!victims)||(drawlist&&propertyType!=19U)||(loadlist&&propertyType!=4U)||(neighbors&&propertyType!=3U)||(goolArguments&&propertyType!=5U)||(victims&&propertyType!=18U))return false;
  if(chunkIndex>=chunks_.size()||entryIndex>=chunks_[chunkIndex].entries.size())return false;
  auto&chunk=chunks_[chunkIndex];auto&entry=chunk.entries[entryIndex];
  if(!entry.valid||entry.type!=7U||!entry.zone.decoded||entityIndex>=entry.zone.entities.size()||entityIndex+2U>=entry.items.size())return false;
