@@ -780,9 +780,8 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
  write32(out,0U,static_cast<std::uint32_t>(out.size()));
  return true;
 }
-static bool buildEntityWithPositions(const std::vector<std::uint8_t>&bytes,const NsfItem&item,const NsfEntity&entity,const std::vector<NsfEntityProperty::Position>&positions,std::vector<std::uint8_t>&out){
+static bool buildEntityWithPositions(const std::vector<std::uint8_t>&bytes,const NsfItem&item,const NsfEntity&entity,std::uint16_t propertyId,const std::vector<NsfEntityProperty::Position>&positions,std::vector<std::uint8_t>&out){
  if(!entity.valid||entity.declaredLength!=item.size||!has(bytes,item.offset,item.size)||item.size<16U||positions.size()>std::numeric_limits<std::uint16_t>::max())return false;
- constexpr std::uint16_t propertyId=0x004bU;
  std::vector<NsfEntityProperty>properties=entity.properties;
  auto target=std::find_if(properties.begin(),properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;});
  std::vector<std::uint8_t>trailingBytes;
@@ -874,7 +873,21 @@ bool NsfArchive::setEntityPositions(std::size_t chunkIndex,std::size_t entryInde
  const auto&entity=entry.zone.entities[entityIndex];
  if(std::count_if(entity.properties.begin(),entity.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x004bU;})>1)return false;
  std::vector<std::uint8_t>replacement;
- if(!buildEntityWithPositions(chunk.bytes,entry.items[entityIndex+2U],entity,positions,replacement))return false;
+ if(!buildEntityWithPositions(chunk.bytes,entry.items[entityIndex+2U],entity,0x004bU,positions,replacement))return false;
+ NsfChunk backup=chunk;
+ if(!replaceEntryItemPayload(chunk,entry,entityIndex+2U,replacement)){chunk=std::move(backup);return false;}
+ NsfEntity updated;
+ if(!parseEntity(chunk.bytes,entry.items[entityIndex+2U],entityIndex,updated)||!updated.valid){chunk=std::move(backup);return false;}
+ entry.zone.entities[entityIndex]=std::move(updated);return true;
+}
+bool NsfArchive::setEntityPropertyPositions(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,const std::vector<NsfEntityProperty::Position>&positions){
+ if(propertyId!=0x0130U||chunkIndex>=chunks_.size()||entryIndex>=chunks_[chunkIndex].entries.size())return false;
+ auto&chunk=chunks_[chunkIndex];auto&entry=chunk.entries[entryIndex];
+ if(!entry.valid||entry.type!=7U||!entry.zone.decoded||entityIndex>=entry.zone.entities.size()||entityIndex+2U>=entry.items.size())return false;
+ const auto&entity=entry.zone.entities[entityIndex];
+ if(std::count_if(entity.properties.begin(),entity.properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;})>1)return false;
+ std::vector<std::uint8_t>replacement;
+ if(!buildEntityWithPositions(chunk.bytes,entry.items[entityIndex+2U],entity,propertyId,positions,replacement))return false;
  NsfChunk backup=chunk;
  if(!replaceEntryItemPayload(chunk,entry,entityIndex+2U,replacement)){chunk=std::move(backup);return false;}
  NsfEntity updated;
