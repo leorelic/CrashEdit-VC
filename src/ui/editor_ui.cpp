@@ -6772,23 +6772,23 @@ void EditorUI::drawCameraInspector(){
       if(rows.empty()){ImGui::TextDisabled("No positions");}
       else{
        neighborRowSelection=std::clamp(neighborRowSelection,0,static_cast<int>(rows.size()-1U));
-       if(ImGui::SmallButton("<##neighbor-prev-pos")&&neighborRowSelection>0){--neighborRowSelection;neighborConnectionSelection=0;}
-       ImGui::SameLine();ImGui::Text("%d / %zu",neighborRowSelection+1,rows.size());ImGui::SameLine();
-       if(ImGui::SmallButton(">##neighbor-next-pos")&&neighborRowSelection+1<static_cast<int>(rows.size())){++neighborRowSelection;neighborConnectionSelection=0;}
-       ImGui::SameLine();if(ImGui::SmallButton("Remove##neighbor-position")){rows.erase(rows.begin()+neighborRowSelection);meta.erase(meta.begin()+neighborRowSelection);neighborRowSelection=rows.empty()?0:std::min(neighborRowSelection,static_cast<int>(rows.size()-1U));neighborConnectionSelection=0;writeNeighborRows();}
-       ImGui::SameLine();if(ImGui::SmallButton("Insert##neighbor-position")){const auto at=static_cast<std::size_t>(neighborRowSelection);rows.insert(rows.begin()+neighborRowSelection,std::vector<std::int32_t>{});meta.insert(meta.begin()+neighborRowSelection,meta[at]);neighborConnectionSelection=0;writeNeighborRows();}
-       if(!rows.empty()){int path=meta[static_cast<std::size_t>(neighborRowSelection)];ImGui::SetNextItemWidth(-FLT_MIN);if(ImGui::InputInt("##neighbor-path",&path)){meta[static_cast<std::size_t>(neighborRowSelection)]=static_cast<std::int16_t>(std::clamp(path,-32768,32767));writeNeighborRows();}}
+       if(ImGui::SmallButton("Previous##neighbor-prev-pos")&&neighborRowSelection>0){--neighborRowSelection;neighborConnectionSelection=0;}
+       ImGui::SameLine();if(ImGui::SmallButton("Next##neighbor-next-pos")&&neighborRowSelection+1<static_cast<int>(rows.size())){++neighborRowSelection;neighborConnectionSelection=0;}
+       ImGui::Text("%d / %zu",neighborRowSelection+1,rows.size());
+       ImGui::TextUnformatted("Position");ImGui::SameLine();int path=meta[static_cast<std::size_t>(neighborRowSelection)];ImGui::SetNextItemWidth(-FLT_MIN);if(ImGui::InputInt("##neighbor-path",&path)){meta[static_cast<std::size_t>(neighborRowSelection)]=static_cast<std::int16_t>(std::clamp(path,-32768,32767));writeNeighborRows();}
+       if(ImGui::SmallButton("Remove##neighbor-position")){rows.erase(rows.begin()+neighborRowSelection);meta.erase(meta.begin()+neighborRowSelection);neighborRowSelection=rows.empty()?0:std::min(neighborRowSelection,static_cast<int>(rows.size()-1U));neighborConnectionSelection=0;writeNeighborRows();return;}
+       ImGui::SameLine();if(ImGui::SmallButton("Insert##neighbor-position")){const auto at=static_cast<std::size_t>(neighborRowSelection);rows.insert(rows.begin()+neighborRowSelection,std::vector<std::int32_t>{});meta.insert(meta.begin()+neighborRowSelection,meta[at]);neighborConnectionSelection=0;writeNeighborRows();return;}
       }
       ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::TextUnformatted("Neighbor");
       ImGui::TableSetColumnIndex(1);
       if(!rows.empty()){
        auto&connections=rows[static_cast<std::size_t>(neighborRowSelection)];
        if(connections.empty())neighborConnectionSelection=0;else neighborConnectionSelection=std::clamp(neighborConnectionSelection,0,static_cast<int>(connections.size()-1U));
-       if(ImGui::SmallButton("<##neighbor-prev")&&neighborConnectionSelection>0)--neighborConnectionSelection;
-       ImGui::SameLine();ImGui::Text("%d / %zu",connections.empty()?0:neighborConnectionSelection+1,connections.size());ImGui::SameLine();
-       if(ImGui::SmallButton(">##neighbor-next")&&neighborConnectionSelection+1<static_cast<int>(connections.size()))++neighborConnectionSelection;
-       ImGui::SameLine();if(ImGui::SmallButton("Remove##neighbor")){if(!connections.empty()){connections.erase(connections.begin()+neighborConnectionSelection);neighborConnectionSelection=connections.empty()?0:std::min(neighborConnectionSelection,static_cast<int>(connections.size()-1U));writeNeighborRows();}}
-       ImGui::SameLine();if(ImGui::SmallButton("Insert##neighbor")){const auto at=static_cast<std::size_t>(std::max(0,neighborConnectionSelection));connections.insert(connections.begin()+static_cast<std::ptrdiff_t>(std::min(at,connections.size())),0);neighborConnectionSelection=static_cast<int>(at);writeNeighborRows();}
+       if(ImGui::SmallButton("Previous##neighbor-prev")&&neighborConnectionSelection>0)--neighborConnectionSelection;
+       ImGui::SameLine();if(ImGui::SmallButton("Next##neighbor-next")&&neighborConnectionSelection+1<static_cast<int>(connections.size()))++neighborConnectionSelection;
+       ImGui::Text("%d / %zu",connections.empty()?0:neighborConnectionSelection+1,connections.size());
+       if(ImGui::SmallButton("Remove##neighbor")){if(!connections.empty()){connections.erase(connections.begin()+neighborConnectionSelection);neighborConnectionSelection=connections.empty()?0:std::min(neighborConnectionSelection,static_cast<int>(connections.size()-1U));writeNeighborRows();return;}}
+       ImGui::SameLine();if(ImGui::SmallButton("Insert##neighbor")){const auto at=static_cast<std::size_t>(std::max(0,neighborConnectionSelection));connections.insert(connections.begin()+static_cast<std::ptrdiff_t>(std::min(at,connections.size())),0);neighborConnectionSelection=static_cast<int>(at);writeNeighborRows();return;}
        if(!connections.empty()){
         const auto raw=static_cast<std::uint32_t>(connections[static_cast<std::size_t>(neighborConnectionSelection)]);
         const char*labels[4]={"Flag","Cam. Index","Zone Index","Link Type"};
