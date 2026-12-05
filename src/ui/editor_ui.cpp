@@ -6717,17 +6717,24 @@ void EditorUI::drawCameraInspector(){
   ImGui::Separator();ImGui::TextWrapped("%s",label);
   ImGui::TextDisabled("[0x%03X]  %s  ·  %d row(s)",static_cast<unsigned>(id),propertyTypeName(property->type),static_cast<int>(property->rowCount));
   if(!property->valid){ImGui::TextWrapped("Could not decode this property: %s",property->error.c_str());ImGui::PopID();return;}
-  if(property->type==6U&&!property->positions.empty()){
-   if(ImGui::BeginTable("CameraPositionFields",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchSame)){
-    ImGui::TableSetupColumn("Position");ImGui::TableSetupColumn("X");ImGui::TableSetupColumn("Y");ImGui::TableSetupColumn("Z");ImGui::TableHeadersRow();
-    for(std::size_t i=0;i<property->positions.size();++i){
-     const auto p=property->positions[i];int xyz[3]={p.x,p.y,p.z};ImGui::PushID(static_cast<int>(i));ImGui::TableNextRow();
-     ImGui::TableSetColumnIndex(0);ImGui::Text("%zu",i+1U);
-     for(std::size_t axis=0;axis<3U;++axis){ImGui::TableSetColumnIndex(static_cast<int>(axis+1U));ImGui::SetNextItemWidth(-FLT_MIN);const char*hidden=axis==0U?"##X":axis==1U?"##Y":"##Z";if(ImGui::InputInt(hidden,&xyz[axis])){xyz[axis]=std::clamp(xyz[axis],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,axis,xyz[axis]))entityDataChanged_=true;}}
-     ImGui::PopID();
-    }
-    ImGui::EndTable();
-   }
+  if(id==0x0130U&&property->type==6U&&!property->positions.empty()){
+   static int fovTimelineSelection=0,fovTimelineChunk=-1,fovTimelineEntry=-1,fovTimelineEntity=-1;
+   if(fovTimelineChunk!=selectedChunk_||fovTimelineEntry!=selectedEntry_||fovTimelineEntity!=selectedEntity_){fovTimelineChunk=selectedChunk_;fovTimelineEntry=selectedEntry_;fovTimelineEntity=selectedEntity_;fovTimelineSelection=0;}
+   fovTimelineSelection=std::clamp(fovTimelineSelection,0,static_cast<int>(property->positions.size())-1);
+   ImGui::TextUnformatted("Field-of-View Timeline");
+   if(ImGui::SmallButton("<##fov-prev")&&fovTimelineSelection>0)--fovTimelineSelection;
+   ImGui::SameLine();ImGui::Text("%d / %zu",fovTimelineSelection+1,property->positions.size());ImGui::SameLine();
+   if(ImGui::SmallButton(">##fov-next")&&fovTimelineSelection+1<static_cast<int>(property->positions.size()))++fovTimelineSelection;
+   if(ImGui::SmallButton("Remove##fov-position")){auto positions=property->positions;positions.erase(positions.begin()+fovTimelineSelection);if(nsf_.setEntityPropertyPositions(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0130U,positions)){entityDataChanged_=true;fovTimelineSelection=positions.empty()?0:std::min(fovTimelineSelection,static_cast<int>(positions.size())-1);}}
+   ImGui::SameLine();if(ImGui::SmallButton("Insert##fov-position")){auto positions=property->positions;const auto at=static_cast<std::size_t>(fovTimelineSelection);positions.insert(positions.begin()+fovTimelineSelection,positions[at]);if(nsf_.setEntityPropertyPositions(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0130U,positions)){entityDataChanged_=true;++fovTimelineSelection;}}
+   const auto position=property->positions[static_cast<std::size_t>(fovTimelineSelection)];int xyz[3]={position.x,position.y,position.z};const char*axes[3]={"X","Y","Z"};
+   if(ImGui::BeginTable("FovTimelinePosition",3,ImGuiTableFlags_SizingStretchProp)){for(std::size_t axis=0;axis<3U;++axis){ImGui::TableNextColumn();ImGui::TextUnformatted(axes[axis]);ImGui::SetNextItemWidth(-FLT_MIN);ImGui::PushID(static_cast<int>(axis));if(ImGui::InputInt("##fov-axis",&xyz[axis])){xyz[axis]=std::clamp(xyz[axis],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,static_cast<std::size_t>(fovTimelineSelection),axis,xyz[axis]))entityDataChanged_=true;}ImGui::PopID();}ImGui::EndTable();}
+  }else if(id==0x0142U&&!property->intValues.empty()){
+   static int fovValueSelection=0;const auto*timeline=findCameraProperty(entity,0x0130U);const std::size_t count=property->intValues.size();fovValueSelection=std::clamp(fovValueSelection,0,static_cast<int>(count)-1);if(timeline&&timeline->positions.size()>1U)fovValueSelection=std::min(fovValueSelection,static_cast<int>(count)-1);
+   const std::size_t valueIndex=static_cast<std::size_t>(fovValueSelection);int fov=property->intValues[valueIndex];ImGui::TextUnformatted("Field-of-View");ImGui::SetNextItemWidth(-FLT_MIN);if(ImGui::InputInt("##camera-fov",&fov)){fov=std::clamp(fov,-32768,32767);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,valueIndex,fov))entityDataChanged_=true;}
+  }else if(property->type==6U&&!property->positions.empty()){
+   ImGui::TextUnformatted(label);
+   for(std::size_t i=0;i<property->positions.size();++i){const auto p=property->positions[i];int xyz[3]={p.x,p.y,p.z};ImGui::PushID(static_cast<int>(i));ImGui::Text("Position %zu",i+1U);for(std::size_t axis=0;axis<3U;++axis){ImGui::SameLine();ImGui::SetNextItemWidth(75.0f);const char*hidden=axis==0U?"##X":axis==1U?"##Y":"##Z";if(ImGui::InputInt(hidden,&xyz[axis])){xyz[axis]=std::clamp(xyz[axis],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,axis,xyz[axis]))entityDataChanged_=true;}}ImGui::PopID();}
   }else if(id==0x0109U){
    if(property->type!=3U||property->elementSize!=4U){ImGui::TextDisabled("Unexpected Neighbors storage; raw data is preserved.");}
    else{
