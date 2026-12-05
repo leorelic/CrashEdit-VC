@@ -783,7 +783,7 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
 static bool buildEntityWithPositions(const std::vector<std::uint8_t>&bytes,const NsfItem&item,const NsfEntity&entity,std::uint16_t propertyId,const std::vector<NsfEntityProperty::Position>&positions,std::vector<std::uint8_t>&out){
  if(!entity.valid||entity.declaredLength!=item.size||!has(bytes,item.offset,item.size)||item.size<16U||positions.size()>std::numeric_limits<std::uint16_t>::max())return false;
  std::vector<NsfEntityProperty>properties=entity.properties;
- auto target=std::find_if(properties.begin(),properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;});
+ auto target=std::find_if(properties.begin(),properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;});
  std::vector<std::uint8_t>trailingBytes;
  if(target==properties.end()){
   NsfEntityProperty added;added.id=static_cast<std::int16_t>(propertyId);added.rawType=6U;added.type=6U;added.elementSize=6U;added.valid=true;
