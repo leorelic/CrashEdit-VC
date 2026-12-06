@@ -6872,9 +6872,16 @@ void EditorUI::drawCameraInspector(){
   auto rows=cameraListRows(property);std::vector<std::int16_t>meta(rows.size(),0);if(property&&property->hasMetaValues)for(std::size_t i=0;i<std::min(meta.size(),property->metaValues.size());++i)meta[i]=property->metaValues[i];
   const std::size_t rowCount=rows.size();ImGui::TextDisabled("[0x%03X]  %zu row(s)  ·  %zu identifier(s)",static_cast<unsigned>(id),rowCount,property?property->intValues.size():0U);
   if(!rows.empty())cameraListRowIndex_[bufferIndex]=std::clamp(cameraListRowIndex_[bufferIndex],0,static_cast<int>(rows.size()-1U));else cameraListRowIndex_[bufferIndex]=0;
+  auto selectCameraListRow=[&](int nextRow){
+   if(nextRow<0||nextRow>=static_cast<int>(rowCount)||nextRow==cameraListRowIndex_[bufferIndex])return;
+   std::vector<std::vector<std::int32_t>>edited;std::vector<std::int16_t>editedMeta;std::string error;
+   if(!collectEditedRows(bufferIndex,id,drawlist,edited,editedMeta,error)){Diagnostics::log(DiagnosticLevel::Warning,std::string(label)+": "+error);return;}
+   if(!writeCameraRows(bufferIndex,id,drawlist,edited,editedMeta,label))return;
+   cameraListRowIndex_[bufferIndex]=nextRow;loadCameraListRow(bufferIndex,id,drawlist);
+  };
   if(rowCount>0U){
-   if(ImGui::SmallButton("Previous##camera-list-row-prev")&&cameraListRowIndex_[bufferIndex]>0){--cameraListRowIndex_[bufferIndex];loadCameraListRow(bufferIndex,id,drawlist);}
-   ImGui::SameLine();if(ImGui::SmallButton("Next##camera-list-row-next")&&cameraListRowIndex_[bufferIndex]+1<static_cast<int>(rowCount)){++cameraListRowIndex_[bufferIndex];loadCameraListRow(bufferIndex,id,drawlist);}
+   if(ImGui::SmallButton("Previous##camera-list-row-prev"))selectCameraListRow(cameraListRowIndex_[bufferIndex]-1);
+   ImGui::SameLine();if(ImGui::SmallButton("Next##camera-list-row-next"))selectCameraListRow(cameraListRowIndex_[bufferIndex]+1);
    ImGui::SameLine();ImGui::Text("%d / %zu",cameraListRowIndex_[bufferIndex]+1,rowCount);
   }else ImGui::TextDisabled("No list rows yet.");
   ImGui::Text("Position");ImGui::SameLine();const int maxPosition=entity.positions.empty()?32767:static_cast<int>(entity.positions.size()-1U);
