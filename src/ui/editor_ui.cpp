@@ -6780,10 +6780,6 @@ void EditorUI::drawCameraInspector(){
      static int neighborRowSelection=0,neighborConnectionSelection=0,neighborChunk=-1,neighborEntry=-1,neighborEntity=-1;
      if(neighborChunk!=selectedChunk_||neighborEntry!=selectedEntry_||neighborEntity!=selectedEntity_){neighborChunk=selectedChunk_;neighborEntry=selectedEntry_;neighborEntity=selectedEntity_;neighborRowSelection=0;neighborConnectionSelection=0;}
      auto writeNeighborRows=[&](){if(nsf_.setEntityPropertyRows(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0109U,3U,rows,meta))entityDataChanged_=true;else Diagnostics::log(DiagnosticLevel::Error,"Camera Neighbors: row edit could not be serialized safely.");};
-     if(ImGui::BeginTable("NeighborEditor",2,ImGuiTableFlags_SizingStretchProp)){
-      ImGui::TableSetupColumn("Position",ImGuiTableColumnFlags_WidthStretch,1.0f);ImGui::TableSetupColumn("Value",ImGuiTableColumnFlags_WidthStretch,2.0f);
-      ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::TextUnformatted("Position");
-      ImGui::TableSetColumnIndex(1);
       if(rows.empty()){ImGui::TextDisabled("No positions");}
       else{
        neighborRowSelection=std::clamp(neighborRowSelection,0,static_cast<int>(rows.size()-1U));
@@ -6794,8 +6790,7 @@ void EditorUI::drawCameraInspector(){
        if(ImGui::SmallButton("Remove##neighbor-position")){rows.erase(rows.begin()+neighborRowSelection);meta.erase(meta.begin()+neighborRowSelection);neighborRowSelection=rows.empty()?0:std::min(neighborRowSelection,static_cast<int>(rows.size()-1U));neighborConnectionSelection=0;writeNeighborRows();ImGui::PopID();return;}
        ImGui::SameLine();if(ImGui::SmallButton("Insert##neighbor-position")){const auto at=static_cast<std::size_t>(neighborRowSelection);rows.insert(rows.begin()+neighborRowSelection,std::vector<std::int32_t>{});meta.insert(meta.begin()+neighborRowSelection,meta[at]);neighborConnectionSelection=0;writeNeighborRows();ImGui::PopID();return;}
       }
-      ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::TextUnformatted("Neighbor");
-      ImGui::TableSetColumnIndex(1);
+      ImGui::Spacing();ImGui::Separator();ImGui::TextUnformatted("Neighbor");
       if(!rows.empty()){
        auto&connections=rows[static_cast<std::size_t>(neighborRowSelection)];
        if(connections.empty())neighborConnectionSelection=0;else neighborConnectionSelection=std::clamp(neighborConnectionSelection,0,static_cast<int>(connections.size()-1U));
@@ -6810,8 +6805,6 @@ void EditorUI::drawCameraInspector(){
         for(std::size_t part=0;part<4U;++part){int component=static_cast<int>((raw>>(part*8U))&0xffU);ImGui::PushID(static_cast<int>(part));ImGui::TextUnformatted(labels[part]);ImGui::SameLine();ImGui::SetNextItemWidth(-FLT_MIN);if(ImGui::InputInt("##neighbor-component",&component)){component=std::clamp(component,0,255);const std::uint32_t mask=0xffU<<(part*8U);connections[static_cast<std::size_t>(neighborConnectionSelection)]=static_cast<std::int32_t>((raw&~mask)|(static_cast<std::uint32_t>(component)<<(part*8U)));writeNeighborRows();}ImGui::PopID();}
        }else ImGui::TextDisabled("No neighbor entries.");
       }
-      ImGui::EndTable();
-     }
      if(rows.empty()&&ImGui::Button("Add position")){rows.emplace_back();meta.push_back(static_cast<std::int16_t>(std::clamp(cameraPayloadPosition_,0,32767)));writeNeighborRows();}
     }
    }
@@ -6877,13 +6870,22 @@ void EditorUI::drawCameraInspector(){
   auto rows=cameraListRows(property);std::vector<std::int16_t>meta(rows.size(),0);if(property&&property->hasMetaValues)for(std::size_t i=0;i<std::min(meta.size(),property->metaValues.size());++i)meta[i]=property->metaValues[i];
   const std::size_t rowCount=rows.size();ImGui::TextDisabled("[0x%03X]  %zu row(s)  ·  %zu identifier(s)",static_cast<unsigned>(id),rowCount,property?property->intValues.size():0U);
   if(!rows.empty())cameraListRowIndex_[bufferIndex]=std::clamp(cameraListRowIndex_[bufferIndex],0,static_cast<int>(rows.size()-1U));else cameraListRowIndex_[bufferIndex]=0;
-  std::string preview="No populated rows";if(rowCount>0U&&cameraListRowIndex_[bufferIndex]<static_cast<int>(rows.size())&&!rows[static_cast<std::size_t>(cameraListRowIndex_[bufferIndex])].empty())preview="Position "+std::to_string(meta[static_cast<std::size_t>(cameraListRowIndex_[bufferIndex])])+" (row "+std::to_string(cameraListRowIndex_[bufferIndex]+1)+")";
-  if(ImGui::BeginCombo("Browse populated positions",preview.c_str())){
-   for(std::size_t ri=0;ri<rows.size();++ri){if(rows[ri].empty())continue;const std::string item="Position "+std::to_string(meta[ri])+"  ·  row "+std::to_string(ri+1U);const bool selected=static_cast<int>(ri)==cameraListRowIndex_[bufferIndex];if(ImGui::Selectable(item.c_str(),selected)){std::vector<std::vector<std::int32_t>>edited;std::vector<std::int16_t>editedMeta;std::string error;if(collectEditedRows(bufferIndex,id,drawlist,edited,editedMeta,error)){if(rowCount>0U){const auto current=static_cast<std::size_t>(std::clamp(cameraListRowIndex_[bufferIndex],0,static_cast<int>(editedMeta.size()-1U)));editedMeta[current]=meta[current];}writeCameraRows(bufferIndex,id,drawlist,edited,editedMeta,label);cameraListRowIndex_[bufferIndex]=static_cast<int>(ri);loadCameraListRow(bufferIndex,id,drawlist);}else Diagnostics::log(DiagnosticLevel::Warning,std::string(label)+": "+error);}if(selected)ImGui::SetItemDefaultFocus();}
-   ImGui::EndCombo();
-  }
-  ImGui::Text("Position");ImGui::SameLine();ImGui::SetNextItemWidth(150.0f);const int maxPosition=entity.positions.empty()?32767:static_cast<int>(entity.positions.size()-1U);
-  if(ImGui::InputInt("##target-camera-position",&cameraListMetaValue_[bufferIndex]))cameraListMetaValue_[bufferIndex]=std::clamp(cameraListMetaValue_[bufferIndex],0,maxPosition);
+  auto selectCameraListRow=[&](int nextRow){
+   if(nextRow<0||nextRow>=static_cast<int>(rowCount)||nextRow==cameraListRowIndex_[bufferIndex])return;
+   std::vector<std::vector<std::int32_t>>edited;std::vector<std::int16_t>editedMeta;std::string error;
+   if(!collectEditedRows(bufferIndex,id,drawlist,edited,editedMeta,error)){Diagnostics::log(DiagnosticLevel::Warning,std::string(label)+": "+error);return;}
+   if(!writeCameraRows(bufferIndex,id,drawlist,edited,editedMeta,label))return;
+   cameraListRowIndex_[bufferIndex]=nextRow;loadCameraListRow(bufferIndex,id,drawlist);
+  };
+  if(rowCount>0U){
+   if(ImGui::SmallButton("Previous##camera-list-row-prev"))selectCameraListRow(cameraListRowIndex_[bufferIndex]-1);
+   ImGui::SameLine();if(ImGui::SmallButton("Next##camera-list-row-next"))selectCameraListRow(cameraListRowIndex_[bufferIndex]+1);
+   ImGui::SameLine();ImGui::Text("%d / %zu",cameraListRowIndex_[bufferIndex]+1,rowCount);
+  }else ImGui::TextDisabled("No list rows yet.");
+  ImGui::Text("Position");ImGui::SameLine();const int maxPosition=entity.positions.empty()?32767:static_cast<int>(entity.positions.size()-1U);
+  ImGui::SetNextItemWidth(150.0f);if(ImGui::InputInt("##target-camera-position",&cameraListMetaValue_[bufferIndex]))cameraListMetaValue_[bufferIndex]=std::clamp(cameraListMetaValue_[bufferIndex],0,maxPosition);
+  ImGui::SameLine();if(ImGui::SmallButton("-##camera-list-position-dec"))cameraListMetaValue_[bufferIndex]=std::max(0,cameraListMetaValue_[bufferIndex]-1);
+  ImGui::SameLine();if(ImGui::SmallButton("+##camera-list-position-inc"))cameraListMetaValue_[bufferIndex]=std::min(maxPosition,cameraListMetaValue_[bufferIndex]+1);
   if(entity.positions.empty())ImGui::TextDisabled("No Camera path positions exist; add one using the controls above.");
   else{cameraListMetaValue_[bufferIndex]=std::clamp(cameraListMetaValue_[bufferIndex],0,maxPosition);const auto&p=entity.positions[static_cast<std::size_t>(cameraListMetaValue_[bufferIndex])];ImGui::TextWrapped("Path coordinates: X %d, Y %d, Z %d",p.x,p.y,p.z);}
   ImGui::TextWrapped(drawlist?"Enter one entity ID per line. IDs are resolved through the Zones linked to this Camera and stored in the original packed Drawlist format.":"Enter one EName (EID) per line. Invalid ENames are rejected; raw 0x-prefixed EIDs are accepted for preserving unusual T4 values.");
@@ -6955,10 +6957,10 @@ void EditorUI::drawCameraInspector(){
  };
  auto drawCameraPathPositionControls=[&](const char*section)->bool{
   bool editAttempted=false;ImGui::Separator();ImGui::Text("%s — Camera path positions",section);
-  ImGui::Text("Position");ImGui::SameLine();ImGui::SetNextItemWidth(110.0f);const int count=static_cast<int>(entity.positions.size());if(ImGui::InputInt("##camera-path-position",&cameraPayloadPosition_))cameraPayloadPosition_=std::clamp(cameraPayloadPosition_,0,std::max(0,count));
+  const int count=static_cast<int>(entity.positions.size());ImGui::Text("Position");ImGui::SameLine();ImGui::SetNextItemWidth(76.0f);if(ImGui::InputInt("##camera-path-position",&cameraPayloadPosition_))cameraPayloadPosition_=std::clamp(cameraPayloadPosition_,0,std::max(0,count));
   if(count>0&&cameraPayloadPosition_<count){const auto&p=entity.positions[static_cast<std::size_t>(cameraPayloadPosition_)];ImGui::SameLine();ImGui::TextDisabled("X %d  Y %d  Z %d",p.x,p.y,p.z);}
-  if(ImGui::Button("Add position")){editAttempted=true;if(editCameraPathPosition(true))Diagnostics::log(DiagnosticLevel::Success,"Camera path position added; list rows were shifted to keep their position references aligned.");}
-  ImGui::SameLine();if(ImGui::Button("Remove position")&&count>0&&cameraPayloadPosition_<count){editAttempted=true;if(editCameraPathPosition(false))Diagnostics::log(DiagnosticLevel::Success,"Camera path position removed; attached list rows were removed and later positions shifted.");}
+  if(ImGui::SmallButton("Add position")){editAttempted=true;if(editCameraPathPosition(true))Diagnostics::log(DiagnosticLevel::Success,"Camera path position added; list rows were shifted to keep their position references aligned.");}
+  ImGui::SameLine();if(ImGui::SmallButton("Remove position")&&count>0&&cameraPayloadPosition_<count){editAttempted=true;if(editCameraPathPosition(false))Diagnostics::log(DiagnosticLevel::Success,"Camera path position removed; attached list rows were removed and later positions shifted.");}
   return editAttempted;
  };
  if(ImGui::BeginTabBar("CameraInspectorSections")){
@@ -7059,7 +7061,7 @@ void EditorUI::drawBottom(){if(editorPreferences.showConsole){ImGui::Begin("Cons
        ImGui::TableSetColumnIndex(0);ImGui::AlignTextToFramePadding();ImGui::Text("%zu",ai);
        ImGui::TableSetColumnIndex(1);
        if(showGoolArgumentsHex){std::array<char,16> hexBuffer{};std::snprintf(hexBuffer.data(),hexBuffer.size(),"%08X",argument.raw);ImGui::SetNextItemWidth(-FLT_MIN);if(ImGui::InputText("##argument-hex",hexBuffer.data(),hexBuffer.size())){char*end=nullptr;const auto parsed=std::strtoul(hexBuffer.data(),&end,16);if(end!=hexBuffer.data()&&*end=='\0'&&parsed<=0xffffffffUL&&nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00A4U,ai,static_cast<std::int32_t>(static_cast<std::uint32_t>(parsed))))entityDataChanged_=true;}}
-       else{int valueA=argument.valueA,valueB=argument.valueB;ImGui::TextUnformatted("A");ImGui::SameLine();ImGui::SetNextItemWidth(62.0f);const bool changedA=ImGui::InputInt("##argument-a",&valueA);ImGui::SameLine();ImGui::TextUnformatted("B");ImGui::SameLine();ImGui::SetNextItemWidth(-FLT_MIN);const bool changedB=ImGui::InputInt("##argument-b",&valueB);if(changedA||changedB){valueA=std::clamp(valueA,0,255);valueB=std::clamp(valueB,-8388608,8388607);const auto raw=(static_cast<std::uint32_t>(valueB)<<8U)|(static_cast<std::uint32_t>(valueA)&0xffU);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00A4U,ai,static_cast<std::int32_t>(raw)))entityDataChanged_=true;}}
+       else{int valueA=argument.valueA,valueB=argument.valueB;bool changedA=false,changedB=false;if(ImGui::BeginTable("ArgumentABFields",4,ImGuiTableFlags_SizingStretchProp)){ImGui::TableSetupColumn("A",ImGuiTableColumnFlags_WidthFixed,14.0f);ImGui::TableSetupColumn("A value",ImGuiTableColumnFlags_WidthStretch);ImGui::TableSetupColumn("B",ImGuiTableColumnFlags_WidthFixed,14.0f);ImGui::TableSetupColumn("B value",ImGuiTableColumnFlags_WidthStretch);ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::TextUnformatted("A");ImGui::TableSetColumnIndex(1);ImGui::SetNextItemWidth(-FLT_MIN);changedA=ImGui::InputInt("##argument-a",&valueA);ImGui::TableSetColumnIndex(2);ImGui::TextUnformatted("B");ImGui::TableSetColumnIndex(3);ImGui::SetNextItemWidth(-FLT_MIN);changedB=ImGui::InputInt("##argument-b",&valueB);ImGui::EndTable();}if(changedA||changedB){valueA=std::clamp(valueA,0,255);valueB=std::clamp(valueB,-8388608,8388607);const auto raw=(static_cast<std::uint32_t>(valueB)<<8U)|(static_cast<std::uint32_t>(valueA)&0xffU);if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x00A4U,ai,static_cast<std::int32_t>(raw)))entityDataChanged_=true;}}
        ImGui::TableSetColumnIndex(2);if(ImGui::SmallButton("Remove"))removeArgument=static_cast<int>(ai);ImGui::PopID();
       }
       ImGui::EndTable();

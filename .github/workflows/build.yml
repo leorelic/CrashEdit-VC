@@ -1,7 +1,7 @@
 name: Build CrashEdit
 on:
   push:
-    branches: [cpp-port-foundation]
+    branches: [cpp-port-foundation, fix/camera-inspector-layout]
   pull_request:
   workflow_dispatch:
 jobs:
