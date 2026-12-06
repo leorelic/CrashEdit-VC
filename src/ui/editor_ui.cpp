@@ -6780,7 +6780,6 @@ void EditorUI::drawCameraInspector(){
      static int neighborRowSelection=0,neighborConnectionSelection=0,neighborChunk=-1,neighborEntry=-1,neighborEntity=-1;
      if(neighborChunk!=selectedChunk_||neighborEntry!=selectedEntry_||neighborEntity!=selectedEntity_){neighborChunk=selectedChunk_;neighborEntry=selectedEntry_;neighborEntity=selectedEntity_;neighborRowSelection=0;neighborConnectionSelection=0;}
      auto writeNeighborRows=[&](){if(nsf_.setEntityPropertyRows(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),0x0109U,3U,rows,meta))entityDataChanged_=true;else Diagnostics::log(DiagnosticLevel::Error,"Camera Neighbors: row edit could not be serialized safely.");};
-     ImGui::TextUnformatted("Position");
       if(rows.empty()){ImGui::TextDisabled("No positions");}
       else{
        neighborRowSelection=std::clamp(neighborRowSelection,0,static_cast<int>(rows.size()-1U));
@@ -6806,7 +6805,6 @@ void EditorUI::drawCameraInspector(){
         for(std::size_t part=0;part<4U;++part){int component=static_cast<int>((raw>>(part*8U))&0xffU);ImGui::PushID(static_cast<int>(part));ImGui::TextUnformatted(labels[part]);ImGui::SameLine();ImGui::SetNextItemWidth(-FLT_MIN);if(ImGui::InputInt("##neighbor-component",&component)){component=std::clamp(component,0,255);const std::uint32_t mask=0xffU<<(part*8U);connections[static_cast<std::size_t>(neighborConnectionSelection)]=static_cast<std::int32_t>((raw&~mask)|(static_cast<std::uint32_t>(component)<<(part*8U)));writeNeighborRows();}ImGui::PopID();}
        }else ImGui::TextDisabled("No neighbor entries.");
       }
-     }
      if(rows.empty()&&ImGui::Button("Add position")){rows.emplace_back();meta.push_back(static_cast<std::int16_t>(std::clamp(cameraPayloadPosition_,0,32767)));writeNeighborRows();}
     }
    }
