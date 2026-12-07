@@ -317,3 +317,19 @@ The user considers this the major milestone for the current 3D Zone Editor phase
 - Drawlists/Loadlists remain editable text lists, one entry per line, with their existing row/position association, validation, and source-specific encoding. Camera Extras remain a separate future decoding/effects workstream.
 
 Detailed findings, current VC source status, and acceptance order are in [ZONE_VIEWER_RESEARCH.md](ZONE_VIEWER_RESEARCH.md#camera-entity-format-and-editor-research). The roadmap is updated in [MODEL_EDITOR_ROADMAP.md](MODEL_EDITOR_ROADMAP.md), section 5. This checkpoint does not change or supersede the user-confirmed Zone Viewer, scenery, Animation Viewer, Bone Rig, or other existing milestones.
+
+
+## Major milestone — core Camera Entity editor completed (2026-12-07)
+
+**User-confirmed:** the core/basic Camera Entity inspector and its Drawlist/Loadlist workflows are working well. This closes the Camera foundation phase and makes Camera Extras the next focused task; it does not claim that the remaining Camera effects fields are decoded.
+
+- Shared Entity position editing is integrated with the Entity Settings workflow; Camera identity and Camera-specific data remain in their own tab.
+- Camera Neighbors/connection editing, FOV data, Drawlists, Loadlists, and the Camera sub-sections are organized into a more readable inspector. Drawlists and Loadlists remain editable one-entry-per-line text editors, with their position-row association and source-specific encoding preserved.
+- The Loadlists tab has a dedicated payload camera-position selector with live XYZ context. The duplicate increment/decrement controls were removed, leaving the numeric input's built-in controls.
+- Drawlist/Loadlist integrity checks and Loadlist payload checks report through the existing application status bar and Console / Diagnostics. Status feedback is severity-colored: green for clean results, yellow for warnings/attention, red for errors.
+- Payload checking suppresses unresolved warnings for texture-suffixed *T EIDs only when the corresponding texture chunk is present in the NSF. Missing texture chunks and other unresolved EIDs continue to warn.
+- The list UI was simplified: redundant entry-management buttons were removed in favor of the text editor and Apply Changes; position controls and row navigation remain distinct.
+- The Camera tab's two-column list layout, wrapping, position labels/coordinates, and payload-check controls were polished for the original window size.
+- The application status message uses the pre-existing bottom-left status bar (not a floating overlay); a small text inset was added to avoid touching the border.
+
+The detailed format/source mapping and implementation snapshot are in ZONE_VIEWER_RESEARCH.md. The broader remaining 3D Zone Editor tasks and the next Camera Extras step are in MODEL_EDITOR_ROADMAP.md, section 5. Camera Extras decoding, full Zone entity visual/material parity, placement gizmos, Zone structure research, Scenery/Geometry authoring, and Type 4 SLST remain open.
