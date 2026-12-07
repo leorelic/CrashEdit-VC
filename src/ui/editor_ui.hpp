@@ -88,6 +88,7 @@ private:
  char resourceActionPath_[1024]{};
  int viewerChunk_=-1,viewerEntry_=-1;
  std::string status_="Ready — open a Crash 2 level archive.";
+ std::string cameraCheckStatus_;
  GameVersion pendingVersion_=GameVersion::Crash2,gameVersion_=GameVersion::Crash2;
  Crash::NsfArchive nsf_; Crash::NsdFile nsd_; bool nsfValid_=false,nsdValid_=false;
 };
