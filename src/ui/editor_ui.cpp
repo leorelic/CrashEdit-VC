@@ -6755,7 +6755,7 @@ void EditorUI::drawCameraExtrasSelector(){
    const auto&property=entity.properties[i];char label[96];
    std::snprintf(label,sizeof(label),"0x%03X  |  %u row(s)",
     static_cast<unsigned>(static_cast<std::uint16_t>(property.id)),
-    static_cast<unsigned>(std::max(0,property.rowCount)));
+    static_cast<unsigned>(std::max(0,static_cast<int>(property.rowCount))));
    ImGui::PushID(static_cast<int>(i));
    if(ImGui::Selectable(label,selectedProperty==static_cast<int>(i),ImGuiSelectableFlags_SpanAvailWidth))
     selectedProperty=static_cast<int>(i);
