@@ -387,7 +387,7 @@ Completed and user-confirmed:
 - Width-aware wrapping for entity detail labels so they fit between neighboring labels and the viewport boundary.
 - Zone Viewer T (toggle Zone textures) and M (toggle object animations) shortcuts, now shown in the viewport helper text.
 
-Detailed evidence and the strict scenery/animated-entity rendering separation are in [ZONE_VIEWER_RESEARCH.md](ZONE_VIEWER_RESEARCH.md). Do not reopen this polish phase unless the user reports a regression or requests more work. The larger entity-properties/camera editing workflow and broader Zone Editor roadmap remain future work.
+Detailed evidence and the strict scenery/animated-entity rendering separation are in [ZONE_VIEWER_RESEARCH.md](ZONE_VIEWER_RESEARCH.md). Do not reopen this polish phase unless the user reports a regression or requests more work. The broader Zone Editor roadmap remains active, but the complete Zone entity visual pipeline (Type/Subtype mappings, fixed-frame and settings-dependent variants, texture-page/CLUT resolution, material/transparency/blend handling, and CrashEdit-RE/original-game validation) has since been completed and is no longer an open roadmap item.
 
 The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5d6c9](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93)); Zones / Level Editing is now the active broad development focus. **Zones / Level Editing is substantially broader than Scenery / Geometry Editing.** Scenery and Geometry are important sub-areas within the Zone workflow, not the definition of the entire category. The exact feature breakdown will grow as we research the formats and runtime behavior; do not prematurely constrain this category to the currently known tasks.
 
@@ -395,14 +395,14 @@ The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5
 
 - [x] Research CrashEdit-RE's Crash 2 entity visual lookup: entity Type/Subtype selects a known Animation EID and optional frame; source includes settings-dependent variants and special transforms. See [RESEARCH_NOTES.md](RESEARCH_NOTES.md), “Zone Viewer entity-animation lookup research”.
 - [ ] Keep entity Type/Subtype, GOOL numeric ID, GOOL NSF EID, Animation EID, and Model EID as distinct identifiers. Correct the current Properties UI's Type/EID conflation.
-- [ ] Add a Crash 2 Type + Subtype → Animation EID/frame mapping and resolve Animation → frame → linked Model for Zone Viewer rendering.
+- [x] Implement the Crash 2 Type + Subtype → Animation EID/frame mapping and resolve Animation → frame → linked Model for Zone Viewer rendering, including fixed-frame and settings-dependent variants.
 - [x] Render known entity visuals at their Zone positions and retain labeled markers for unmapped pairs/unresolved resources (initial, incomplete coverage; current milestone [2fd9534](https://github.com/leorelic/CrashEdit-VC/commit/2fd953472bba52c2d34ebb77694d6f28d60a4786)).
-- [x] Add the validated Type 9 / Subtype 32 full-setting variant for obj_elevator_catch#423_129; broader setting-dependent variants remain to be researched and tested.
-- [ ] Validate mapped/unmapped entities, missing references, fixed-frame/playback behavior, and a settings-dependent variant against CrashEdit-RE.
+- [x] Implement and validate the settings-dependent visual variants, including the Type 9 / Subtype 32 full-setting case (obj_elevator_catch#423_129).
+- [x] Validate entity visual mappings, missing/unmapped references, fixed-frame/playback behavior, and settings-dependent variants against CrashEdit-RE and the original game.
 
 #### Zone Editor feature checklist (ordered)
 
-1. **Show Entities in the 3D viewer — initial pass implemented; continue coverage/polish.** The Type 0 / Subtype 0 (Cr10V) animated mesh path is implemented and now plays/interpolates correctly at commit [2d801c7](https://github.com/leorelic/CrashEdit-VC/commit/2d801c7fa51f79edb626f9cd65f4f7672aa17372). Keep unknown/unresolved entities visible as markers. The current renderer polish is closed; broader mapping/validation can continue alongside editing work without reopening that milestone.
+1. **Zone entity visuals — completed and user-confirmed.** Full Type/Subtype visual mapping, fixed-frame selections, settings-dependent variants, Animation-to-Model resolution, texture-page and CLUT handling, and material/transparency/blend behavior are implemented. The results have been validated against CrashEdit-RE and the original game. Keep unknown/unresolved entities visible as labeled markers; do not list this visual-coverage work as outstanding unless the user reports a regression.
 2. **Camera Entity editing — core/basic editor milestone completed (2026-12-07).** The user has tested and accepted the shared Entity/Camera inspector workflow and the core Camera tab, including Drawlists/Loadlists and their checks. Implementation details and the remaining Extras boundary are recorded in [ZONE_VIEWER_RESEARCH.md](ZONE_VIEWER_RESEARCH.md#camera-editor-implementation-milestone--2026-12-07).
    - [x] Shared Entity Positions editor for ordinary and Camera Entities, with Previous/Next navigation, editable signed XYZ values, and position-list operations.
    - [x] Camera identity (index/sub-index), SLST association, Camera path position controls, and editable Camera fields.
@@ -671,15 +671,28 @@ The detailed unchecked Zone tasks remain in **“5. Zones / Level Editing — ne
 
 #### 3D Zone Editor — remaining roadmap after the core Camera milestone (2026-12-07)
 
-The core Camera/Entity inspector milestone is now user-confirmed complete. The next focused task is Camera Extras research/decoding; the remaining broader 3D Zone Editor work is tracked separately below. This is an ordered working list, not a claim that all Zone formats are already understood.
+The core Camera/Entity inspector milestone and the complete Zone entity visual pipeline are now user-confirmed complete. Camera Extras research/decoding is the next focused task; the remaining broader 3D Zone Editor work is tracked separately below. This is an ordered working list, not a claim that all Zone formats are already understood.
 
 1. **Camera Extras (next):** identify and decode the currently unnamed/partially understood Camera properties and their runtime effects. Establish evidence from source, real NSF/Zone samples, and original-game behavior before adding semantic controls or previews.
-2. **Complete Zone entity visuals:** expand the current limited Type/Subtype visual mapping; cover fixed-frame and settings-dependent variants; resolve missing Animation/Model references cleanly; improve texture-page, CLUT, material, transparency, and blend parity. Validate against representative CrashEdit-RE samples and the original game.
-3. **3D entity/object placement:** add viewport X/Y/Z gizmo manipulation, incremental movement with Shift, and deliberate Ctrl snapping to nearby/on-top objects (especially boxes). Define collision/selection behavior and test undo/redo and save/reopen.
-4. **Zone structure and resource relationships:** map Zone composition, NSF/NSD dependencies, load/order/shared resources, boundaries, neighboring Zones, transitions, spawn/checkpoint data, and camera/scenery/geometry relationships.
-5. **Scenery / Geometry authoring:** research Scenery and Geometry layouts, polygon/topology/material dependencies, and safe variable-size serialization. Develop inspection/editing workflows and level-object creation/import/conversion.
-6. **Type 4 SLST (Sort List):** research source/delta records, polygon ordering, camera-dependent sorting, Zone and level-object interactions. Validate runtime behavior across multiple samples before implementing any generator.
-7. **Other Zone-level authoring systems:** discover and document remaining systems needed for meaningful level editing; define preview, validation, save, and original-game regression workflows.
-8. **Real-time Zone effects:** after Camera Extras and the underlying data semantics are understood, preview Camera-controlled environmental effects (for example fog, weather, particles, and background changes) in the Zone Viewer.
+2. **3D entity/object placement:** add viewport X/Y/Z gizmo manipulation, incremental movement with Shift, and deliberate Ctrl snapping to nearby/on-top objects (especially boxes). Define collision/selection behavior and test undo/redo and save/reopen.
+3. **Zone structure and resource relationships:** map Zone composition, NSF/NSD dependencies, load/order/shared resources, boundaries, neighboring Zones, transitions, spawn/checkpoint data, and camera/scenery/geometry relationships.
+4. **Scenery / Geometry authoring:** research Scenery and Geometry layouts, polygon/topology/material dependencies, and safe variable-size serialization. Develop inspection/editing workflows and level-object creation/import/conversion.
+5. **Type 4 SLST (Sort List):** research source/delta records, polygon ordering, camera-dependent sorting, Zone and level-object interactions. Validate runtime behavior across multiple samples before implementing any generator.
+6. **Other Zone-level authoring systems:** discover and document remaining systems needed for meaningful level editing; define preview, validation, save, and original-game regression workflows.
+7. **Real-time Zone effects:** after Camera Extras and the underlying data semantics are understood, preview Camera-controlled environmental effects (for example fog, weather, particles, and background changes) in the Zone Viewer.
 
 The dedicated Animation Viewer and static scenery/geometry rendering boundaries remain protected. Zone Viewer-only rendering fixes must stay scoped to the Zone Viewer, and Camera Extras research must not be used as permission for unrelated renderer changes.
+
+
+#### Zone entity visual pipeline completed — user-confirmed update (2026-12-07)
+
+The user confirms that the following previously listed Zone entity visual tasks are already complete. They are removed from the remaining-work list and should not be reopened absent a regression or explicit request:
+
+- Full Crash 2 entity Type/Subtype visual mapping.
+- Fixed-frame visual selections and settings-dependent variants.
+- Animation-to-frame-to-linked-Model resolution for Zone entity rendering.
+- Texture-page and CLUT handling.
+- Material, transparency, and blend behavior/parity.
+- Validation against CrashEdit-RE and the original game.
+
+The remaining 3D Zone Editor roadmap now starts with Camera Extras, followed by placement gizmos, Zone structure/resource relationships, Scenery/Geometry authoring (including Type 4 SLST), other Zone-level authoring systems, and later real-time Zone effects. This completion update is based on the user's confirmation; it supersedes older unchecked visual-coverage statements in this roadmap.
