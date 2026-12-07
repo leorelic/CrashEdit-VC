@@ -17,7 +17,7 @@ public:
  void handleDroppedFiles(int count,const char** paths);
 private:
  struct EditorSnapshot;
- void drawMenu(); void drawConvertModelAnimationWindow(); void drawToolbar(); void drawHierarchy(); void drawResourceActionDialog(); void drawViewport(); void drawBottom(); void drawCameraInspector(); void drawGoolDataWindows(); void drawGoolScriptEditor();
+ void drawMenu(); void drawConvertModelAnimationWindow(); void drawToolbar(); void drawHierarchy(); void drawResourceActionDialog(); void drawViewport(); void drawBottom(); void drawCameraInspector(); void drawCameraExtrasSelector(); void drawGoolDataWindows(); void drawGoolScriptEditor();
  void undo(); void redo(); void jumpToHistory(std::size_t stateIndex); void resetUndoHistory(); void trackUndoHistory(); void refreshUndoBaselineBytes(); void drawActionHistory(); void drawZoneDetails(); void rebuildZoneAnimationExclusions(); bool loadZoneAnimationExclusions(std::string& error); bool saveZoneAnimationExclusions(); void clearHistoryLog(); void writeHistoryLog(); bool saveHistorySnapshot(std::size_t stateIndex,const EditorSnapshot& snapshot); bool loadHistorySnapshot(std::size_t stateIndex,EditorSnapshot& snapshot); void restoreHistoryState(std::size_t stateIndex);
  void drawNode(const ResourceNode&); void drawSearchWindow(); void drawAnimationTimeline(); void drawAnimationViewer(); void drawAnimationFrameEditor(); void drawBoneRigEditor(); void drawFaceEditor(); void drawFaceTextureSelector(); void drawModelEditor(); void drawGoolInspector(); void drawGoolGraph(); void drawGoolBlueprintGraph(); void drawGoolBlueprintInstructions(); void drawNsdGoolMap(); void drawTextureViewer(); void drawClutEditor(); void drawSpawnPointsEditor(); void openVersionDialog(); bool loadLevel(const std::filesystem::path&,std::string&); bool saveFiles();
  Workspace& workspace_;
@@ -73,6 +73,7 @@ private:
  std::array<int,4> cameraListLoadedRow_{{-1,-1,-1,-1}};
  std::array<int,4> cameraListMetaValue_{};
  int cameraPayloadPosition_=0;
+ bool cameraExtrasOpen_=false;
  bool animationPlaying_=false,animationCameraInitialized_=false,animationWireframe_=false,animationInterpolate_=true,animationHalfSpeed_=false,animationCollisionViewer_=false,animationTexturesDisabled_=false,animationShowVertices_=false,animationFrameBoundsVisible_=false,animationFaceEditing_=false,animationTextureSelectorOpen_=false; int animationSelectedVertex_=-1,animationSelectedFace_=-1,animationHoveredFace_=-1; std::vector<int> animationSelectedVertices_;
  bool sceneCameraInitialized_=false,zoneTexturesDisabled_=false,zoneAnimationsDisabled_=false,zoneAnimationsPlaying_=true,zoneAnimationInterpolate_=true,zoneEntityDetailsVisible_=true; double zoneAnimationPlaybackFrame_=0.0; float zoneAnimationFrameTimer_=0.0f;
  char zoneAnimationExclusionText_[32768]{},zoneAnimationPauseText_[32768]{}; std::vector<std::string> zoneExcludedAnimationNames_,zonePausedAnimationNames_; std::vector<std::uint32_t> zoneExcludedAnimationEids_,zonePausedAnimationEids_;
