@@ -6938,7 +6938,25 @@ void EditorUI::drawCameraInspector(){
     ImGui::EndChild();ImGui::EndTabItem();
    }
   if(ImGui::BeginTabItem("Drawlists")){if(ImGui::Button("Verify List integrity"))verifyDrawlistIntegrity();if(ImGui::BeginTable("CameraDrawlistColumns",2,ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_BordersInnerV)){ImGui::TableSetupColumn("Draw List A",ImGuiTableColumnFlags_WidthStretch);ImGui::TableSetupColumn("Draw List B",ImGuiTableColumnFlags_WidthStretch);ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);drawCameraListEditor(0U,0x13BU,"Draw List A",true);ImGui::TableSetColumnIndex(1);drawCameraListEditor(1U,0x13CU,"Draw List B",true);ImGui::EndTable();}ImGui::EndTabItem();}
-  if(ImGui::BeginTabItem("Loadlists")){if(ImGui::Button("Verify List integrity"))verifyLoadlistIntegrity();ImGui::SameLine();if(ImGui::Button("Check payload"))checkPayload();if(ImGui::BeginTable("CameraLoadlistColumns",2,ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_BordersInnerV)){ImGui::TableSetupColumn("Load List A",ImGuiTableColumnFlags_WidthStretch);ImGui::TableSetupColumn("Load List B",ImGuiTableColumnFlags_WidthStretch);ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);drawCameraListEditor(2U,0x208U,"Load List A",false);ImGui::TableSetColumnIndex(1);drawCameraListEditor(3U,0x209U,"Load List B",false);ImGui::EndTable();}ImGui::EndTabItem();}
+  if(ImGui::BeginTabItem("Loadlists")){
+   ImGui::TextUnformatted("Payload camera position");
+   const int maxPayloadPosition=std::max(0,static_cast<int>(entity.positions.size())-1);
+   cameraPayloadPosition_=std::clamp(cameraPayloadPosition_,0,maxPayloadPosition);
+   ImGui::SetNextItemWidth(84.0f);
+   if(ImGui::InputInt("##loadlist-payload-camera-position",&cameraPayloadPosition_))cameraPayloadPosition_=std::clamp(cameraPayloadPosition_,0,maxPayloadPosition);
+   ImGui::SameLine();
+   if(ImGui::SmallButton("-##loadlist-payload-position-dec"))cameraPayloadPosition_=std::max(0,cameraPayloadPosition_-1);
+   ImGui::SameLine();
+   if(ImGui::SmallButton("+##loadlist-payload-position-inc"))cameraPayloadPosition_=std::min(maxPayloadPosition,cameraPayloadPosition_+1);
+   ImGui::SameLine();
+   if(entity.positions.empty())ImGui::TextDisabled("No camera positions");
+   else{const auto&payloadPosition=entity.positions[static_cast<std::size_t>(cameraPayloadPosition_)];ImGui::TextDisabled("X %d  Y %d  Z %d",payloadPosition.x,payloadPosition.y,payloadPosition.z);}
+   if(ImGui::Button("Verify List integrity"))verifyLoadlistIntegrity();
+   ImGui::SameLine();
+   if(ImGui::Button("Check payload"))checkPayload();
+   if(ImGui::BeginTable("CameraLoadlistColumns",2,ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_BordersInnerV)){ImGui::TableSetupColumn("Load List A",ImGuiTableColumnFlags_WidthStretch);ImGui::TableSetupColumn("Load List B",ImGuiTableColumnFlags_WidthStretch);ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);drawCameraListEditor(2U,0x208U,"Load List A",false);ImGui::TableSetColumnIndex(1);drawCameraListEditor(3U,0x209U,"Load List B",false);ImGui::EndTable();}
+   ImGui::EndTabItem();
+  }
   if(ImGui::BeginTabItem("Extras")){ImGui::Separator();ImGui::TextUnformatted("Camera 1 fields");drawProperty(0x162U,"Camera 1 · Field 0x162");drawProperty(0x16DU,"Camera 1 · Setting 0x16D");drawProperty(0x198U,"Event sender");drawProperty(0x1A8U,"Transitions");drawProperty(0x1AAU,"Camera 1 · Field 0x1AA");drawProperty(0x27FU,"Scenery updates");ImGui::Separator();ImGui::TextUnformatted("Camera 2 fields");drawProperty(0x119U,"Panning");drawProperty(0x131U,"Camera 2 · Field 0x131");drawProperty(0x16EU,"Camera 2 · Field 0x16E");drawProperty(0x183U,"Camera 2 · Field 0x183");drawProperty(0x185U,"Flags");drawProperty(0x186U,"Water settings");drawProperty(0x1B5U,"Particles 1");drawProperty(0x1B6U,"Particles 2");drawProperty(0x1B7U,"Camera 2 · Field 0x1B7");drawProperty(0x1B8U,"FX control");drawProperty(0x1DEU,"Fog distance");drawProperty(0x1F9U,"Camera 2 · Field 0x1F9");drawProperty(0x1FAU,"Backgrounds");drawProperty(0x252U,"Camera 2 · Field 0x252");drawProperty(0x254U,"Camera 2 · Field 0x254");drawProperty(0x297U,"Mirrors");drawProperty(0x2AAU,"Stars");ImGui::EndTabItem();}
   ImGui::EndTabBar();
  }
