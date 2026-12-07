@@ -394,3 +394,34 @@ The Camera work should be implemented in focused, testable changes. This documen
 - [ ] Compare SLST selection and Neighbors row/value navigation against CrashEdit-RE EntityBox; verify multiple connections at one path position and add/remove operations.
 - [ ] Save/reopen representative Zones and confirm all edited values and row metadata survive unchanged.
 
+
+
+## Camera editor implementation milestone — 2026-12-07
+
+**User-confirmed major milestone: the core/basic Camera Entity editor is complete for this phase.** The user tested the integrated inspector, Drawlists/Loadlists workflows, integrity checks, and payload check and reported that they work well. This does not claim that all Camera Extras semantics or real-time environmental effects are decoded.
+
+### Accepted editor workflow
+
+- The Properties window is organized into Entity Settings, Entity Extras, Details, and Camera tabs. Camera-specific UI remains separate from shared Entity data.
+- Entity names are editable in Entity Settings for ordinary Entities; Camera identity is handled through its dedicated Camera controls.
+- Shared Entity path positions are editable through the common position workflow, with labeled XYZ fields and position navigation/operations.
+- The Camera tab exposes Camera identity, SLST association, Camera path positions, Neighbors, FOV data, Drawlists, Loadlists, and Extras as separate sub-sections.
+- Neighbors are edited as position-associated connection records with Flag, Camera, Zone, and Link fields. Preserve the distinction between 0x0109 Neighbors and 0x0176 Camera Path Links; source-confirmed field labels do not mean every runtime Flag/Link combination is fully understood.
+- Drawlists and Loadlists remain plain editable text lists, one EID/EName per line. The two lists are presented side by side; position/row navigation and the text-based workflow are retained.
+- The Loadlists tab has an explicit Payload camera position selector with the numeric input's own increment/decrement controls and live XYZ context. Duplicate step buttons were removed.
+- Drawlist and Loadlist integrity checks, plus Loadlist payload checks, report in the application's existing bottom status bar. Detailed diagnostics remain in Console / Diagnostics. Status feedback is green for clean success, yellow for warnings/attention, and red for errors.
+- Payload checking filters a would-be unresolved *T EID warning only when a matching texture chunk is actually present in the NSF. A missing texture still warns; non-texture unresolved EIDs remain warnings.
+
+### Layout and interaction acceptance
+
+- The Camera list editors use a compact side-by-side layout with wrapped metadata and labels so narrow columns remain usable.
+- Position context is explicitly labeled and includes the associated XYZ coordinates.
+- The Loadlist payload position control sits above the integrity/payload actions and uses the same numeric-input convention as the other Camera position controls.
+- Check results use the existing bottom-left application status bar; no additional floating status window is created. The status text has a small left inset from the application border.
+- The user accepted the overall Camera tab/list layout and payload-check behavior.
+
+### Remaining Camera scope — Extras
+
+Camera Extras is deliberately **not** marked complete. The property IDs and broad storage types documented earlier are not sufficient to claim runtime semantics. Next work is to investigate the remaining Camera fields (including currently unnamed or partially understood weather/fog/darkening/particles/background/transition-related properties), compare representative real samples, and only then add meaningful labels, controls, or Zone Viewer previews. Preserve unknown values losslessly and do not infer behavior from names alone.
+
+This milestone closes the core Camera/Entity inspector work. It does not close the broader 3D Zone Editor roadmap: complete entity visual coverage/material parity, placement gizmos, Zone structure research, Scenery/Geometry authoring, Type 4 SLST, and other Zone-level systems remain open. See MODEL_EDITOR_ROADMAP.md, section 5 and the post-Camera remaining-work list.
