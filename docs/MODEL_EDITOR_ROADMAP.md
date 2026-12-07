@@ -410,11 +410,11 @@ The Bone Rig phase has reached its user-confirmed exit condition (milestone [9c5
    - [x] Drawlists and Loadlists retain editable one-entry-per-line text editors and position-row association. Their position selection, row operations, and source-specific serialization remain intact.
    - [x] Drawlist/Loadlist integrity checks and Loadlist payload checking, with results in the existing application status bar and detailed output in Console / Diagnostics. Status feedback is green for clean checks, yellow for attention/warnings, and red for errors.
    - [x] Payload diagnostics avoid false unresolved-entry warnings for *T EIDs when the matching texture chunk is actually present in the NSF; missing textures and other unresolved EIDs remain warnings.
-   - [ ] **Camera Extras — next active task.** Research and decode the remaining Camera-specific effect/particle/fog/background/transition fields using CrashEdit-RE source, representative NSF/Zone samples, and runtime evidence. Keep unknown fields inspectable and preserve raw values. Do not invent semantics.
+   - [ ] **Camera Extras — next active task.** Research and decode the remaining Camera-specific effect/particle/fog/background/transition fields using CrashEdit-RE source, representative NSF/Zone samples, and runtime evidence. Determine which Camera settings drive or configure the Zone's rendered environmental effects, then implement those effects in the Zone Viewer as part of this same Camera Extras workstream. Keep unknown fields inspectable and preserve raw values. Do not invent semantics.
    - [ ] Continue real-sample save/reopen and original-game validation as new Extras fields become editable. The current milestone covers the core/basic Camera editor, not full Camera-controlled environmental effects.
    - Keep ordinary Entity properties (ID, lookup identity, depth modifier, Type/Subtype, Arguments, Victims, box counts, DDA fields, etc.) distinct from Camera-only data. Edit Path/interpolation remains future work.
 3. **3D placement gizmo — planned.** Add X/Y/Z manipulation for easier entity/object placement. Shift enables incremental movement; Ctrl enables snapping an object on top of or next to another object, especially useful for boxes. Define snapping rules and avoid accidental selection/transform conflicts.
-4. **Real-time in-game Zone effects — later/future.** Render level effects in the viewer in real time after core Zone/entity rendering and data interpretation are established.
+4. **Real-time Zone effects are part of Camera Extras, not a separate roadmap phase.** Camera-controlled environmental rendering (such as fog, weather, particles, and background changes) should be researched alongside the relevant Camera properties and implemented in the Zone Viewer as those semantics become understood.
 
 Implementation remains staged. The immediate sequence is shared Entity Positions, Camera identity/known fields, position-keyed Camera Links, preservation of Drawlists/Loadlists, then deeper Extras research. Do not bundle unrelated Zone Viewer, scenery/geometry, Animation Viewer, or renderer changes into Camera work.
 
@@ -673,13 +673,12 @@ The detailed unchecked Zone tasks remain in **“5. Zones / Level Editing — ne
 
 The core Camera/Entity inspector milestone and the complete Zone entity visual pipeline are now user-confirmed complete. Camera Extras research/decoding is the next focused task; the remaining broader 3D Zone Editor work is tracked separately below. This is an ordered working list, not a claim that all Zone formats are already understood.
 
-1. **Camera Extras (next):** identify and decode the currently unnamed/partially understood Camera properties and their runtime effects. Establish evidence from source, real NSF/Zone samples, and original-game behavior before adding semantic controls or previews.
+1. **Camera Extras (next):** identify and decode the currently unnamed/partially understood Camera properties and their runtime effects. Establish evidence from CrashEdit-RE source, real NSF/Zone samples, and original-game behavior. Determine which settings control environmental effects and implement their corresponding real-time Zone Viewer rendering (including applicable fog, weather, particles, background, and transition behavior) within this same workstream. Preserve unknown values and avoid guessing at semantics.
 2. **3D entity/object placement:** add viewport X/Y/Z gizmo manipulation, incremental movement with Shift, and deliberate Ctrl snapping to nearby/on-top objects (especially boxes). Define collision/selection behavior and test undo/redo and save/reopen.
 3. **Zone structure and resource relationships:** map Zone composition, NSF/NSD dependencies, load/order/shared resources, boundaries, neighboring Zones, transitions, spawn/checkpoint data, and camera/scenery/geometry relationships.
 4. **Scenery / Geometry authoring:** research Scenery and Geometry layouts, polygon/topology/material dependencies, and safe variable-size serialization. Develop inspection/editing workflows and level-object creation/import/conversion.
 5. **Type 4 SLST (Sort List):** research source/delta records, polygon ordering, camera-dependent sorting, Zone and level-object interactions. Validate runtime behavior across multiple samples before implementing any generator.
 6. **Other Zone-level authoring systems:** discover and document remaining systems needed for meaningful level editing; define preview, validation, save, and original-game regression workflows.
-7. **Real-time Zone effects:** after Camera Extras and the underlying data semantics are understood, preview Camera-controlled environmental effects (for example fog, weather, particles, and background changes) in the Zone Viewer.
 
 The dedicated Animation Viewer and static scenery/geometry rendering boundaries remain protected. Zone Viewer-only rendering fixes must stay scoped to the Zone Viewer, and Camera Extras research must not be used as permission for unrelated renderer changes.
 
@@ -695,4 +694,9 @@ The user confirms that the following previously listed Zone entity visual tasks 
 - Material, transparency, and blend behavior/parity.
 - Validation against CrashEdit-RE and the original game.
 
-The remaining 3D Zone Editor roadmap now starts with Camera Extras, followed by placement gizmos, Zone structure/resource relationships, Scenery/Geometry authoring (including Type 4 SLST), other Zone-level authoring systems, and later real-time Zone effects. This completion update is based on the user's confirmation; it supersedes older unchecked visual-coverage statements in this roadmap.
+The remaining 3D Zone Editor roadmap now starts with Camera Extras (including Camera-driven real-time environmental effects in the Zone Viewer), followed by placement gizmos, Zone structure/resource relationships, Scenery/Geometry authoring (including Type 4 SLST), and other Zone-level authoring systems. There is no separate later Real-time Zone Effects phase. This completion update is based on the user's confirmation; it supersedes older unchecked visual-coverage statements in this roadmap.
+
+
+#### Roadmap clarification — Camera-controlled Zone effects belong to Camera Extras (2026-12-07)
+
+Per the user's clarification, real-time environmental effects in the Zone Viewer are not a standalone later roadmap item. Camera Extras research must determine which Camera properties/settings select or configure effects in the level, and the implementation of those corresponding render effects belongs inside the Camera Extras workstream. This includes only effects supported by source/sample/runtime evidence (for example fog, weather, particles, backgrounds, or transitions); preserve unknown property data and do not assume every Camera field controls a visual effect. The separate “Real-time Zone effects” roadmap item has therefore been removed.
