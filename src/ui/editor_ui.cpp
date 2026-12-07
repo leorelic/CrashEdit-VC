@@ -6868,7 +6868,7 @@ void EditorUI::drawCameraInspector(){
   ImGui::PushID(static_cast<int>(id));ImGui::Separator();ImGui::TextWrapped("%s",label);const auto*property=findCameraProperty(entity,id);
   if(property&&!property->valid){ImGui::TextColored(ImVec4(1.0f,.38f,.34f,1.0f),"Cannot edit this list: %s",property->error.c_str());ImGui::PopID();return;}
   auto rows=cameraListRows(property);std::vector<std::int16_t>meta(rows.size(),0);if(property&&property->hasMetaValues)for(std::size_t i=0;i<std::min(meta.size(),property->metaValues.size());++i)meta[i]=property->metaValues[i];
-  const std::size_t rowCount=rows.size();ImGui::TextDisabled("[0x%03X]  %zu row(s)  ·  %zu identifier(s)",static_cast<unsigned>(id),rowCount,property?property->intValues.size():0U);
+  const std::size_t rowCount=rows.size();ImGui::TextWrapped("[0x%03X]  %zu row(s)  ·  %zu identifier(s)",static_cast<unsigned>(id),rowCount,property?property->intValues.size():0U);
   if(!rows.empty())cameraListRowIndex_[bufferIndex]=std::clamp(cameraListRowIndex_[bufferIndex],0,static_cast<int>(rows.size()-1U));else cameraListRowIndex_[bufferIndex]=0;
   auto selectCameraListRow=[&](int nextRow){
    if(nextRow<0||nextRow>=static_cast<int>(rowCount)||nextRow==cameraListRowIndex_[bufferIndex])return;
@@ -6879,7 +6879,7 @@ void EditorUI::drawCameraInspector(){
   };
   const int maxPosition=entity.positions.empty()?32767:static_cast<int>(entity.positions.size()-1U);
   if(rowCount>0U){
-   if(ImGui::SmallButton("Previous##camera-list-row-prev"))selectCameraListRow(cameraListRowIndex_[bufferIndex]-1);
+   if(ImGui::SmallButton("Prev##camera-list-row-prev"))selectCameraListRow(cameraListRowIndex_[bufferIndex]-1);
    ImGui::SameLine();if(ImGui::SmallButton("Next##camera-list-row-next"))selectCameraListRow(cameraListRowIndex_[bufferIndex]+1);
    ImGui::SameLine();ImGui::SetCursorPosX(ImGui::GetCursorPosX()+std::max(0.0f,(ImGui::GetContentRegionAvail().x-ImGui::CalcTextSize("000 / 000").x)*0.25f));ImGui::Text("%zu / %zu",static_cast<std::size_t>(cameraListRowIndex_[bufferIndex]+1),rowCount);
   }else ImGui::TextDisabled("No list rows yet.");
