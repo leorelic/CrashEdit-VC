@@ -972,11 +972,11 @@ void EditorUI::draw(){
  if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
  if(!cameraCheckStatus_.empty()){
   const ImGuiViewport*mainViewport=ImGui::GetMainViewport();
-  const ImVec2 statusSize(520.0f,ImGui::GetFrameHeightWithSpacing()+ImGui::GetStyle().WindowPadding.y*2.0f);
-  ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x+8.0f,mainViewport->WorkPos.y+mainViewport->WorkSize.y-statusSize.y-8.0f),ImGuiCond_Always);
+  ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x+8.0f,mainViewport->WorkPos.y+mainViewport->WorkSize.y-8.0f),ImGuiCond_Always,ImVec2(0.0f,1.0f));
+  ImGui::SetNextWindowSize(ImVec2(520.0f,0.0f),ImGuiCond_Always);
   ImGui::SetNextWindowBgAlpha(0.88f);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,4.0f);
-  if(ImGui::Begin("CameraCheckStatusOverlay",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoFocusOnAppearing|ImGuiWindowFlags_NoNav)){
+  if(ImGui::Begin("CameraCheckStatusOverlay",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoFocusOnAppearing|ImGuiWindowFlags_NoNav)){
    ImGui::TextWrapped("%s",cameraCheckStatus_.c_str());
   }
   ImGui::End();
