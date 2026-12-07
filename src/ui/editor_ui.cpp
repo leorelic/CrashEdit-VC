@@ -970,6 +970,18 @@ void EditorUI::draw(){
   ImGui::End();
  }
  if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
+ if(!cameraCheckStatus_.empty()){
+  const ImGuiViewport*mainViewport=ImGui::GetMainViewport();
+  const ImVec2 statusSize(520.0f,ImGui::GetFrameHeightWithSpacing()+ImGui::GetStyle().WindowPadding.y*2.0f);
+  ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x+8.0f,mainViewport->WorkPos.y+mainViewport->WorkSize.y-statusSize.y-8.0f),ImGuiCond_Always);
+  ImGui::SetNextWindowBgAlpha(0.88f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,4.0f);
+  if(ImGui::Begin("CameraCheckStatusOverlay",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoFocusOnAppearing|ImGuiWindowFlags_NoNav)){
+   ImGui::TextWrapped("%s",cameraCheckStatus_.c_str());
+  }
+  ImGui::End();
+  ImGui::PopStyleVar();
+ }
  static EditorPreferences previousPreferences=editorPreferences;
  if(previousPreferences.uiScaling!=editorPreferences.uiScaling||previousPreferences.useModernFont!=editorPreferences.useModernFont||previousPreferences.softwareRendering!=editorPreferences.softwareRendering||previousPreferences.depthBufferEnabled!=editorPreferences.depthBufferEnabled||previousPreferences.rendererDiagnosticsVisible!=editorPreferences.rendererDiagnosticsVisible||previousPreferences.sceneMoveSpeed!=editorPreferences.sceneMoveSpeed||previousPreferences.animationMoveSpeed!=editorPreferences.animationMoveSpeed||previousPreferences.palRegion!=editorPreferences.palRegion||previousPreferences.animationRefreshRateMode!=editorPreferences.animationRefreshRateMode||previousPreferences.showProperties!=editorPreferences.showProperties||previousPreferences.showConsole!=editorPreferences.showConsole){ImGui::MarkIniSettingsDirty();previousPreferences=editorPreferences;}
 }
@@ -6926,6 +6938,19 @@ void EditorUI::drawCameraInspector(){
   const auto normalLevel=normalChunks<20U?DiagnosticLevel::Success:normalChunks<=21U?DiagnosticLevel::Warning:DiagnosticLevel::Error;const auto textureLevel=textureChunks<=7U?DiagnosticLevel::Success:textureChunks==8U?DiagnosticLevel::Warning:DiagnosticLevel::Error;const auto soundLevel=(soundChunks+wavebankChunks)<=8U?DiagnosticLevel::Accent:DiagnosticLevel::Error;
   Diagnostics::log(normalLevel,where+": payload is "+std::to_string(normalChunks)+" normal chunks.");Diagnostics::log(textureLevel,where+": payload is "+std::to_string(textureChunks)+" texture chunks.");Diagnostics::log(soundLevel,where+": payload is "+std::to_string(soundChunks)+" sound chunks and "+std::to_string(wavebankChunks)+" wavebank chunks.");
  };
+ auto runCameraCheck=[&](const char*name,auto&&check){
+  const std::size_t before=Diagnostics::messages().size();
+  check();
+  const auto&messages=Diagnostics::messages();
+  std::size_t errors=0,warnings=0;
+  for(std::size_t i=std::min(before,messages.size());i<messages.size();++i){
+   if(messages[i].level==DiagnosticLevel::Error)++errors;
+   else if(messages[i].level==DiagnosticLevel::Warning)++warnings;
+  }
+  if(errors||warnings){
+   cameraCheckStatus_=std::string(name)+" finished — "+std::to_string(errors)+" error(s), "+std::to_string(warnings)+" warning(s). See Console / Diagnostics.";
+  }else cameraCheckStatus_=std::string(name)+" finished successfully. No issues found.";
+ };
  if(ImGui::BeginTabBar("CameraInspectorSections")){
   if(ImGui::BeginTabItem("Camera")){
     ImGui::BeginChild("CameraFieldsContent",ImVec2(0,0),false,ImGuiWindowFlags_AlwaysVerticalScrollbar);
@@ -6937,7 +6962,7 @@ void EditorUI::drawCameraInspector(){
     drawProperty(0x130U,"Field-of-View Timeline");drawProperty(0x142U,"Field-of-View");
     ImGui::EndChild();ImGui::EndTabItem();
    }
-  if(ImGui::BeginTabItem("Drawlists")){if(ImGui::Button("Verify List integrity"))verifyDrawlistIntegrity();if(ImGui::BeginTable("CameraDrawlistColumns",2,ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_BordersInnerV)){ImGui::TableSetupColumn("Draw List A",ImGuiTableColumnFlags_WidthStretch);ImGui::TableSetupColumn("Draw List B",ImGuiTableColumnFlags_WidthStretch);ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);drawCameraListEditor(0U,0x13BU,"Draw List A",true);ImGui::TableSetColumnIndex(1);drawCameraListEditor(1U,0x13CU,"Draw List B",true);ImGui::EndTable();}ImGui::EndTabItem();}
+  if(ImGui::BeginTabItem("Drawlists")){if(ImGui::Button("Verify List integrity"))runCameraCheck("Drawlist integrity check",verifyDrawlistIntegrity);if(ImGui::BeginTable("CameraDrawlistColumns",2,ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_BordersInnerV)){ImGui::TableSetupColumn("Draw List A",ImGuiTableColumnFlags_WidthStretch);ImGui::TableSetupColumn("Draw List B",ImGuiTableColumnFlags_WidthStretch);ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);drawCameraListEditor(0U,0x13BU,"Draw List A",true);ImGui::TableSetColumnIndex(1);drawCameraListEditor(1U,0x13CU,"Draw List B",true);ImGui::EndTable();}ImGui::EndTabItem();}
   if(ImGui::BeginTabItem("Loadlists")){
    ImGui::TextUnformatted("Payload camera position");
    const int maxPayloadPosition=std::max(0,static_cast<int>(entity.positions.size())-1);
@@ -6946,9 +6971,9 @@ void EditorUI::drawCameraInspector(){
    if(ImGui::InputInt("##loadlist-payload-camera-position",&cameraPayloadPosition_))cameraPayloadPosition_=std::clamp(cameraPayloadPosition_,0,maxPayloadPosition);
    if(entity.positions.empty())ImGui::TextDisabled("No camera positions");
    else{const auto&payloadPosition=entity.positions[static_cast<std::size_t>(cameraPayloadPosition_)];ImGui::TextDisabled("X %d  Y %d  Z %d",payloadPosition.x,payloadPosition.y,payloadPosition.z);}
-   if(ImGui::Button("Verify List integrity"))verifyLoadlistIntegrity();
+   if(ImGui::Button("Verify List integrity"))runCameraCheck("Loadlist integrity check",verifyLoadlistIntegrity);
    ImGui::SameLine();
-   if(ImGui::Button("Check payload"))checkPayload();
+   if(ImGui::Button("Check payload"))runCameraCheck("Payload check",checkPayload);
    if(ImGui::BeginTable("CameraLoadlistColumns",2,ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_BordersInnerV)){ImGui::TableSetupColumn("Load List A",ImGuiTableColumnFlags_WidthStretch);ImGui::TableSetupColumn("Load List B",ImGuiTableColumnFlags_WidthStretch);ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);drawCameraListEditor(2U,0x208U,"Load List A",false);ImGui::TableSetColumnIndex(1);drawCameraListEditor(3U,0x209U,"Load List B",false);ImGui::EndTable();}
    ImGui::EndTabItem();
   }
