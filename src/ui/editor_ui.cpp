@@ -6944,11 +6944,6 @@ void EditorUI::drawCameraInspector(){
    cameraPayloadPosition_=std::clamp(cameraPayloadPosition_,0,maxPayloadPosition);
    ImGui::SetNextItemWidth(84.0f);
    if(ImGui::InputInt("##loadlist-payload-camera-position",&cameraPayloadPosition_))cameraPayloadPosition_=std::clamp(cameraPayloadPosition_,0,maxPayloadPosition);
-   ImGui::SameLine();
-   if(ImGui::SmallButton("-##loadlist-payload-position-dec"))cameraPayloadPosition_=std::max(0,cameraPayloadPosition_-1);
-   ImGui::SameLine();
-   if(ImGui::SmallButton("+##loadlist-payload-position-inc"))cameraPayloadPosition_=std::min(maxPayloadPosition,cameraPayloadPosition_+1);
-   ImGui::SameLine();
    if(entity.positions.empty())ImGui::TextDisabled("No camera positions");
    else{const auto&payloadPosition=entity.positions[static_cast<std::size_t>(cameraPayloadPosition_)];ImGui::TextDisabled("X %d  Y %d  Z %d",payloadPosition.x,payloadPosition.y,payloadPosition.z);}
    if(ImGui::Button("Verify List integrity"))verifyLoadlistIntegrity();
