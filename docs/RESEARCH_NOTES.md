@@ -953,3 +953,20 @@ Key source-confirmed findings:
 - Drawlists and Loadlists must remain editable text lists with one entry per line, preserving their existing source-specific packing, position rows, and Check behavior.
 
 The Camera link byte names are source-confirmed; the runtime meaning and valid value ranges for every Flag/Link combination remain pending Zone-table/sample/runtime validation. Camera Extras are also a future decoding/effects workstream. No Zone Viewer, scenery, Animation Viewer, or renderer changes are part of this research checkpoint.
+
+
+## Core Camera Entity editor implementation — 2026-12-07
+
+The initial Camera format research above predates the current editor implementation and should be read as a historical source-mapping baseline, not as the current UI status. The core Camera inspector has since been implemented and user-tested.
+
+- Shared Entity positions are edited in Entity Settings for ordinary and Camera Entities. Camera identity and Camera-only data remain in the Camera tab.
+- The Camera inspector now organizes Camera identity, SLST, path positions, Neighbors, FOV, Drawlists, Loadlists, and Extras. The Neighbors UI exposes the position-associated connection fields; 0x0109 remains distinct from 0x0176.
+- Drawlists and Loadlists are still plain editable text lists (one identifier per line), not binary entry grids. Their row/position associations and source-specific conversion/serialization are preserved.
+- Loadlist payload checking has a dedicated numeric Camera-position selector with XYZ context. The numeric control uses its own built-in step buttons.
+- Integrity and payload checks report through the existing application status bar and Console / Diagnostics. Results are severity graded (green success, yellow warning/attention, red error).
+- The payload checker ignores an unresolved texture-suffixed *T identifier only if the corresponding texture chunk is present in the NSF; it continues to report genuinely absent textures and other unresolved EIDs.
+- The list UI uses a compact two-column arrangement, wrapped descriptions, explicit selected-position context, and an Apply Changes action for edited text. Redundant entry-level Remove/Insert/Append controls were removed.
+
+The user has accepted the core Camera workflow as functioning well. The remaining Camera research is the Extras/effects layer: decode currently unnamed or partially understood properties through source inspection, representative samples, and runtime evidence before assigning semantic controls or implementing real-time previews. Preserve unknown values and unrelated Zone resources.
+
+This closes the core Camera editor foundation, not the full 3D Zone Editor. Remaining work is tracked in MODEL_EDITOR_ROADMAP.md, section 5: Camera Extras, broader Type/Subtype visual coverage and material parity, entity placement gizmos, Zone structure/resource relationships, Scenery/Geometry authoring, Type 4 SLST, and other Zone-level authoring systems.
