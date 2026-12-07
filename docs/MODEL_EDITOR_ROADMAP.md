@@ -665,7 +665,7 @@ The detailed unchecked Zone tasks remain in **“5. Zones / Level Editing — ne
 - [x] Render Zone guides/entities even when no linked scenery is available.
 - [x] Resolve Type 0 / Subtype 0 → `Cr10V` and render using the linked Animation frame vertex data plus its linked Model polygon stream (not a static model-only mesh); select the current animation frame.
 - [x] Include linked neighboring Zones in the entity visual render pass, alongside their already-linked scenery.
-- [ ] Port the full researched Type/Subtype table, fixed-frame choices, settings-dependent variants, and CrashEdit-RE-equivalent texture/material/blend handling. Current entity visuals are still a limited Type 0 / Subtype 0 pass and do not yet equal full renderer parity.
+- [x] Complete the full researched Type/Subtype table, fixed-frame choices, settings-dependent variants, Animation/Model resolution, texture-page/CLUT handling, and CrashEdit-RE-equivalent material/transparency/blend handling; validated against CrashEdit-RE and the original game (user-confirmed complete).
 - [ ] Validate projection/scale and visibility against representative CrashEdit-RE Zone samples and an in-game-tested level.
 
 
