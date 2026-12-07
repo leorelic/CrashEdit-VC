@@ -770,7 +770,7 @@ void EditorUI::draw(){
  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0);ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(0,0));ImGui::Begin("CrashEditHost",nullptr,f);ImGui::PopStyleVar(3);drawMenu();drawToolbar();
  auto id=ImGui::GetID("CrashEditDockSpace");
  if(ImGui::DockBuilderGetNode(id)==nullptr||editorPreferences.dockLayoutVersion<12){if(ImGui::DockBuilderGetNode(id)!=nullptr)ImGui::DockBuilderRemoveNode(id);ImGui::DockBuilderAddNode(id,ImGuiDockNodeFlags_DockSpace|ImGuiDockNodeFlags_PassthruCentralNode);ImGui::DockBuilderSetNodeSize(id,v->WorkSize);ImGuiID center=id;auto right=ImGui::DockBuilderSplitNode(center,ImGuiDir_Right,.28f,nullptr,&center);auto rightBottom=ImGui::DockBuilderSplitNode(right,ImGuiDir_Down,.42f,nullptr,&right);auto bottom=ImGui::DockBuilderSplitNode(center,ImGuiDir_Down,.27f,nullptr,&center);ImGui::DockBuilderDockWindow("3D Zone Editor",center);ImGui::DockBuilderDockWindow("3D Animation Editor",center);ImGui::DockBuilderDockWindow("GOOL Inspector",center);ImGui::DockBuilderDockWindow("GOOL Script Editor",center);ImGui::DockBuilderDockWindow("GOOL Blueprint",center);ImGui::DockBuilderDockWindow("Resource Hierarchy",right);ImGui::DockBuilderDockWindow("Action History",right);ImGui::DockBuilderDockWindow("Zone Details",right);ImGui::DockBuilderDockWindow("Properties",rightBottom);ImGui::DockBuilderDockWindow("Bone List",rightBottom);ImGui::DockBuilderDockWindow("Animation Frame Editor",rightBottom);ImGui::DockBuilderDockWindow("Model Editor",rightBottom);ImGui::DockBuilderDockWindow("Face Editor",bottom);ImGui::DockBuilderDockWindow("Console / Diagnostics",bottom);ImGui::DockBuilderDockWindow("GOOL Data Pool",bottom);ImGui::DockBuilderDockWindow("GOOL State Map",bottom);ImGui::DockBuilderDockWindow("GOOL State Descriptions",bottom);ImGui::DockBuilderDockWindow("GOOL Frame Groups",bottom);ImGui::DockBuilderDockWindow("Search Entries",bottom);ImGui::DockBuilderDockWindow("Texture Viewer",bottom);ImGui::DockBuilderDockWindow("CLUT",bottom);ImGui::DockBuilderDockWindow("Spawn Points",bottom);ImGui::DockBuilderDockWindow("Animation Timeline",bottom);ImGui::DockBuilderFinish(id);editorPreferences.dockLayoutVersion=12;ImGui::MarkIniSettingsDirty();}
- ImGui::DockSpace(id,ImVec2(0,-(ImGui::GetTextLineHeightWithSpacing()+ImGui::GetStyle().ItemSpacing.y+ImGui::GetStyle().ItemSpacing.y)),ImGuiDockNodeFlags_PassthruCentralNode);ImGui::Separator();ImGui::TextUnformatted(status_.c_str());
+ ImGui::DockSpace(id,ImVec2(0,-(ImGui::GetTextLineHeightWithSpacing()+ImGui::GetStyle().ItemSpacing.y+ImGui::GetStyle().ItemSpacing.y)),ImGuiDockNodeFlags_PassthruCentralNode);ImGui::Separator();if(status_==cameraCheckStatus_){const ImVec4 color=cameraCheckStatusLevel_==2?ImVec4(1.0f,.38f,.34f,1.0f):cameraCheckStatusLevel_==1?ImVec4(1.0f,.78f,.30f,1.0f):ImVec4(.35f,.88f,.48f,1.0f);ImGui::TextColored(color,"%s",status_.c_str());}else ImGui::TextUnformatted(status_.c_str());
  drawHierarchy();drawActionHistory();drawZoneDetails();
  bool showAnimationWorkspace=false;
  const Crash::NsfEntry*selectedAnimationResource=nullptr;
@@ -970,18 +970,6 @@ void EditorUI::draw(){
   ImGui::End();
  }
  if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
- if(!cameraCheckStatus_.empty()){
-  const ImGuiViewport*mainViewport=ImGui::GetMainViewport();
-  ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x+8.0f,mainViewport->WorkPos.y+mainViewport->WorkSize.y-8.0f),ImGuiCond_Always,ImVec2(0.0f,1.0f));
-  ImGui::SetNextWindowSize(ImVec2(520.0f,0.0f),ImGuiCond_Always);
-  ImGui::SetNextWindowBgAlpha(0.88f);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,4.0f);
-  if(ImGui::Begin("CameraCheckStatusOverlay",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoFocusOnAppearing|ImGuiWindowFlags_NoNav)){
-   ImGui::TextWrapped("%s",cameraCheckStatus_.c_str());
-  }
-  ImGui::End();
-  ImGui::PopStyleVar();
- }
  static EditorPreferences previousPreferences=editorPreferences;
  if(previousPreferences.uiScaling!=editorPreferences.uiScaling||previousPreferences.useModernFont!=editorPreferences.useModernFont||previousPreferences.softwareRendering!=editorPreferences.softwareRendering||previousPreferences.depthBufferEnabled!=editorPreferences.depthBufferEnabled||previousPreferences.rendererDiagnosticsVisible!=editorPreferences.rendererDiagnosticsVisible||previousPreferences.sceneMoveSpeed!=editorPreferences.sceneMoveSpeed||previousPreferences.animationMoveSpeed!=editorPreferences.animationMoveSpeed||previousPreferences.palRegion!=editorPreferences.palRegion||previousPreferences.animationRefreshRateMode!=editorPreferences.animationRefreshRateMode||previousPreferences.showProperties!=editorPreferences.showProperties||previousPreferences.showConsole!=editorPreferences.showConsole){ImGui::MarkIniSettingsDirty();previousPreferences=editorPreferences;}
 }
@@ -6934,8 +6922,8 @@ void EditorUI::drawCameraInspector(){
   for(const auto eid:loadedEids){bool found=false;for(std::size_t ci=0;ci<nsf_.chunks().size();++ci){const auto&candidateChunk=nsf_.chunks()[ci];if(candidateChunk.type!=0U&&candidateChunk.type!=3U&&candidateChunk.type!=4U)continue;for(std::size_t ei=0;ei<candidateChunk.entries.size();++ei){const auto&candidate=candidateChunk.entries[ei];if(candidate.valid&&candidate.eid==eid){loadedEntries.push_back({ci,ei});found=true;}}}if(!found)unresolved.push_back(eid);}
   std::size_t normalChunks=0,soundChunks=0,textureChunks=0,wavebankChunks=0;
   for(std::size_t ci=0;ci<nsf_.chunks().size();++ci){const auto&candidate=nsf_.chunks()[ci];if(candidate.type==0U||candidate.type==3U){const bool contains=std::any_of(loadedEntries.begin(),loadedEntries.end(),[&](const auto&location){return location.chunkIndex==ci;});if(contains){if(candidate.type==0U)++normalChunks;else ++soundChunks;}}else if(candidate.type==1U&&candidate.bytes.size()>=8U){const std::uint32_t textureEid=static_cast<std::uint32_t>(candidate.bytes[4])|(static_cast<std::uint32_t>(candidate.bytes[5])<<8U)|(static_cast<std::uint32_t>(candidate.bytes[6])<<16U)|(static_cast<std::uint32_t>(candidate.bytes[7])<<24U);if(std::find(loadedEids.begin(),loadedEids.end(),textureEid)!=loadedEids.end())++textureChunks;}else if(candidate.type==4U&&!loadedEntries.empty())++wavebankChunks;}
-  const auto&p=entity.positions[static_cast<std::size_t>(selectedPosition)];const std::string where="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" position "+std::to_string(selectedPosition)+" (X "+std::to_string(p.x)+", Y "+std::to_string(p.y)+", Z "+std::to_string(p.z)+")";for(const auto eid:unresolved)Diagnostics::log(DiagnosticLevel::Warning,where+": loaded EID "+eidName(eid)+" could not be resolved to an NSF Entry.");
-  const auto normalLevel=normalChunks<20U?DiagnosticLevel::Success:normalChunks<=21U?DiagnosticLevel::Warning:DiagnosticLevel::Error;const auto textureLevel=textureChunks<=7U?DiagnosticLevel::Success:textureChunks==8U?DiagnosticLevel::Warning:DiagnosticLevel::Error;const auto soundLevel=(soundChunks+wavebankChunks)<=8U?DiagnosticLevel::Accent:DiagnosticLevel::Error;
+  const auto&p=entity.positions[static_cast<std::size_t>(selectedPosition)];const std::string where="Camera "+std::to_string(entity.cameraIndex)+" / "+std::to_string(entity.cameraSubIndex)+" position "+std::to_string(selectedPosition)+" (X "+std::to_string(p.x)+", Y "+std::to_string(p.y)+", Z "+std::to_string(p.z)+")";for(const auto eid:unresolved){const std::string name=eidName(eid);if(name.ends_with("T")){const bool texturePresent=std::any_of(nsf_.chunks().begin(),nsf_.chunks().end(),[&](const auto&candidate){if(candidate.type!=1U||candidate.bytes.size()<8U)return false;const std::uint32_t textureEid=static_cast<std::uint32_t>(candidate.bytes[4])|(static_cast<std::uint32_t>(candidate.bytes[5])<<8U)|(static_cast<std::uint32_t>(candidate.bytes[6])<<16U)|(static_cast<std::uint32_t>(candidate.bytes[7])<<24U);return textureEid==eid;});if(texturePresent)continue;}Diagnostics::log(DiagnosticLevel::Warning,where+": loaded EID "+name+" could not be resolved to an NSF Entry.");}
+  const auto normalLevel=normalChunks<20U?DiagnosticLevel::Success:normalChunks<=21U?DiagnosticLevel::Warning:DiagnosticLevel::Error;const auto textureLevel=textureChunks<=7U?DiagnosticLevel::Success:textureChunks==8U?DiagnosticLevel::Warning:DiagnosticLevel::Error;const auto soundLevel=(soundChunks+wavebankChunks)<=8U?DiagnosticLevel::Success:DiagnosticLevel::Error;
   Diagnostics::log(normalLevel,where+": payload is "+std::to_string(normalChunks)+" normal chunks.");Diagnostics::log(textureLevel,where+": payload is "+std::to_string(textureChunks)+" texture chunks.");Diagnostics::log(soundLevel,where+": payload is "+std::to_string(soundChunks)+" sound chunks and "+std::to_string(wavebankChunks)+" wavebank chunks.");
  };
  auto runCameraCheck=[&](const char*name,auto&&check){
@@ -6948,8 +6936,13 @@ void EditorUI::drawCameraInspector(){
    else if(messages[i].level==DiagnosticLevel::Warning)++warnings;
   }
   if(errors||warnings){
-   cameraCheckStatus_=std::string(name)+" finished — "+std::to_string(errors)+" error(s), "+std::to_string(warnings)+" warning(s). See Console / Diagnostics.";
-  }else cameraCheckStatus_=std::string(name)+" finished successfully. No issues found.";
+   status_=std::string(name)+" finished — "+std::to_string(errors)+" error(s), "+std::to_string(warnings)+" warning(s). See Console / Diagnostics.";
+   cameraCheckStatusLevel_=errors?2:1;
+  }else{
+   status_=std::string(name)+" finished successfully. No issues found.";
+   cameraCheckStatusLevel_=0;
+  }
+  cameraCheckStatus_=status_;
  };
  if(ImGui::BeginTabBar("CameraInspectorSections")){
   if(ImGui::BeginTabItem("Camera")){
