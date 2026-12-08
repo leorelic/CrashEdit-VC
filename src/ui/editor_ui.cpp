@@ -6707,6 +6707,20 @@ void EditorUI::drawCameraExtrasSelector(){
  const auto&chunk=nsf_.chunks()[static_cast<std::size_t>(selectedChunk_)];if(chunk.type!=0U||selectedEntry_<0||static_cast<std::size_t>(selectedEntry_)>=chunk.entries.size()){cameraExtrasOpen_=false;return;}
  const auto&entry=chunk.entries[static_cast<std::size_t>(selectedEntry_)];if(!entry.valid||entry.type!=7U||!entry.zone.decoded||selectedEntity_<0||static_cast<std::size_t>(selectedEntity_)>=entry.zone.entities.size()){cameraExtrasOpen_=false;return;}
  const auto&entity=entry.zone.entities[static_cast<std::size_t>(selectedEntity_)];if(!entity.hasCameraIndex||!entity.hasCameraSubIndex){cameraExtrasOpen_=false;return;}
+ const auto cameraExtrasPropertyName=[](std::uint16_t id)->const char*{
+  switch(id){
+   case 0x0131U:return "Camera field 0x131";
+   case 0x016eU:return "Camera field 0x16E";
+   case 0x0183U:return "Camera field 0x183";
+   case 0x01aaU:return "Camera field 0x1AA";
+   case 0x01b6U:return "Camera particles 2";
+   case 0x01b7U:return "Camera field 0x1B7";
+   case 0x01f9U:return "Camera field 0x1F9";
+   case 0x0252U:return "Camera field 0x252";
+   case 0x0254U:return "Camera field 0x254";
+   default:return entityPropertyName(id);
+  }
+ };
  static float slideProgress=0.0f;static int lastChunk=-1,lastEntry=-1,lastEntity=-1,selectedProperty=-1;
  static int addPropertyId=0,addRawType=0,addElementSize=0,addRowCount=0,rawBufferChunk=-1,rawBufferEntry=-1,rawBufferEntity=-1,rawBufferProperty=-1,rawTypeDraft=0,rawSizeDraft=0,rawRowsDraft=0;static std::array<char,32768> rawHexBuffer{};
  if(lastChunk!=selectedChunk_||lastEntry!=selectedEntry_||lastEntity!=selectedEntity_){lastChunk=selectedChunk_;lastEntry=selectedEntry_;lastEntity=selectedEntity_;selectedProperty=entity.properties.empty()?-1:0;rawBufferProperty=-1;}
@@ -6722,7 +6736,7 @@ void EditorUI::drawCameraExtrasSelector(){
  const float listWidth=std::clamp(panelWidth*0.27f,190.0f,270.0f);bool structureChanged=false;
  if(ImGui::BeginChild("CameraExtrasPropertyList",ImVec2(listWidth,0),true)){
   ImGui::TextUnformatted("PROPERTIES");ImGui::Separator();if(entity.properties.empty())ImGui::TextDisabled("No Extra properties are present.");
-  for(std::size_t i=0;i<entity.properties.size();++i){const auto&p=entity.properties[i];char label[128];const auto propertyId=static_cast<std::uint16_t>(p.id);std::snprintf(label,sizeof(label),"%s  [0x%04X]  |  %d row(s)  |  T%u",entityPropertyName(propertyId),static_cast<unsigned>(propertyId),static_cast<int>(p.rowCount),static_cast<unsigned>(p.type));ImGui::PushID(static_cast<int>(i));if(ImGui::Selectable(label,selectedProperty==static_cast<int>(i),ImGuiSelectableFlags_SpanAvailWidth))selectedProperty=static_cast<int>(i);ImGui::PopID();}
+  for(std::size_t i=0;i<entity.properties.size();++i){const auto&p=entity.properties[i];char label[128];const auto propertyId=static_cast<std::uint16_t>(p.id);std::snprintf(label,sizeof(label),"%s  [0x%04X]  |  %d row(s)  |  T%u",cameraExtrasPropertyName(propertyId),static_cast<unsigned>(propertyId),static_cast<int>(p.rowCount),static_cast<unsigned>(p.type));ImGui::PushID(static_cast<int>(i));if(ImGui::Selectable(label,selectedProperty==static_cast<int>(i),ImGuiSelectableFlags_SpanAvailWidth))selectedProperty=static_cast<int>(i);ImGui::PopID();}
   ImGui::Separator();ImGui::TextUnformatted("ADD PROPERTY");ImGui::SetNextItemWidth(92);ImGui::InputInt("ID (decimal)",&addPropertyId,1,16);ImGui::SetNextItemWidth(92);ImGui::InputInt("Raw type",&addRawType,1,4);ImGui::SetNextItemWidth(92);ImGui::InputInt("Element bytes",&addElementSize,1,4);ImGui::SetNextItemWidth(92);ImGui::InputInt("Rows",&addRowCount,1,4);
   addPropertyId=std::clamp(addPropertyId,0,65535);addRawType=std::clamp(addRawType,0,127);addElementSize=std::clamp(addElementSize,0,255);addRowCount=std::clamp(addRowCount,0,32767);
   if(ImGui::Button("Add empty property",ImVec2(-1,0))){if(nsf_.addCameraEntityProperty(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),static_cast<std::uint16_t>(addPropertyId),static_cast<std::uint8_t>(addRawType),static_cast<std::uint8_t>(addElementSize),static_cast<std::int16_t>(addRowCount))){selectedProperty=static_cast<int>(entity.properties.size());structureChanged=true;entityDataChanged_=true;}else Diagnostics::log(DiagnosticLevel::Warning,"Camera Extras: property add failed (duplicate ID or invalid archive layout).");}
