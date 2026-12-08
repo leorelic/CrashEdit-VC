@@ -96,7 +96,8 @@ int main(){using namespace CrashEdit::Crash;assert(eidToEName(0x0200007BU)=="100
   const auto&cameraAfterAdd=a.chunks()[0].entries[0].zone.entities[0];
   const auto unknownIt=std::find_if(cameraAfterAdd.properties.begin(),cameraAfterAdd.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x02aaU;});
   assert(unknownIt!=cameraAfterAdd.properties.end()&&unknownIt->valid&&unknownIt->type==31U&&unknownIt->elementSize==3U&&unknownIt->rowCount==2);
-  assert(unknownIt->dataSize==unknownPayload.size());const auto unknownIndex=static_cast<std::size_t>(unknownIt-cameraAfterAdd.properties.begin());
+  assert(unknownIt->dataSize>=unknownPayload.size());
+  assert(std::equal(unknownPayload.begin(),unknownPayload.end(),a.chunks()[0].bytes.begin()+static_cast<std::ptrdiff_t>(unknownIt->dataOffset)));const auto unknownIndex=static_cast<std::size_t>(unknownIt-cameraAfterAdd.properties.begin());
   const std::vector<std::uint8_t> changedPayload={1,2,3,4,5,6,7,8};assert(a.setCameraEntityPropertyRaw(0,0,0,unknownIndex,0x1fU,4U,2,changedPayload));
   const auto&cameraAfterRaw=a.chunks()[0].entries[0].zone.entities[0];const auto changedIt=std::find_if(cameraAfterRaw.properties.begin(),cameraAfterRaw.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x02aaU;});
   assert(changedIt!=cameraAfterRaw.properties.end()&&changedIt->dataSize==changedPayload.size());

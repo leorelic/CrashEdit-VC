@@ -6722,7 +6722,7 @@ void EditorUI::drawCameraExtrasSelector(){
  const float listWidth=std::clamp(panelWidth*0.27f,190.0f,270.0f);bool structureChanged=false;
  if(ImGui::BeginChild("CameraExtrasPropertyList",ImVec2(listWidth,0),true)){
   ImGui::TextUnformatted("PROPERTIES");ImGui::Separator();if(entity.properties.empty())ImGui::TextDisabled("No Extra properties are present.");
-  for(std::size_t i=0;i<entity.properties.size();++i){const auto&p=entity.properties[i];char label[112];std::snprintf(label,sizeof(label),"0x%04X  |  %d row(s)  |  T%u",static_cast<unsigned>(static_cast<std::uint16_t>(p.id)),static_cast<int>(p.rowCount),static_cast<unsigned>(p.type));ImGui::PushID(static_cast<int>(i));if(ImGui::Selectable(label,selectedProperty==static_cast<int>(i),ImGuiSelectableFlags_SpanAvailWidth))selectedProperty=static_cast<int>(i);ImGui::PopID();}
+  for(std::size_t i=0;i<entity.properties.size();++i){const auto&p=entity.properties[i];char label[128];const auto propertyId=static_cast<std::uint16_t>(p.id);std::snprintf(label,sizeof(label),"%s  [0x%04X]  |  %d row(s)  |  T%u",entityPropertyName(propertyId),static_cast<unsigned>(propertyId),static_cast<int>(p.rowCount),static_cast<unsigned>(p.type));ImGui::PushID(static_cast<int>(i));if(ImGui::Selectable(label,selectedProperty==static_cast<int>(i),ImGuiSelectableFlags_SpanAvailWidth))selectedProperty=static_cast<int>(i);ImGui::PopID();}
   ImGui::Separator();ImGui::TextUnformatted("ADD PROPERTY");ImGui::SetNextItemWidth(92);ImGui::InputInt("ID (decimal)",&addPropertyId,1,16);ImGui::SetNextItemWidth(92);ImGui::InputInt("Raw type",&addRawType,1,4);ImGui::SetNextItemWidth(92);ImGui::InputInt("Element bytes",&addElementSize,1,4);ImGui::SetNextItemWidth(92);ImGui::InputInt("Rows",&addRowCount,1,4);
   addPropertyId=std::clamp(addPropertyId,0,65535);addRawType=std::clamp(addRawType,0,127);addElementSize=std::clamp(addElementSize,0,255);addRowCount=std::clamp(addRowCount,0,32767);
   if(ImGui::Button("Add empty property",ImVec2(-1,0))){if(nsf_.addCameraEntityProperty(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),static_cast<std::uint16_t>(addPropertyId),static_cast<std::uint8_t>(addRawType),static_cast<std::uint8_t>(addElementSize),static_cast<std::int16_t>(addRowCount))){selectedProperty=static_cast<int>(entity.properties.size());structureChanged=true;entityDataChanged_=true;}else Diagnostics::log(DiagnosticLevel::Warning,"Camera Extras: property add failed (duplicate ID or invalid archive layout).");}
@@ -6752,6 +6752,23 @@ void EditorUI::drawCameraExtrasSelector(){
     if(changed){if(nsf_.setEntityPropertyRows(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,p.type,rows,p.hasMetaValues?meta:std::vector<std::int16_t>{})){entityDataChanged_=true;structureChanged=true;rawBufferProperty=-1;}else Diagnostics::log(DiagnosticLevel::Error,"Camera Extras: row edit could not be serialized safely.");}
    }else if(p.type==6U&&!p.positions.empty()){ImGui::Separator();ImGui::TextUnformatted("Position values");for(std::size_t i=0;i<p.positions.size();++i){const auto pos=p.positions[i];int xyz[3]={pos.x,pos.y,pos.z};ImGui::PushID(static_cast<int>(i));ImGui::Text("Position %zu",i+1U);const char*axes[3]={"X","Y","Z"};for(std::size_t a=0;a<3U;++a){ImGui::SameLine();ImGui::SetNextItemWidth(90);if(ImGui::InputInt(axes[a],&xyz[a])){xyz[a]=std::clamp(xyz[a],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,a,xyz[a])){entityDataChanged_=true;rawBufferProperty=-1;}}}ImGui::PopID();}}
    else if(!p.intValues.empty()){ImGui::TextDisabled("Decoded values are read-only for this property layout.");for(std::size_t i=0;i<p.intValues.size();++i)ImGui::Text("Value %zu: %d (0x%08X)",i+1U,p.intValues[i],static_cast<unsigned>(p.intValues[i]));}
+   if(id==0x0185U&&p.elementSize==4U&&!p.intValues.empty()&&
+      (p.type==3U||p.type==4U||p.type==5U||p.type==19U)){
+    ImGui::Separator();ImGui::TextUnformatted("RESEARCHED FLAG CONTROLS");
+    ImGui::TextDisabled("Script-linked bits; this is not a complete flag definition.");
+    std::uint32_t flags=static_cast<std::uint32_t>(p.intValues.front());
+    bool fog=(flags&0x20U)!=0U;
+    if(ImGui::Checkbox("Bit 0x20 — DistanceFog / DistanceUnfog scripts",&fog)){
+     flags=fog?(flags|0x20U):(flags&~0x20U);
+     if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,0,static_cast<std::int32_t>(flags))){entityDataChanged_=true;rawBufferProperty=-1;}
+    }
+    bool darkness=(flags&0x04U)!=0U;
+    if(ImGui::Checkbox("Bit 0x04 — NoDarkness script clears this bit",&darkness)){
+     flags=darkness?(flags|0x04U):(flags&~0x04U);
+     if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,0,static_cast<std::int32_t>(flags))){entityDataChanged_=true;rawBufferProperty=-1;}
+    }
+    ImGui::TextDisabled("WaterFXScript also touches mask 0x0B; its individual bit meanings remain unconfirmed.");
+   }
    if(!structureChanged){ImGui::Separator();ImGui::TextUnformatted("RAW DESCRIPTOR + PAYLOAD");
     ImGui::SetNextItemWidth(100);ImGui::InputInt("Raw type byte",&rawTypeDraft,1,4);ImGui::SetNextItemWidth(100);ImGui::InputInt("Element size",&rawSizeDraft,1,4);ImGui::SetNextItemWidth(100);ImGui::InputInt("Row count",&rawRowsDraft,1,4);
     rawTypeDraft=std::clamp(rawTypeDraft,0,127);rawSizeDraft=std::clamp(rawSizeDraft,0,255);rawRowsDraft=std::clamp(rawRowsDraft,0,32767);
