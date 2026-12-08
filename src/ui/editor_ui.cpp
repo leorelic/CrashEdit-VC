@@ -6703,153 +6703,65 @@ static const Crash::NsfEntityProperty* findCameraProperty(const Crash::NsfEntity
 }
 
 void EditorUI::drawCameraExtrasSelector(){
- if(!nsfValid_||selectedChunk_<0||static_cast<std::size_t>(selectedChunk_)>=nsf_.chunks().size()||
-    selectedChunk_!=viewerChunk_||selectedEntry_!=viewerEntry_){cameraExtrasOpen_=false;return;}
- const auto&chunk=nsf_.chunks()[static_cast<std::size_t>(selectedChunk_)];
- if(chunk.type!=0U||selectedEntry_<0||static_cast<std::size_t>(selectedEntry_)>=chunk.entries.size()){
-  cameraExtrasOpen_=false;return;
- }
- const auto&entry=chunk.entries[static_cast<std::size_t>(selectedEntry_)];
- if(!entry.valid||entry.type!=7U||!entry.zone.decoded||selectedEntity_<0||
-    static_cast<std::size_t>(selectedEntity_)>=entry.zone.entities.size()){cameraExtrasOpen_=false;return;}
- const auto&entity=entry.zone.entities[static_cast<std::size_t>(selectedEntity_)];
- if(!entity.hasCameraIndex||!entity.hasCameraSubIndex){cameraExtrasOpen_=false;return;}
- static float slideProgress=0.0f;
- static int lastChunk=-1,lastEntry=-1,lastEntity=-1,selectedProperty=-1;
- if(lastChunk!=selectedChunk_||lastEntry!=selectedEntry_||lastEntity!=selectedEntity_){
-  lastChunk=selectedChunk_;lastEntry=selectedEntry_;lastEntity=selectedEntity_;
-  selectedProperty=entity.properties.empty()?-1:0;
- }
- slideProgress=ImLerp(slideProgress,cameraExtrasOpen_?1.0f:0.0f,
-  std::clamp(ImGui::GetIO().DeltaTime*14.0f,0.0f,1.0f));
- if(!cameraExtrasOpen_&&slideProgress<0.01f)return;
- const ImVec2 viewerPos=ImGui::GetWindowPos();
- const ImVec2 contentMin=ImGui::GetWindowContentRegionMin(),contentMax=ImGui::GetWindowContentRegionMax();
- const float contentWidth=std::max(1.0f,contentMax.x-contentMin.x);
- const float contentHeight=std::max(1.0f,contentMax.y-contentMin.y);
- const float panelWidth=contentWidth;
- const float panelHeight=std::max(1.0f,std::min(std::max(1.0f,contentHeight-8.0f),
-  std::clamp(contentHeight*0.48f,260.0f,440.0f)));
- const float slideOffset=(1.0f-slideProgress)*panelHeight;
- const ImVec2 panelPos(viewerPos.x+contentMin.x,viewerPos.y+contentMax.y-panelHeight+slideOffset);
- const ImVec2 savedCursor=ImGui::GetCursorScreenPos();
- ImGui::SetCursorScreenPos(panelPos);ImGui::Dummy(ImVec2(panelWidth,panelHeight));ImGui::SetCursorScreenPos(panelPos);
- ImGui::SetNextWindowBgAlpha(0.98f);
- ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,5.0f);ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize,1.0f);
- ImGui::PushStyleColor(ImGuiCol_ChildBg,ImVec4(0.075f,0.085f,0.105f,0.98f));
- if(!ImGui::BeginChild("CameraExtrasOverlay",ImVec2(panelWidth,panelHeight),true,ImGuiWindowFlags_NoSavedSettings)){
-  ImGui::EndChild();ImGui::PopStyleColor();ImGui::PopStyleVar(2);
-  ImGui::SetCursorScreenPos(savedCursor);ImGui::Dummy(ImVec2(1.0f,1.0f));return;
- }
- ImGui::TextUnformatted("CAMERA EXTRAS");ImGui::SameLine();
- ImGui::SetCursorPosX(ImGui::GetWindowWidth()-ImGui::CalcTextSize("Close").x-ImGui::GetStyle().FramePadding.x*2.0f-8.0f);
- if(ImGui::SmallButton("Close"))cameraExtrasOpen_=false;
- ImGui::Separator();
- ImGui::TextDisabled("Camera %d / %d  |  %zu property record(s)",entity.cameraIndex,entity.cameraSubIndex,entity.properties.size());
- ImGui::Spacing();
- const float listWidth=std::clamp(panelWidth*0.25f,170.0f,250.0f);
- if(ImGui::BeginChild("CameraExtrasPropertyList",ImVec2(listWidth,0.0f),true)){
-  ImGui::TextUnformatted("PROPERTIES");ImGui::Separator();
-  if(entity.properties.empty())ImGui::TextDisabled("No Extra properties are present.");
-  for(std::size_t i=0;i<entity.properties.size();++i){
-   const auto&property=entity.properties[i];char label[96];
-   std::snprintf(label,sizeof(label),"0x%03X  |  %u row(s)",
-    static_cast<unsigned>(static_cast<std::uint16_t>(property.id)),
-    static_cast<unsigned>(std::max(0,static_cast<int>(property.rowCount))));
-   ImGui::PushID(static_cast<int>(i));
-   if(ImGui::Selectable(label,selectedProperty==static_cast<int>(i),ImGuiSelectableFlags_SpanAvailWidth))
-    selectedProperty=static_cast<int>(i);
-   ImGui::PopID();
+ if(!nsfValid_||selectedChunk_<0||static_cast<std::size_t>(selectedChunk_)>=nsf_.chunks().size()||selectedChunk_!=viewerChunk_||selectedEntry_!=viewerEntry_){cameraExtrasOpen_=false;return;}
+ const auto&chunk=nsf_.chunks()[static_cast<std::size_t>(selectedChunk_)];if(chunk.type!=0U||selectedEntry_<0||static_cast<std::size_t>(selectedEntry_)>=chunk.entries.size()){cameraExtrasOpen_=false;return;}
+ const auto&entry=chunk.entries[static_cast<std::size_t>(selectedEntry_)];if(!entry.valid||entry.type!=7U||!entry.zone.decoded||selectedEntity_<0||static_cast<std::size_t>(selectedEntity_)>=entry.zone.entities.size()){cameraExtrasOpen_=false;return;}
+ const auto&entity=entry.zone.entities[static_cast<std::size_t>(selectedEntity_)];if(!entity.hasCameraIndex||!entity.hasCameraSubIndex){cameraExtrasOpen_=false;return;}
+ static float slideProgress=0.0f;static int lastChunk=-1,lastEntry=-1,lastEntity=-1,selectedProperty=-1;
+ static int addPropertyId=0,addRawType=0,addElementSize=0,addRowCount=0,rawBufferChunk=-1,rawBufferEntry=-1,rawBufferEntity=-1,rawBufferProperty=-1;static std::array<char,32768> rawHexBuffer{};
+ if(lastChunk!=selectedChunk_||lastEntry!=selectedEntry_||lastEntity!=selectedEntity_){lastChunk=selectedChunk_;lastEntry=selectedEntry_;lastEntity=selectedEntity_;selectedProperty=entity.properties.empty()?-1:0;rawBufferProperty=-1;}
+ slideProgress=ImLerp(slideProgress,cameraExtrasOpen_?1.0f:0.0f,std::clamp(ImGui::GetIO().DeltaTime*14.0f,0.0f,1.0f));if(!cameraExtrasOpen_&&slideProgress<0.01f)return;
+ const ImVec2 viewerPos=ImGui::GetWindowPos(),contentMin=ImGui::GetWindowContentRegionMin(),contentMax=ImGui::GetWindowContentRegionMax();
+ const float contentWidth=std::max(1.0f,contentMax.x-contentMin.x),contentHeight=std::max(1.0f,contentMax.y-contentMin.y);
+ const float panelWidth=contentWidth,panelHeight=std::max(1.0f,std::min(std::max(1.0f,contentHeight-8.0f),std::clamp(contentHeight*0.48f,260.0f,440.0f)));
+ const ImVec2 panelPos(viewerPos.x+contentMin.x,viewerPos.y+contentMax.y-panelHeight+(1.0f-slideProgress)*panelHeight),savedCursor=ImGui::GetCursorScreenPos();
+ ImGui::SetCursorScreenPos(panelPos);ImGui::Dummy(ImVec2(panelWidth,panelHeight));ImGui::SetCursorScreenPos(panelPos);ImGui::SetNextWindowBgAlpha(0.98f);ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,5.0f);ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize,1.0f);ImGui::PushStyleColor(ImGuiCol_ChildBg,ImVec4(0.075f,0.085f,0.105f,0.98f));
+ if(!ImGui::BeginChild("CameraExtrasOverlay",ImVec2(panelWidth,panelHeight),true,ImGuiWindowFlags_NoSavedSettings)){ImGui::EndChild();ImGui::PopStyleColor();ImGui::PopStyleVar(2);ImGui::SetCursorScreenPos(savedCursor);ImGui::Dummy(ImVec2(1,1));return;}
+ ImGui::TextUnformatted("CAMERA EXTRAS");ImGui::SameLine();ImGui::SetCursorPosX(ImGui::GetWindowWidth()-ImGui::CalcTextSize("Close").x-ImGui::GetStyle().FramePadding.x*2.0f-8.0f);if(ImGui::SmallButton("Close"))cameraExtrasOpen_=false;
+ ImGui::Separator();ImGui::TextDisabled("Camera %d / %d  |  %zu property record(s)",entity.cameraIndex,entity.cameraSubIndex,entity.properties.size());ImGui::Spacing();
+ const float listWidth=std::clamp(panelWidth*0.27f,190.0f,270.0f);bool structureChanged=false;
+ if(ImGui::BeginChild("CameraExtrasPropertyList",ImVec2(listWidth,0),true)){
+  ImGui::TextUnformatted("PROPERTIES");ImGui::Separator();if(entity.properties.empty())ImGui::TextDisabled("No Extra properties are present.");
+  for(std::size_t i=0;i<entity.properties.size();++i){const auto&p=entity.properties[i];char label[112];std::snprintf(label,sizeof(label),"0x%04X  |  %d row(s)  |  T%u",static_cast<unsigned>(static_cast<std::uint16_t>(p.id)),static_cast<int>(p.rowCount),static_cast<unsigned>(p.type));ImGui::PushID(static_cast<int>(i));if(ImGui::Selectable(label,selectedProperty==static_cast<int>(i),ImGuiSelectableFlags_SpanAvailWidth))selectedProperty=static_cast<int>(i);ImGui::PopID();}
+  ImGui::Separator();ImGui::TextUnformatted("ADD PROPERTY");ImGui::SetNextItemWidth(92);ImGui::InputInt("ID (decimal)",&addPropertyId,1,16);ImGui::SetNextItemWidth(92);ImGui::InputInt("Raw type",&addRawType,1,4);ImGui::SetNextItemWidth(92);ImGui::InputInt("Element bytes",&addElementSize,1,4);ImGui::SetNextItemWidth(92);ImGui::InputInt("Rows",&addRowCount,1,4);
+  addPropertyId=std::clamp(addPropertyId,0,65535);addRawType=std::clamp(addRawType,0,127);addElementSize=std::clamp(addElementSize,0,255);addRowCount=std::clamp(addRowCount,0,32767);
+  if(ImGui::Button("Add empty property",ImVec2(-1,0))){if(nsf_.addCameraEntityProperty(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),static_cast<std::uint16_t>(addPropertyId),static_cast<std::uint8_t>(addRawType),static_cast<std::uint8_t>(addElementSize),static_cast<std::int16_t>(addRowCount))){selectedProperty=static_cast<int>(entity.properties.size());structureChanged=true;entityDataChanged_=true;}else Diagnostics::log(DiagnosticLevel::Warning,"Camera Extras: property add failed (duplicate ID or invalid archive layout).");}
+  if(selectedProperty>=0&&static_cast<std::size_t>(selectedProperty)<entity.properties.size()){
+   if(ImGui::Button("Remove selected property",ImVec2(-1,0)))ImGui::OpenPopup("Confirm Camera property removal");
+   if(ImGui::BeginPopupModal("Confirm Camera property removal",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("Remove property 0x%04X?",static_cast<unsigned>(static_cast<std::uint16_t>(entity.properties[static_cast<std::size_t>(selectedProperty)].id)));ImGui::TextWrapped("The property record and payload will be removed from this Camera entity.");
+    if(ImGui::Button("Remove",ImVec2(100,0))){if(nsf_.removeCameraEntityProperty(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),static_cast<std::size_t>(selectedProperty))){selectedProperty=-1;structureChanged=true;entityDataChanged_=true;}else Diagnostics::log(DiagnosticLevel::Error,"Camera Extras: selected property could not be removed safely.");ImGui::CloseCurrentPopup();}
+    ImGui::SameLine();if(ImGui::Button("Cancel",ImVec2(100,0)))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
   }
  }
- ImGui::EndChild();ImGui::SameLine();
- if(ImGui::BeginChild("CameraExtrasPropertyDetails",ImVec2(0.0f,0.0f),true)){
-  if(selectedProperty<0||static_cast<std::size_t>(selectedProperty)>=entity.properties.size()){
-   ImGui::TextDisabled("Select a property to inspect its stored data.");
-  }else{
-   const auto&property=entity.properties[static_cast<std::size_t>(selectedProperty)];
-   const auto propertyId=static_cast<std::uint16_t>(property.id);
-   auto typeName=[](std::uint8_t type)->const char*{
-    switch(type){case 1:return "UInt8";case 3:return "UInt32";case 4:return "T4";case 5:return "Setting";case 6:return "Position";case 18:return "Value";case 19:return "Int32";default:return "Unknown";}
-   };
-   ImGui::Text("PROPERTY 0x%03X",static_cast<unsigned>(propertyId));
-   ImGui::SameLine();ImGui::TextDisabled("Type %u (%s)",static_cast<unsigned>(property.type),typeName(property.type));
-   ImGui::Separator();
-   ImGui::Text("Element size: %u bytes  |  Rows: %d  |  Payload: %zu bytes",
-    static_cast<unsigned>(property.elementSize),property.rowCount,property.dataSize);
-   ImGui::TextDisabled("Raw type: %u  |  Sparse: %s  |  Metadata: %s  |  Last: %s",
-    static_cast<unsigned>(property.rawType),property.sparse?"Yes":"No",
-    property.hasMetaValues?"Yes":"No",property.last?"Yes":"No");
-   if(!property.error.empty())ImGui::TextWrapped("Decode note: %s",property.error.c_str());
-   if(!property.positions.empty()){
-    ImGui::Separator();ImGui::TextUnformatted("Position values");
-    for(std::size_t i=0;i<property.positions.size();++i){
-     const auto position=property.positions[i];int xyz[3]={position.x,position.y,position.z};
-     ImGui::PushID(static_cast<int>(i));ImGui::Text("Position %zu",i+1U);
-     const char*axes[3]={"X","Y","Z"};
-     for(std::size_t axis=0;axis<3U;++axis){
-      ImGui::SameLine();ImGui::SetNextItemWidth(90.0f);
-      if(ImGui::InputInt(axes[axis],&xyz[axis])){
-       xyz[axis]=std::clamp(xyz[axis],-32768,32767);
-       if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),
-          static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),
-          propertyId,i,axis,xyz[axis]))entityDataChanged_=true;
-      }
-     }
-     ImGui::PopID();
-    }
-   }else if(!property.intValues.empty()){
-    const bool typedEditable=property.type==1U||property.type==3U||property.type==4U||
-     property.type==5U||property.type==18U||property.type==19U;
-    std::size_t flat=0,total=0;
-    const std::size_t rowCount=property.rowValueCounts.empty()?1U:property.rowValueCounts.size();
-    if(property.rowValueCounts.empty())total=property.intValues.size();
-    else for(const auto count:property.rowValueCounts)total+=count;
-    const bool layoutValid=total==property.intValues.size();
-    if(!layoutValid)ImGui::TextDisabled("Row boundaries do not match decoded values; values are shown read-only.");
-    for(std::size_t row=0;row<rowCount;++row){
-     const std::size_t count=property.rowValueCounts.empty()?property.intValues.size():property.rowValueCounts[row];
-     if(flat+count>property.intValues.size())break;
-     ImGui::Separator();ImGui::Text("Row %zu  |  %zu value(s)",row+1U,count);
-     if(property.hasMetaValues&&row<property.metaValues.size()){
-      ImGui::SameLine();ImGui::TextDisabled("Metadata: %d",static_cast<int>(property.metaValues[row]));
-     }
-     for(std::size_t valueIndex=0;valueIndex<count;++valueIndex){
-      const std::size_t index=flat+valueIndex;
-      const std::int32_t stored=property.intValues[index];const std::uint32_t raw=static_cast<std::uint32_t>(stored);
-      ImGui::PushID(static_cast<int>(index));ImGui::Text("Value %zu",valueIndex+1U);ImGui::SameLine();
-      ImGui::SetNextItemWidth(std::max(100.0f,ImGui::GetContentRegionAvail().x-115.0f));
-      if(typedEditable&&layoutValid){
-       if(property.type==3U||property.type==4U){
-        std::uint32_t value=raw;
-        if(ImGui::InputScalar("##camera-extra-value",ImGuiDataType_U32,&value)&&
-           nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),
-            static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),
-            propertyId,index,static_cast<std::int32_t>(value)))entityDataChanged_=true;
-       }else{
-        int value=stored;
-        if(ImGui::InputInt("##camera-extra-value",&value)){
-         if(property.type==1U)value=std::clamp(value,0,255);
-         else if(property.type==18U)value=std::clamp(value,-32768,32767);
-         if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),
-            static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),
-            propertyId,index,value))entityDataChanged_=true;
-        }
-       }
-      }else ImGui::Text("%d",stored);
-      ImGui::SameLine();ImGui::TextDisabled("0x%08X",raw);ImGui::PopID();
-     }
-     flat+=count;
-    }
-   }else{
-    ImGui::Separator();
-    ImGui::TextWrapped("%zu payload byte(s) are retained in the archive. This property has no safe typed value view yet.",property.dataSize);
-    if(property.dataSize>0U)ImGui::TextDisabled("Payload offset: 0x%zX  |  Size: %zu bytes",property.dataOffset,property.dataSize);
+ ImGui::EndChild();if(structureChanged){ImGui::EndChild();ImGui::PopStyleColor();ImGui::PopStyleVar(2);ImGui::SetCursorScreenPos(savedCursor);ImGui::Dummy(ImVec2(1,1));return;}ImGui::SameLine();
+ if(ImGui::BeginChild("CameraExtrasPropertyDetails",ImVec2(0,0),true)){
+  if(selectedProperty<0||static_cast<std::size_t>(selectedProperty)>=entity.properties.size())ImGui::TextDisabled("Select a property to inspect or add data.");
+  else{const auto&p=entity.properties[static_cast<std::size_t>(selectedProperty)];const auto id=static_cast<std::uint16_t>(p.id);
+   auto typeName=[](std::uint8_t t)->const char*{switch(t){case 1:return "UInt8";case 3:return "UInt32";case 4:return "T4";case 5:return "Setting";case 6:return "Position";case 18:return "Int16";case 19:return "Int32";default:return "Unknown / raw";}};
+   ImGui::Text("PROPERTY 0x%04X",static_cast<unsigned>(id));ImGui::SameLine();ImGui::TextDisabled("Type %u (%s)",static_cast<unsigned>(p.type),typeName(p.type));ImGui::Separator();
+   ImGui::Text("Element size: %u bytes  |  Rows: %d  |  Payload: %zu bytes",static_cast<unsigned>(p.elementSize),static_cast<int>(p.rowCount),p.dataSize);
+   ImGui::TextDisabled("Raw type: 0x%02X  |  Sparse: %s  |  Metadata: %s  |  Last: %s  |  Valid: %s",static_cast<unsigned>(p.rawType),p.sparse?"Yes":"No",p.hasMetaValues?"Yes":"No",p.last?"Yes":"No",p.valid?"Yes":"No");if(!p.error.empty())ImGui::TextWrapped("Decode note: %s",p.error.c_str());
+   const bool numeric=p.type==1U||p.type==3U||p.type==4U||p.type==5U||p.type==18U||p.type==19U;std::vector<std::vector<std::int32_t>> rows;std::size_t flat=0;bool layout=numeric&&p.rowCount>=0&&p.rowValueCounts.size()==static_cast<std::size_t>(p.rowCount);
+   if(layout){for(const auto count:p.rowValueCounts){if(flat+count>p.intValues.size()){layout=false;break;}rows.emplace_back(p.intValues.begin()+static_cast<std::ptrdiff_t>(flat),p.intValues.begin()+static_cast<std::ptrdiff_t>(flat+count));flat+=count;}if(flat!=p.intValues.size())layout=false;}
+   std::vector<std::int16_t> meta=p.metaValues;if(p.hasMetaValues&&meta.size()!=rows.size())meta.assign(rows.size(),0);
+   if(layout){ImGui::Separator();ImGui::TextUnformatted("STRUCTURED ROW EDITOR");bool changed=false;
+    if(ImGui::Button("Add row")){rows.emplace_back();if(p.hasMetaValues)meta.push_back(0);changed=true;}ImGui::SameLine();if(ImGui::Button("Remove last row")&&!rows.empty()){rows.pop_back();if(p.hasMetaValues&&!meta.empty())meta.pop_back();changed=true;}
+    if(!rows.empty()){ImGui::SameLine();if(ImGui::Button("Add value to last row")){rows.back().push_back(0);changed=true;}ImGui::SameLine();if(ImGui::Button("Remove last value")&&!rows.back().empty()){rows.back().pop_back();changed=true;}}
+    for(std::size_t r=0;r<rows.size();++r){ImGui::Separator();ImGui::Text("Row %zu  |  %zu value(s)",r+1U,rows[r].size());if(p.hasMetaValues&&r<meta.size()){ImGui::SameLine();ImGui::SetNextItemWidth(120);int m=meta[r];ImGui::PushID(static_cast<int>(r));if(ImGui::InputInt("Metadata",&m)){meta[r]=static_cast<std::int16_t>(std::clamp(m,-32768,32767));changed=true;}ImGui::PopID();}
+     for(std::size_t c=0;c<rows[r].size();++c){ImGui::PushID(static_cast<int>(r*65536U+c));ImGui::Text("Value %zu",c+1U);ImGui::SameLine();int v=rows[r][c];ImGui::SetNextItemWidth(std::max(90.0f,ImGui::GetContentRegionAvail().x-110.0f));if(ImGui::InputInt("##rowvalue",&v)){if(p.type==1U)v=std::clamp(v,0,255);if(p.type==18U)v=std::clamp(v,-32768,32767);rows[r][c]=v;changed=true;}ImGui::SameLine();ImGui::TextDisabled("0x%08X",static_cast<unsigned>(rows[r][c]));ImGui::PopID();}}
+    if(changed){if(nsf_.setEntityPropertyRows(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,p.type,rows,p.hasMetaValues?meta:std::vector<std::int16_t>{})){entityDataChanged_=true;structureChanged=true;rawBufferProperty=-1;}else Diagnostics::log(DiagnosticLevel::Error,"Camera Extras: row edit could not be serialized safely.");}
+   }else if(p.type==6U&&!p.positions.empty()){ImGui::Separator();ImGui::TextUnformatted("Position values");for(std::size_t i=0;i<p.positions.size();++i){const auto pos=p.positions[i];int xyz[3]={pos.x,pos.y,pos.z};ImGui::PushID(static_cast<int>(i));ImGui::Text("Position %zu",i+1U);const char*axes[3]={"X","Y","Z"};for(std::size_t a=0;a<3U;++a){ImGui::SameLine();ImGui::SetNextItemWidth(90);if(ImGui::InputInt(axes[a],&xyz[a])){xyz[a]=std::clamp(xyz[a],-32768,32767);if(nsf_.setEntityPropertyPosition(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,i,a,xyz[a])){entityDataChanged_=true;rawBufferProperty=-1;}}}ImGui::PopID();}}
+   else if(!p.intValues.empty()){ImGui::TextDisabled("Decoded values are read-only for this property layout.");for(std::size_t i=0;i<p.intValues.size();++i)ImGui::Text("Value %zu: %d (0x%08X)",i+1U,p.intValues[i],static_cast<unsigned>(p.intValues[i]));}
+   if(!structureChanged){ImGui::Separator();ImGui::TextUnformatted("RAW PAYLOAD (HEX)");const bool keyChanged=rawBufferChunk!=selectedChunk_||rawBufferEntry!=selectedEntry_||rawBufferEntity!=selectedEntity_||rawBufferProperty!=selectedProperty;
+    if(keyChanged){std::string hex;char bt[4];if(p.dataOffset<=chunk.bytes.size()&&p.dataSize<=chunk.bytes.size()-p.dataOffset)for(std::size_t i=0;i<p.dataSize;++i){std::snprintf(bt,sizeof(bt),"%02X ",static_cast<unsigned>(chunk.bytes[p.dataOffset+i]));hex+=bt;}const std::size_t n=std::min(hex.size(),rawHexBuffer.size()-1U);std::memcpy(rawHexBuffer.data(),hex.data(),n);rawHexBuffer[n]='\0';rawBufferChunk=selectedChunk_;rawBufferEntry=selectedEntry_;rawBufferEntity=selectedEntity_;rawBufferProperty=selectedProperty;}
+    if(p.dataSize*3U>=rawHexBuffer.size())ImGui::TextDisabled("Payload too large for inline hex editor; bytes are preserved.");else{ImGui::InputTextMultiline("##camera-extra-raw-hex",rawHexBuffer.data(),rawHexBuffer.size(),ImVec2(-1,76));if(ImGui::Button("Apply raw bytes")){std::vector<std::uint8_t>payload;std::istringstream in(rawHexBuffer.data());std::string token;bool valid=true;while(in>>token){if(token.rfind("0x",0)==0||token.rfind("0X",0)==0)token.erase(0,2);try{std::size_t used=0;const auto v=std::stoul(token,&used,16);if(used!=token.size()||v>255U)throw std::out_of_range("byte");payload.push_back(static_cast<std::uint8_t>(v));}catch(...){valid=false;break;}}
+      if(valid&&nsf_.setCameraEntityPropertyRaw(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),static_cast<std::size_t>(selectedProperty),static_cast<std::uint8_t>(p.rawType&0x7fU),p.elementSize,p.rowCount,payload)){entityDataChanged_=true;structureChanged=true;rawBufferProperty=-1;}else Diagnostics::log(DiagnosticLevel::Error,"Camera Extras: raw payload invalid or could not be serialized safely.");}}
+    ImGui::TextDisabled("Hexadecimal bytes separated by spaces. Type, element size and row metadata are retained.");
    }
   }
  }
- ImGui::EndChild();ImGui::EndChild();ImGui::PopStyleColor();ImGui::PopStyleVar(2);
- ImGui::SetCursorScreenPos(savedCursor);ImGui::Dummy(ImVec2(1.0f,1.0f));
+ ImGui::EndChild();if(structureChanged){ImGui::EndChild();ImGui::PopStyleColor();ImGui::PopStyleVar(2);ImGui::SetCursorScreenPos(savedCursor);ImGui::Dummy(ImVec2(1,1));return;}
+ ImGui::EndChild();ImGui::PopStyleColor();ImGui::PopStyleVar(2);ImGui::SetCursorScreenPos(savedCursor);ImGui::Dummy(ImVec2(1,1));
 }
 
 void EditorUI::drawCameraInspector(){

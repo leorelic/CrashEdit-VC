@@ -208,6 +208,9 @@ public:
  bool setEntityPropertyPositions(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,const std::vector<NsfEntityProperty::Position>& positions);
  bool setEntityPropertyPosition(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::size_t valueIndex,std::size_t axis,std::int32_t value);
  bool setEntityPropertyRows(std::size_t chunkIndex,std::size_t entryIndex,std::size_t entityIndex,std::uint16_t propertyId,std::uint8_t propertyType,const std::vector<std::vector<std::int32_t>>& rows,const std::vector<std::int16_t>& metaValues={});
+ bool addCameraEntityProperty(std::size_t,std::size_t,std::size_t,std::uint16_t,std::uint8_t,std::uint8_t,std::int16_t,const std::vector<std::uint8_t>&payload={});
+ bool setCameraEntityPropertyRaw(std::size_t,std::size_t,std::size_t,std::size_t,std::uint8_t,std::uint8_t,std::int16_t,const std::vector<std::uint8_t>&payload);
+ bool removeCameraEntityProperty(std::size_t,std::size_t,std::size_t,std::size_t);
  bool setGoolStateDescriptor(std::size_t chunkIndex,std::size_t entryIndex,std::size_t descriptorIndex,const NsfGoolStateDescriptor& descriptor);
  bool setGoolDataPoolWord(std::size_t chunkIndex,std::size_t entryIndex,std::size_t wordIndex,std::uint32_t value);
  bool setGoolFrameGroupEid(std::size_t chunkIndex,std::size_t entryIndex,std::size_t groupIndex,std::uint32_t eid);

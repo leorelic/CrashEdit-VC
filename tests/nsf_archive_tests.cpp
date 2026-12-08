@@ -48,7 +48,7 @@ int main(){using namespace CrashEdit::Crash;assert(eidToEName(0x0200007BU)=="100
  props.push_back({0x0287,18,2,victimData()});
  props.push_back({0x0277,19,4,numeric(5U<<8)});
  props.push_back({0x0288,19,4,numeric(2)});
- props.push_back({0x028b,5,4,numeric(9U<<8)});
+ props.push_back({0x028b,5,4,numeric(9U<<8)});props.push_back({0x0173,19,4,numeric(0)});props.push_back({0x0174,19,4,numeric(0)});
  std::vector<std::uint8_t> neighborRows(20U);p16(neighborRows,0,1);p16(neighborRows,2,2);p16(neighborRows,4,0);p16(neighborRows,6,1);p32(neighborRows,8,0x04030201U);p32(neighborRows,12,0x08070605U);p32(neighborRows,16,0x0c0b0a09U);
  props.push_back({0x0109,0x63,4,neighborRows});
  const std::size_t entityHeader=16+props.size()*8;std::vector<std::uint8_t> entity(entityHeader);
@@ -91,6 +91,24 @@ int main(){using namespace CrashEdit::Crash;assert(eidToEName(0x0200007BU)=="100
  const auto positionProperty=std::find_if(positionEditedObject.properties.begin(),positionEditedObject.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x004bU;});
  assert(positionProperty!=positionEditedObject.properties.end()&&positionProperty->valid&&positionProperty->elementSize==6U&&positionProperty->rowValueCounts.size()==1&&positionProperty->rowValueCounts[0]==2);
  assert(object.hasDdaSettings&&object.ddaDeathCount==5&&object.hasDdaSection&&object.ddaSection==2&&object.hasBoxCount&&object.boxCount==9);
+  const std::vector<std::uint8_t> unknownPayload={0xde,0xad,0xbe,0xef,0x12,0x34};
+  assert(a.addCameraEntityProperty(0,0,0,0x02aaU,0x1fU,3U,2,unknownPayload));
+  const auto&cameraAfterAdd=a.chunks()[0].entries[0].zone.entities[0];
+  const auto unknownIt=std::find_if(cameraAfterAdd.properties.begin(),cameraAfterAdd.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x02aaU;});
+  assert(unknownIt!=cameraAfterAdd.properties.end()&&unknownIt->valid&&unknownIt->type==31U&&unknownIt->elementSize==3U&&unknownIt->rowCount==2);
+  assert(unknownIt->dataSize==unknownPayload.size());const auto unknownIndex=static_cast<std::size_t>(unknownIt-cameraAfterAdd.properties.begin());
+  const std::vector<std::uint8_t> changedPayload={1,2,3,4,5,6,7,8};assert(a.setCameraEntityPropertyRaw(0,0,0,unknownIndex,0x1fU,4U,2,changedPayload));
+  const auto&cameraAfterRaw=a.chunks()[0].entries[0].zone.entities[0];const auto changedIt=std::find_if(cameraAfterRaw.properties.begin(),cameraAfterRaw.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x02aaU;});
+  assert(changedIt!=cameraAfterRaw.properties.end()&&changedIt->dataSize==changedPayload.size());
+  assert(std::equal(changedPayload.begin(),changedPayload.end(),a.chunks()[0].bytes.begin()+static_cast<std::ptrdiff_t>(changedIt->dataOffset)));
+  assert(a.setEntityPropertyRows(0,0,0,0x01deU,3U,{{100,200},{300}},{4,5}));
+  const auto&cameraAfterRows=a.chunks()[0].entries[0].zone.entities[0];const auto fogIt=std::find_if(cameraAfterRows.properties.begin(),cameraAfterRows.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x01deU;});
+  assert(fogIt!=cameraAfterRows.properties.end()&&fogIt->valid&&fogIt->rowCount==2&&fogIt->sparse&&fogIt->hasMetaValues);
+  assert(fogIt->rowValueCounts.size()==2&&fogIt->rowValueCounts[0]==2&&fogIt->rowValueCounts[1]==1);
+  const auto removeIndex=static_cast<std::size_t>(changedIt-cameraAfterRaw.properties.begin());assert(a.removeCameraEntityProperty(0,0,0,removeIndex));
+  const auto&cameraAfterRemove=a.chunks()[0].entries[0].zone.entities[0];
+  assert(std::none_of(cameraAfterRemove.properties.begin(),cameraAfterRemove.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x02aaU;}));assert(cameraAfterRemove.hasId&&cameraAfterRemove.id==77);
+
 
  // A Crash 2 scenery entry with one vertex, triangle, quad, texture, color, and animated texture.
  std::vector<std::uint8_t> sceneryChunk(65536);p16(sceneryChunk,0,0x1234);p16(sceneryChunk,2,0);p32(sceneryChunk,4,6);p32(sceneryChunk,8,1);
