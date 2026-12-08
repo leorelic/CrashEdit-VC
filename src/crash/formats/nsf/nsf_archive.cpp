@@ -745,6 +745,7 @@ static bool encodeEntityPropertyRows(const std::vector<std::vector<std::int32_t>
 }
 static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,const NsfItem&item,const NsfEntity&entity,std::uint16_t propertyId,std::uint8_t propertyType,const std::vector<std::vector<std::int32_t>>&rows,const std::vector<std::int16_t>&metaValues,std::vector<std::uint8_t>&out){
  if(!entity.valid||entity.declaredLength!=item.size||!has(bytes,item.offset,item.size)||item.size<16U||(propertyType!=1U&&propertyType!=3U&&propertyType!=4U&&propertyType!=5U&&propertyType!=18U&&propertyType!=19U)||rows.size()>static_cast<std::size_t>(std::numeric_limits<std::int16_t>::max()))return false;
+ for(const auto&row:rows)for(const auto value:row){if((propertyType==1U&&(value<0||value>255))||(propertyType==18U&&(value<-32768||value>32767)))return false;}
  bool sparse=false;
  if(rows.size()>1U){for(std::size_t i=1;i<rows.size();++i)if(rows[i].size()!=rows[0].size()){sparse=true;break;}}
  if(!metaValues.empty()&&metaValues.size()!=rows.size())return false;
@@ -752,7 +753,7 @@ static bool buildEntityWithPropertyRows(const std::vector<std::uint8_t>&bytes,co
  auto target=std::find_if(properties.begin(),properties.end(),[&](const auto&p){return static_cast<std::uint16_t>(p.id)==propertyId;});
  std::vector<std::uint8_t>targetTrailingBytes;
  if(target==properties.end()){
-  NsfEntityProperty added;added.id=static_cast<std::int16_t>(propertyId);added.rawType=propertyType;added.type=propertyType;added.elementSize=propertyType==18U?2U:4U;added.valid=true;
+  NsfEntityProperty added;added.id=static_cast<std::int16_t>(propertyId);added.rawType=propertyType;added.type=propertyType;added.elementSize=propertyType==1U?1U:(propertyType==18U?2U:4U);added.valid=true;
   properties.push_back(std::move(added));target=properties.end()-1;
  }else{
   if(!target->valid||target->type!=propertyType||target->elementSize!=(propertyType==1U?1U:(propertyType==18U?2U:4U))||target->dataOffset>bytes.size()||target->dataSize>bytes.size()-target->dataOffset)return false;

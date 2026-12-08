@@ -101,11 +101,12 @@ int main(){using namespace CrashEdit::Crash;assert(eidToEName(0x0200007BU)=="100
   const auto&cameraAfterRaw=a.chunks()[0].entries[0].zone.entities[0];const auto changedIt=std::find_if(cameraAfterRaw.properties.begin(),cameraAfterRaw.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x02aaU;});
   assert(changedIt!=cameraAfterRaw.properties.end()&&changedIt->dataSize==changedPayload.size());
   assert(std::equal(changedPayload.begin(),changedPayload.end(),a.chunks()[0].bytes.begin()+static_cast<std::ptrdiff_t>(changedIt->dataOffset)));
+  const auto removeIndex=static_cast<std::size_t>(changedIt-cameraAfterRaw.properties.begin());
   assert(a.setEntityPropertyRows(0,0,0,0x01deU,3U,{{100,200},{300}},{4,5}));
   const auto&cameraAfterRows=a.chunks()[0].entries[0].zone.entities[0];const auto fogIt=std::find_if(cameraAfterRows.properties.begin(),cameraAfterRows.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x01deU;});
   assert(fogIt!=cameraAfterRows.properties.end()&&fogIt->valid&&fogIt->rowCount==2&&fogIt->sparse&&fogIt->hasMetaValues);
   assert(fogIt->rowValueCounts.size()==2&&fogIt->rowValueCounts[0]==2&&fogIt->rowValueCounts[1]==1);
-  const auto removeIndex=static_cast<std::size_t>(changedIt-cameraAfterRaw.properties.begin());assert(a.removeCameraEntityProperty(0,0,0,removeIndex));
+assert(a.removeCameraEntityProperty(0,0,0,removeIndex));
   const auto&cameraAfterRemove=a.chunks()[0].entries[0].zone.entities[0];
   assert(std::none_of(cameraAfterRemove.properties.begin(),cameraAfterRemove.properties.end(),[](const auto&p){return static_cast<std::uint16_t>(p.id)==0x02aaU;}));assert(cameraAfterRemove.hasId&&cameraAfterRemove.id==77);
 
