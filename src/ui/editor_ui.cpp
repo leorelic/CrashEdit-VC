@@ -6709,16 +6709,22 @@ void EditorUI::drawCameraExtrasSelector(){
  const auto&entity=entry.zone.entities[static_cast<std::size_t>(selectedEntity_)];if(!entity.hasCameraIndex||!entity.hasCameraSubIndex){cameraExtrasOpen_=false;return;}
  const auto cameraExtrasPropertyName=[](std::uint16_t id)->const char*{
   switch(id){
+   case 0x0119U:return "Camera panning (lead)";
    case 0x0131U:return "Camera field 0x131 (unknown)";
    case 0x016eU:return "Camera field 0x16E (unknown)";
    case 0x0183U:return "Camera field 0x183 (unknown)";
    case 0x01aaU:return "Camera field 0x1AA (unknown)";
+   case 0x0185U:return "Camera flags (partial evidence)";
+   case 0x0186U:return "Camera water settings (unverified)";
+   case 0x01b5U:return "Camera particles 1 (unverified)";
    case 0x01b6U:return "Camera particles 2 (unverified)";
    case 0x01b7U:return "Camera field 0x1B7 (unknown)";
+   case 0x01b8U:return "Camera FX control (unverified)";
+   case 0x01deU:return "Camera fog distance (unverified)";
    case 0x01f9U:return "Camera field 0x1F9 (unknown)";
+   case 0x01faU:return "Camera backgrounds (unverified)";
    case 0x0252U:return "Camera field 0x252 (unknown)";
    case 0x0254U:return "Camera field 0x254 (unknown)";
-   case 0x0185U:return "Camera flags (partial evidence)";
    default:return entityPropertyName(id);
   }
  };
