@@ -2,7 +2,7 @@
 
 **Scope:** Camera entity **Extras tab only**  
 **Research baseline:** `cpp-port-foundation` at `81b1567e908db769e8ba7e933aa7bde336b25320`  
-**Status:** Research and editor specification; no implementation changes authorized by this document.
+**Status:** Ongoing research and editor specification. The Camera Extras popup has received a limited research-label/annotation update on `cpp-port-foundation`; semantic decoding and broader editing changes remain pending review.
 
 > This document deliberately excludes regular Camera path editing: positions, neighbors, camera paths, FOV/timelines, and their existing controls are already covered by the editor. It also excludes unrelated entity, Geometry, Scenery, Zone Viewer, and Animation Viewer work except where a verified Camera Extra is shown to affect Zone rendering.
 
@@ -39,31 +39,51 @@ The current C++ implementation in `src/ui/editor_ui.cpp` contains a fixed list o
 
 | Current group | Property ID | Current UI label |
 |---|---:|---|
-| Camera 1 | `0x162` | Camera 1 · Field 0x162 |
-| Camera 1 | `0x16D` | Camera 1 · Setting 0x16D |
+| Camera 1 | `0x162` | Field `0x162` (unknown) |
+| Camera 1 | `0x16D` | Setting (meaning/values unknown) |
 | Camera 1 | `0x198` | Event sender |
 | Camera 1 | `0x1A8` | Transitions |
-| Camera 1 | `0x1AA` | Camera 1 · Field 0x1AA |
+| Camera 1 | `0x1AA` | Field `0x1AA` (unknown) |
 | Camera 1 | `0x27F` | Scenery updates |
-| Camera 2 | `0x119` | Panning |
-| Camera 2 | `0x131` | Camera 2 · Field 0x131 |
-| Camera 2 | `0x16E` | Camera 2 · Field 0x16E |
-| Camera 2 | `0x183` | Camera 2 · Field 0x183 |
-| Camera 2 | `0x185` | Flags |
-| Camera 2 | `0x186` | Water settings |
-| Camera 2 | `0x1B5` | Particles 1 |
-| Camera 2 | `0x1B6` | Particles 2 |
-| Camera 2 | `0x1B7` | Camera 2 · Field 0x1B7 |
-| Camera 2 | `0x1B8` | FX control |
-| Camera 2 | `0x1DE` | Fog distance |
-| Camera 2 | `0x1F9` | Camera 2 · Field 0x1F9 |
-| Camera 2 | `0x1FA` | Backgrounds |
-| Camera 2 | `0x252` | Camera 2 · Field 0x252 |
-| Camera 2 | `0x254` | Camera 2 · Field 0x254 |
+| Camera 2 | `0x119` | Panning (lead; Extras semantics unconfirmed) |
+| Camera 2 | `0x131` | Field `0x131` (unknown) |
+| Camera 2 | `0x16E` | Field `0x16E` (unknown) |
+| Camera 2 | `0x183` | Field `0x183` (unknown) |
+| Camera 2 | `0x185` | Flags (partial script evidence only) |
+| Camera 2 | `0x186` | Water settings (unverified lead) |
+| Camera 2 | `0x1B5` | Particles 1 (unverified lead) |
+| Camera 2 | `0x1B6` | Particles 2 (unverified lead) |
+| Camera 2 | `0x1B7` | Field `0x1B7` (unknown) |
+| Camera 2 | `0x1B8` | FX control (unverified lead) |
+| Camera 2 | `0x1DE` | Fog distance (unverified lead) |
+| Camera 2 | `0x1F9` | Field `0x1F9` (unknown) |
+| Camera 2 | `0x1FA` | Backgrounds (unverified lead) |
+| Camera 2 | `0x252` | Field `0x252` (unknown) |
+| Camera 2 | `0x254` | Field `0x254` (unknown) |
 | Camera 2 | `0x297` | Mirrors |
 | Camera 2 | `0x2AA` | Stars |
 
 **Important:** “Camera 1” and “Camera 2” are the existing UI's grouping labels. Do not infer that they are two different camera path formats or that the group labels establish property semantics.
+
+## 3.1 Popup update reflecting current research
+
+The Camera Extras popup was updated on `cpp-port-foundation` to make its visible labels and selected-property notes match the conservative evidence status in this document. This is a UI annotation update, not a semantic decoder or a claim that the listed properties are fully understood.
+
+Commits:
+- `1c97c56c2bdf53435f8bdbcfcbafe54392284c01` — adds a selected-property **Research status** note and labels the known `0x185` script-linked controls as raw bits.
+- `19a63530fe8645005051cc68391d0d0ce54c4e9e` — updates the visible property names to distinguish unknown fields from unverified research leads.
+
+The selected-property note currently records these leads:
+- `0x185`: the earlier script inspection reported that DistanceFog/DistanceUnfog set/clear bit `0x20`, NoDarkness clears bit `0x04`, and WaterFXScript modifies mask/value `0x0B`. The latter operation and the individual bit meanings are not decoded here. The popup exposes only raw-bit controls for `0x20` and `0x04`; it does not present them as a complete flag definition.
+- `0x186`: “Water settings” remains an unverified label. The popup explicitly warns that its payload and values are not established and must not be inferred from the `0x185` WaterFXScript operation.
+- `0x1B5` / `0x1B6`: particle-related labels remain unverified; stored rows and parameter meanings are not decoded.
+- `0x1B8`: FX control remains an unverified lead.
+- `0x1DE`: fog-distance remains an unverified lead; encoding, units and relationship to `0x185` are unknown.
+- `0x1FA`: backgrounds remains an unverified lead; color format, channel order, record layout and Zone relationship are unknown.
+
+Other named entries retain their existing descriptive labels only as leads; the popup's research note clarifies that their record/value semantics still require confirmation. Entries without an evidence-backed name are displayed as unknown fields. The property list still enumerates the entity's actual properties and retains the generic row/raw-data editing path.
+
+**Verification status:** these commits were confirmed on the target branch and only modify `src/ui/editor_ui.cpp`. No build, save/reopen round-trip, or in-game behavior test was performed as part of this UI annotation change. The script operations above are carried forward from earlier source inspection and remain subject to the source re-check described in §7.1.
 
 ## 4. Existing C++ property-data foundation
 
