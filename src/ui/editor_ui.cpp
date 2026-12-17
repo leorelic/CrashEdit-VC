@@ -6709,16 +6709,36 @@ void EditorUI::drawCameraExtrasSelector(){
  const auto&entity=entry.zone.entities[static_cast<std::size_t>(selectedEntity_)];if(!entity.hasCameraIndex||!entity.hasCameraSubIndex){cameraExtrasOpen_=false;return;}
  const auto cameraExtrasPropertyName=[](std::uint16_t id)->const char*{
   switch(id){
-   case 0x0131U:return "Camera field 0x131";
-   case 0x016eU:return "Camera field 0x16E";
-   case 0x0183U:return "Camera field 0x183";
-   case 0x01aaU:return "Camera field 0x1AA";
-   case 0x01b6U:return "Camera particles 2";
-   case 0x01b7U:return "Camera field 0x1B7";
-   case 0x01f9U:return "Camera field 0x1F9";
-   case 0x0252U:return "Camera field 0x252";
-   case 0x0254U:return "Camera field 0x254";
+   case 0x0131U:return "Camera field 0x131 (unknown)";
+   case 0x016eU:return "Camera field 0x16E (unknown)";
+   case 0x0183U:return "Camera field 0x183 (unknown)";
+   case 0x01aaU:return "Camera field 0x1AA (unknown)";
+   case 0x01b6U:return "Camera particles 2 (unverified)";
+   case 0x01b7U:return "Camera field 0x1B7 (unknown)";
+   case 0x01f9U:return "Camera field 0x1F9 (unknown)";
+   case 0x0252U:return "Camera field 0x252 (unknown)";
+   case 0x0254U:return "Camera field 0x254 (unknown)";
+   case 0x0185U:return "Camera flags (partial evidence)";
    default:return entityPropertyName(id);
+  }
+ };
+ const auto cameraExtrasResearchNote=[](std::uint16_t id)->const char*{
+  switch(id){
+   case 0x0119U:return "Existing label: Camera panning. Its exact Extras payload and relationship to the already-supported Camera path controls are not established.";
+   case 0x0162U:return "Existing label only. The field's meaning and individual values remain unknown.";
+   case 0x016dU:return "Existing label: Camera setting. Valid modes and value meanings remain unknown.";
+   case 0x0185U:return "PARTIAL SCRIPT EVIDENCE: DistanceFog/DistanceUnfog scripts set and clear bit 0x20; NoDarkness clears bit 0x04. WaterFXScript also modifies mask 0x0B, whose individual bit meanings are not decoded. Other bits and the full flag meaning remain unknown.";
+   case 0x0186U:return "UNVERIFIED LEAD: previously labelled Water settings. The payload structure and value meanings have not been established; do not infer them from the WaterFXScript flag operation.";
+   case 0x01b5U:case 0x01b6U:return "UNVERIFIED LEAD: particle-related label only. The stored rows and individual values have not yet been mapped to particle parameters.";
+   case 0x01b8U:return "UNVERIFIED LEAD: FX control label only. Modes, flags, and relationships to other effects remain unknown.";
+   case 0x01deU:return "UNVERIFIED LEAD: fog-distance label only. Encoding, units, thresholds, and relationship to flag 0x185 are not established.";
+   case 0x01faU:return "UNVERIFIED LEAD: backgrounds label only. Color format, channel order, record layout, and relationship to Zone data are not established.";
+   case 0x0198U:return "Existing label: event sender. Record structure and event/target semantics still need confirmation.";
+   case 0x01a8U:return "Existing label: transitions. Record structure and individual transition values still need confirmation.";
+   case 0x027fU:return "Existing label: scenery updates. Record structure and referenced resources still need confirmation.";
+   case 0x0297U:return "Existing label: mirrors. Modes and rendering behavior still need confirmation.";
+   case 0x02aaU:return "Existing label: stars. Record structure and individual values still need confirmation.";
+   default:return "No field-level meaning has been confirmed yet. Treat the decoded/raw data below as authoritative; names are research leads, not a decoded specification.";
   }
  };
  static float slideProgress=0.0f;static int lastChunk=-1,lastEntry=-1,lastEntity=-1,selectedProperty=-1;
@@ -6753,6 +6773,9 @@ void EditorUI::drawCameraExtrasSelector(){
   else{const auto&p=entity.properties[static_cast<std::size_t>(selectedProperty)];const auto id=static_cast<std::uint16_t>(p.id);
    auto typeName=[](std::uint8_t t)->const char*{switch(t){case 1:return "UInt8";case 3:return "UInt32";case 4:return "T4";case 5:return "Setting";case 6:return "Position";case 18:return "Int16";case 19:return "Int32";default:return "Unknown / raw";}};
    ImGui::Text("PROPERTY 0x%04X",static_cast<unsigned>(id));ImGui::SameLine();ImGui::TextDisabled("Type %u (%s)",static_cast<unsigned>(p.type),typeName(p.type));ImGui::Separator();
+   ImGui::TextDisabled("RESEARCH STATUS");
+   ImGui::TextWrapped("%s",cameraExtrasResearchNote(id));
+   ImGui::Separator();
    ImGui::Text("Element size: %u bytes  |  Rows: %d  |  Payload: %zu bytes",static_cast<unsigned>(p.elementSize),static_cast<int>(p.rowCount),p.dataSize);
    ImGui::TextDisabled("Raw type: 0x%02X  |  Sparse: %s  |  Metadata: %s  |  Last: %s  |  Valid: %s",static_cast<unsigned>(p.rawType),p.sparse?"Yes":"No",p.hasMetaValues?"Yes":"No",p.last?"Yes":"No",p.valid?"Yes":"No");if(!p.error.empty())ImGui::TextWrapped("Decode note: %s",p.error.c_str());
    const bool numeric=p.type==1U||p.type==3U||p.type==4U||p.type==5U||p.type==18U||p.type==19U;std::vector<std::vector<std::int32_t>> rows;std::size_t flat=0;bool layout=numeric&&p.rowCount>=0&&p.rowValueCounts.size()==static_cast<std::size_t>(p.rowCount);
@@ -6771,17 +6794,17 @@ void EditorUI::drawCameraExtrasSelector(){
     ImGui::Separator();ImGui::TextUnformatted("RESEARCHED FLAG CONTROLS");
     ImGui::TextDisabled("Script-linked bits; this is not a complete flag definition.");
     std::uint32_t flags=static_cast<std::uint32_t>(p.intValues.front());
-    bool fog=(flags&0x20U)!=0U;
-    if(ImGui::Checkbox("Bit 0x20 — DistanceFog / DistanceUnfog scripts",&fog)){
-     flags=fog?(flags|0x20U):(flags&~0x20U);
+    bool bit20=(flags&0x20U)!=0U;
+    if(ImGui::Checkbox("Raw bit 0x20 (DistanceFog / DistanceUnfog scripts)",&bit20)){
+     flags=bit20?(flags|0x20U):(flags&~0x20U);
      if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,0,static_cast<std::int32_t>(flags))){entityDataChanged_=true;rawBufferProperty=-1;}
     }
-    bool darkness=(flags&0x04U)!=0U;
-    if(ImGui::Checkbox("Bit 0x04 — NoDarkness script clears this bit",&darkness)){
-     flags=darkness?(flags|0x04U):(flags&~0x04U);
+    bool bit04=(flags&0x04U)!=0U;
+    if(ImGui::Checkbox("Raw bit 0x04 (cleared by NoDarkness script)",&bit04)){
+     flags=bit04?(flags|0x04U):(flags&~0x04U);
      if(nsf_.setEntityPropertyInt(static_cast<std::size_t>(selectedChunk_),static_cast<std::size_t>(selectedEntry_),static_cast<std::size_t>(selectedEntity_),id,0,static_cast<std::int32_t>(flags))){entityDataChanged_=true;rawBufferProperty=-1;}
     }
-    ImGui::TextDisabled("WaterFXScript also touches mask 0x0B; its individual bit meanings remain unconfirmed.");
+    ImGui::TextDisabled("WaterFXScript modifies mask 0x0B; the exact operation and independent meanings of those bits still need verification.");
    }
    if(!structureChanged){ImGui::Separator();ImGui::TextUnformatted("RAW DESCRIPTOR + PAYLOAD");
     ImGui::SetNextItemWidth(100);ImGui::InputInt("Raw type byte",&rawTypeDraft,1,4);ImGui::SetNextItemWidth(100);ImGui::InputInt("Element size",&rawSizeDraft,1,4);ImGui::SetNextItemWidth(100);ImGui::InputInt("Row count",&rawRowsDraft,1,4);
