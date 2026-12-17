@@ -41,29 +41,51 @@ The current C++ implementation in `src/ui/editor_ui.cpp` contains a fixed list o
 |---|---:|---|
 | Camera 1 | `0x162` | Field `0x162` (unknown) |
 | Camera 1 | `0x16D` | Setting (meaning/values unknown) |
-| Camera 1 | `0x198` | Event sender |
-| Camera 1 | `0x1A8` | Transitions |
+| Camera 1 | `0x198` | Warp_Secret / receiving-camera warp configuration (user-observed lead) |
+| Camera 1 | `0x1A8` | Warp flag (user-observed lead) |
 | Camera 1 | `0x1AA` | Field `0x1AA` (unknown) |
 | Camera 1 | `0x27F` | Scenery updates |
 | Camera 2 | `0x119` | Panning (lead; Extras semantics unconfirmed) |
 | Camera 2 | `0x131` | Field `0x131` (unknown) |
 | Camera 2 | `0x16E` | Field `0x16E` (unknown) |
 | Camera 2 | `0x183` | Field `0x183` (unknown) |
-| Camera 2 | `0x185` | Flags (partial script evidence only) |
+| Camera 2 | `0x185` | RainDark (user-observed label; partial script evidence) |
 | Camera 2 | `0x186` | Water settings (unverified lead) |
-| Camera 2 | `0x1B5` | Particles 1 (unverified lead) |
-| Camera 2 | `0x1B6` | Particles 2 (unverified lead) |
+| Camera 2 | `0x1B5` | Rain/precipitation parameters (user-observed lead; exact meaning unknown) |
+| Camera 2 | `0x1B6` | Rain/precipitation parameters (user-observed lead; exact meaning unknown) |
 | Camera 2 | `0x1B7` | Field `0x1B7` (unknown) |
 | Camera 2 | `0x1B8` | FX control (unverified lead) |
 | Camera 2 | `0x1DE` | Fog distance (unverified lead) |
 | Camera 2 | `0x1F9` | Field `0x1F9` (unknown) |
-| Camera 2 | `0x1FA` | Backgrounds (unverified lead) |
+| Camera 2 | `0x1FA` | Distant base/background color (user-observed lead; encoding unknown) |
 | Camera 2 | `0x252` | Field `0x252` (unknown) |
 | Camera 2 | `0x254` | Field `0x254` (unknown) |
 | Camera 2 | `0x297` | Mirrors |
 | Camera 2 | `0x2AA` | Stars |
 
 **Important:** “Camera 1” and “Camera 2” are the existing UI's grouping labels. Do not infer that they are two different camera path formats or that the group labels establish property semantics.
+
+## 3.1 Original CrashEdit-RE saved-data observations (user-reported, 2026-12-17)
+
+The user inspected Camera Extras saved in the original CrashEdit-RE and reported the following observations. These are valuable **original-editor/sample observations**, but the underlying raw records and in-game behavior have not yet been independently inspected in this repository. Preserve the reported terminology and uncertainty; do not silently promote these leads to source-confirmed or game-verified facts.
+
+| Property | User-reported observation | Current confidence / open questions |
+|---|---|---|
+| `0x1A8` | Contains a **Warp** flag. Assigning it to a Camera allows the player in that Zone to be warped into another Zone. | Strong lead from saved original-editor data. Determine exact flag value/bit, trigger conditions, destination reference, and whether the property contains anything beyond the Warp flag. |
+| `0x198` | Contains **Warp_Secret** Entity or Warp flag in a collision's coordinates. It must apply to the **receiving Zone's Camera**, not the Camera in the source Zone containing the entity/collision. | Important source/destination relationship lead. Establish the exact record and how the source entity/collision identifies or activates the receiving Camera. Do not conflate this with `0x1A8`. |
+| `0x185` | Original CrashEdit-RE displays the name **RainDark**. User suspects it combines the flags for a very dark Zone and rain. | The name is a direct editor observation; the combined semantics remain a hypothesis. Earlier script leads for bits `0x20`, `0x04`, and mask/value `0x0B` must be checked against exact script operations and actual values before assigning darkness/rain meanings. |
+| `0x1B5` / `0x1B6` | May control how much rain falls and/or its speed. User is unsure whether the same properties also apply to snow. | Precipitation-control lead only. Determine each property's structure and whether the pair represents amount, speed, separate emitters/parameters, or another arrangement. Compare rain and snow levels before generalizing. |
+| `0x1FA` | Supposedly controls the Zone's base color in the distance, in places/times where the skybox is not rendered. | Distant-background-color lead. Determine color encoding, channel order, number of colors/rows, and conditions under which the fallback color is used. |
+
+### Warp relationship to investigate
+
+Treat `0x1A8` and `0x198` as potentially complementary but distinct parts of a cross-Zone warp flow:
+
+1. A source-Zone Camera's `0x1A8` may enable/describe the warp behavior that sends the player out of that Zone.
+2. A source entity or collision may carry the `0x198` Warp_Secret/Warp reference or marker.
+3. The receiving Zone's Camera may carry the corresponding `0x198` configuration that accepts or identifies the incoming warp.
+
+This is a working model derived from the user's observation, not yet a proven data-flow description. Verify it by comparing both ends of a known warp pair, including Camera IDs, property payloads, entity/collision coordinates, and the destination Zone. Record cases where only one side has the property.
 
 ## 3.1 Popup update reflecting current research
 
@@ -188,23 +210,23 @@ The inventory below separates existing labels/leads from verified field-level me
 |---|---|---|
 | `0x162` | Unnamed field | Type, rows, each value's meaning, references and effects |
 | `0x16D` | Setting | Setting modes, valid values, per-value behavior |
-| `0x198` | Event sender | Record structure, event/target identifiers and runtime behavior |
-| `0x1A8` | Transitions | Transition record layout, individual values and trigger behavior; distinguish from already-supported Camera path editing |
+| `0x198` | Warp_Secret / receiving-camera warp configuration (user-reported) | Exact record/flag encoding, source-to-destination reference, and why the receiving Camera owns this data |
+| `0x1A8` | Warp flag (user-reported) | Exact flag bit/value, trigger behavior, destination reference and relationship to `0x198` |
 | `0x1AA` | Unnamed field | Type, rows, values and effect |
 | `0x27F` | Scenery updates | Update record structure, referenced resources and behavior |
 | `0x119` | Panning | Extras-specific payload semantics; do not reopen existing path/panning controls without evidence this is a distinct property |
 | `0x131` | Unnamed field | Type, rows, values and effect |
 | `0x16E` | Unnamed field | Type, rows, values and effect |
 | `0x183` | Unnamed field | Type, rows, values and effect |
-| `0x185` | Flags | Full bitfield, per-bit meaning, combinations, version/game differences |
+| `0x185` | RainDark (original CrashEdit-RE label; combined rain/darkness meaning hypothesized) | Confirm which bits control rain and darkness, full bitfield, combinations, version/game differences |
 | `0x186` | Water settings | Structure, individual values, modes, numeric ranges and rendering/game behavior |
-| `0x1B5` | Particles 1 | Actual property type/row structure, particle identifiers and individual parameters |
-| `0x1B6` | Particles 2 | Actual property type/row structure, particle identifiers and individual parameters |
+| `0x1B5` | Rain/precipitation parameter (user-reported lead) | Actual type/rows; determine amount, speed, emitter role and whether it applies to rain, snow, or both |
+| `0x1B6` | Rain/precipitation parameter (user-reported lead) | Actual type/rows; determine amount, speed, emitter role and whether it applies to rain, snow, or both |
 | `0x1B7` | Unnamed field | Type, rows, values and effect |
 | `0x1B8` | FX control | Control modes, values, bitfields/references and interaction with other effect properties |
 | `0x1DE` | Fog distance | Units, encoding, start/end distances, curves, intensity and interaction with flags/Zone settings |
 | `0x1F9` | Unnamed field | Type, rows, values and effect |
-| `0x1FA` | Backgrounds | Color encoding, row/set structure, channels, ordering and how values affect rendering |
+| `0x1FA` | Distant base/background color (user-reported lead) | Color encoding, row/set structure, channels, ordering, and conditions for skybox fallback rendering |
 | `0x252` | Unnamed field | Type, rows, values and effect |
 | `0x254` | Unnamed field | Type, rows, values and effect |
 | `0x297` | Mirrors | Modes/flags, parameters, reflected scene scope and rendering behavior |
@@ -217,6 +239,8 @@ This ledger is intentionally conservative. A UI label or inferred name is not a 
 These are research leads from inherited source/scripts and earlier investigation. They must be re-opened at the target revision and checked against the actual script contents before being treated as definitive documentation.
 
 ### 7.1 Camera flags `0x185`
+
+Original-editor observation: the user reports that original CrashEdit-RE labels `0x185` **RainDark**, and suspects it combines rain and darkness flags. This combined interpretation is not yet confirmed.
 
 Earlier source inspection identified these script operations:
 
@@ -234,11 +258,19 @@ Research required:
 - Determine whether flags differ by game/version.
 - Correlate flags with `0x186`, `0x1B8`, `0x1DE`, Zone header fields, and actual rendered/game behavior.
 
+### 7.2 Warp properties `0x1A8` and `0x198`
+
+The user reports that `0x1A8` contains a Warp flag enabling a player in that Zone to be warped elsewhere. The user reports that `0x198` is associated with a Warp_Secret entity or a Warp marker in collision coordinates, and that its relevant Camera data belongs to the **receiving Zone**, not the source Zone containing the entity/collision. See §3.1 for the tentative cross-Zone flow.
+
+Research required: inspect original saved source/destination Zone pairs, compare both Cameras, identify the exact `0x1A8` flag encoding and `0x198` record layout, and trace the entity/collision reference to the receiving Camera. Do not assume the two properties are interchangeable.
+
 ### 7.2 Water property `0x186`
 
 The current UI calls this “Water settings”; a script named `WaterFXScript.cs` also modifies `0x185`. This is not enough to define `0x186`'s internal structure or individual values. Investigate both properties together and avoid conflating the script's flag operation with the water-settings property's payload.
 
 ### 7.3 Particle properties `0x1B5` and `0x1B6`
+
+Original-editor observation: the user suspects these properties control rain amount and/or speed, and is unsure whether they also affect snow. This is a new precipitation lead, not a decoded parameter mapping. Compare rain and snow Zones and determine whether values represent density, velocity, separate effect channels, or something else.
 
 Earlier inspection of inherited CrashEdit-RE source suggested different property representations for these IDs. Reconfirm their exact loader classes, row structures and serialization. Do not infer particle semantics from the labels “Particles 1/2”.
 
@@ -260,6 +292,8 @@ These are questions to investigate, not claims that all such fields exist.
 The label “Fog distance” is a lead only. Establish exact numeric encoding and units, whether it represents one distance or multiple thresholds, whether it controls start/end or a density curve, and how it combines with `0x185` and Zone-level draw-distance/environment data.
 
 ### 7.5 Backgrounds property `0x1FA`
+
+Original-editor observation: the user reports that `0x1FA` may set the Zone base color visible at a distance where/when the skybox is not rendered. Verify the rendering condition and color encoding before assigning a semantic editor.
 
 A CBHacks wiki article titled “Camera Properties Crash 2/3” has been identified as a potentially relevant source for this property and background color structures. Reopen and cite the exact article revision/content during the next research pass. Independently validate channel order (including any ABGR/RGBA interpretation), number of records/sets, and relationship to Zone header colors before implementing semantic controls.
 
@@ -295,6 +329,7 @@ Use these labels for every decoded claim:
 - **Source-confirmed:** exact source code demonstrates the field's interpretation or operation.
 - **Wiki-documented:** explicitly stated by a cited CBHacks article; not automatically runtime-verified.
 - **Sample-observed:** a repeatable correlation across identified real files, but causation may remain unproven.
+- **Original-editor-observed (user-reported):** a label, configuration, or behavior the user inspected in original CrashEdit-RE or its saved data; useful primary research input, but not independently reproduced until the raw sample/behavior is examined.
 - **Game-verified:** controlled or repeatable original-game behavior confirms the interpretation.
 - **Inferred:** plausible interpretation supported by partial evidence; do not expose as a definitive semantic control.
 - **Unknown:** not yet established.
