@@ -13,6 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(CRASHEDIT_BUILD_APP)
     include(FetchContent)
     find_package(OpenGL REQUIRED)
+    find_package(Threads REQUIRED)
 
     # Dear ImGui's docking branch provides the dockspace API used by this editor.
     FetchContent_Declare(
@@ -86,7 +87,7 @@ if(CRASHEDIT_BUILD_APP)
         third_party/ImGuiColorTextEdit/TextEditor.cpp
     )
     target_include_directories(CrashEdit PRIVATE src third_party/ImGuiColorTextEdit)
-    target_link_libraries(CrashEdit PRIVATE crashedit_imgui glfw OpenGL::GL)
+    target_link_libraries(CrashEdit PRIVATE crashedit_imgui glfw OpenGL::GL Threads::Threads)
     if(WIN32)
         target_link_libraries(CrashEdit PRIVATE comdlg32 shell32)
     endif()
