@@ -184,7 +184,7 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
     const std::wstring emulator = executable.wstring();
     const std::wstring cue = cueFile.wstring();
     const std::wstring script = luaScript.wstring();
-    std::wstring commandLine = L"\"" + emulator + L"\" -no-ui -shmdisplay -iso \"" + cue + L"\" -run -lua_stdout -dofile \"" + script + L"\"";
+    std::wstring commandLine = L"\"" + emulator + L"\" -no-ui -fastboot -shmdisplay -iso \"" + cue + L"\" -run -lua_stdout -dofile \"" + script + L"\"";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup); startup.dwFlags = STARTF_USESTDHANDLES; startup.hStdOutput = logHandle; startup.hStdError = logHandle; startup.hStdInput = nullInput;
     PROCESS_INFORMATION process{};
@@ -220,6 +220,7 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
         char* const arguments[] = {
             const_cast<char*>(executableString.c_str()),
             const_cast<char*>("-no-ui"),
+            const_cast<char*>("-fastboot"),
             const_cast<char*>("-shmdisplay"),
             const_cast<char*>("-iso"),
             const_cast<char*>(cueString.c_str()),
