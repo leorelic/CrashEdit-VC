@@ -559,6 +559,7 @@ static void startPcsxReduxInstaller(const std::filesystem::path& destination,con
    fs::rename(staging,destination);
    fs::remove_all(backup,ec);
    fs::remove(archive,ec);
+   if(ec||fs::exists(archive))throw std::runtime_error("PCSX-Redux was installed, but the downloaded archive could not be deleted.");
    setPcsxInstallerStatus("PCSX-Redux installed. The downloaded archive has been removed.");
   }catch(const std::exception& e){
    error=e.what();
