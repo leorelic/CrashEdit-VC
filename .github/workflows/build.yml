@@ -30,6 +30,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path package/fonts | Out-Null
           Copy-Item build/Release/CrashEdit.exe package/
+          Copy-Item build/Release/mkpsxiso.exe package/
           Copy-Item build/Release/fonts/* package/fonts/
           Copy-Item README.md package/
           Compress-Archive -Path package/* -DestinationPath CrashEdit-Windows.zip
@@ -45,6 +46,7 @@ jobs:
         run: |
           mkdir -p package/fonts
           cp build/CrashEdit package/
+          cp build/mkpsxiso package/
           cp -R build/fonts/. package/fonts/
           cp README.md package/
       - name: Upload Linux and macOS packages
