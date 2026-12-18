@@ -111,13 +111,13 @@ bool PcsxRedux::launch(const std::filesystem::path& executable, std::string& err
     threadHandle_ = process.hThread;
     processId_ = process.dwProcessId;
 #else
+    const std::string executableString = executable.string();
     const pid_t child = fork();
     if (child < 0) {
         error = "Could not fork PCSX-Redux process.";
         return false;
     }
     if (child == 0) {
-        const std::string executableString = executable.string();
         char* const arguments[] = {
             const_cast<char*>(executableString.c_str()),
             const_cast<char*>("-no-ui"),
