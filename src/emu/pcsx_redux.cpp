@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <fstream>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -18,6 +19,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <fcntl.h>
 #endif
 
 namespace CrashEdit {
@@ -161,32 +163,44 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
     }
 
 #ifdef _WIN32
+    outputLogPath_ = cueFile.parent_path() / "pcsx-redux.log";
+    outputLogOffset_ = 0; outputLogPending_.clear();
+    const std::wstring logPath = outputLogPath_.wstring();
+    HANDLE logHandle = CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (logHandle == INVALID_HANDLE_VALUE) { error = "Could not create PCSX-Redux output log."; return false; }
     const std::wstring emulator = executable.wstring();
     const std::wstring cue = cueFile.wstring();
     std::wstring commandLine = L"\"" + emulator + L"\" -no-ui -shmdisplay -iso \"" + cue + L"\" -run";
     STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
+    startup.cb = sizeof(startup); startup.dwFlags = STARTF_USESTDHANDLES; startup.hStdOutput = logHandle; startup.hStdError = logHandle; startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
     PROCESS_INFORMATION process{};
     const std::wstring workingDirectory = executable.parent_path().wstring();
-    if (!CreateProcessW(executable.wstring().c_str(), commandLine.data(), nullptr, nullptr, FALSE,
+    if (!CreateProcessW(executable.wstring().c_str(), commandLine.data(), nullptr, nullptr, TRUE,
                         CREATE_NO_WINDOW, nullptr,
                         workingDirectory.empty() ? nullptr : workingDirectory.c_str(),
                         &startup, &process)) {
-        error = "Could not start PCSX-Redux (Windows error " + std::to_string(GetLastError()) + ").";
+        const auto code = GetLastError(); CloseHandle(logHandle); error = "Could not start PCSX-Redux (Windows error " + std::to_string(code) + ").";
         return false;
     }
+    CloseHandle(logHandle);
     processHandle_ = process.hProcess;
     threadHandle_ = process.hThread;
     processId_ = process.dwProcessId;
 #else
+    outputLogPath_ = cueFile.parent_path() / "pcsx-redux.log";
+    outputLogOffset_ = 0; outputLogPending_.clear();
+    const std::string logPath = outputLogPath_.string();
+    const int logFd = open(logPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (logFd < 0) { error = "Could not create PCSX-Redux output log."; return false; }
     const std::string executableString = executable.string();
     const std::string cueString = cueFile.string();
     const pid_t child = fork();
     if (child < 0) {
-        error = "Could not fork PCSX-Redux process.";
+        close(logFd); error = "Could not fork PCSX-Redux process.";
         return false;
     }
     if (child == 0) {
+        dup2(logFd, STDOUT_FILENO); dup2(logFd, STDERR_FILENO); close(logFd);
         char* const arguments[] = {
             const_cast<char*>(executableString.c_str()),
             const_cast<char*>("-no-ui"),
@@ -199,11 +213,38 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
         execv(executableString.c_str(), arguments);
         _exit(127);
     }
+    close(logFd);
     processIdNative_ = static_cast<int>(child);
     processId_ = static_cast<std::uint32_t>(child);
 #endif
     detachDisplay();
     return true;
+}
+
+std::vector<std::string> PcsxRedux::takeOutputLines() {
+    std::vector<std::string> lines;
+    if (outputLogPath_.empty()) return lines;
+    std::ifstream input(outputLogPath_, std::ios::binary);
+    if (!input) return lines;
+    input.seekg(0, std::ios::end);
+    const auto end = input.tellg();
+    if (end < 0 || static_cast<std::uintmax_t>(end) < outputLogOffset_) return lines;
+    input.seekg(static_cast<std::streamoff>(outputLogOffset_), std::ios::beg);
+    std::string chunk((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    outputLogOffset_ += chunk.size();
+    outputLogPending_ += chunk;
+    std::size_t newline = 0;
+    while ((newline = outputLogPending_.find('\\n')) != std::string::npos) {
+        std::string line = outputLogPending_.substr(0, newline);
+        if (!line.empty() && line.back() == '\\r') line.pop_back();
+        lines.push_back(std::move(line));
+        outputLogPending_.erase(0, newline + 1U);
+    }
+    if (outputLogPending_.size() > 16384U) {
+        lines.push_back(outputLogPending_.substr(0, 16384U));
+        outputLogPending_.erase(0, 16384U);
+    }
+    return lines;
 }
 
 void PcsxRedux::stop() {
