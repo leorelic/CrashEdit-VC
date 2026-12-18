@@ -472,11 +472,11 @@ static const char* pcsxReduxDownloadPage(){
 }
 static void openMkpsxisoDownloadPage(){
 #ifdef _WIN32
- ShellExecuteW(nullptr,L"open",L"https://github.com/Lameguy64/mkpsxiso/releases/latest",nullptr,nullptr,SW_SHOWNORMAL);
+ ShellExecuteW(nullptr,L"open",L"https://github.com/Lameguy64/mkpsxiso/releases/tag/v2.30",nullptr,nullptr,SW_SHOWNORMAL);
 #elif defined(__APPLE__)
- std::system("open https://github.com/Lameguy64/mkpsxiso/releases/latest >/dev/null 2>&1");
+ std::system("open https://github.com/Lameguy64/mkpsxiso/releases/tag/v2.30 >/dev/null 2>&1");
 #else
- std::system("xdg-open https://github.com/Lameguy64/mkpsxiso/releases/latest >/dev/null 2>&1 &");
+ std::system("xdg-open https://github.com/Lameguy64/mkpsxiso/releases/tag/v2.30 >/dev/null 2>&1 &");
 #endif
 }
 static bool pcsxInstallerWindowOpen=false;
@@ -1226,7 +1226,7 @@ void EditorUI::draw(){
    ImGui::Spacing();ImGui::TextWrapped("%s",installerStatus.c_str());
    ImGui::Separator();
    ImGui::Text("mkpsxiso — PlayStation disc image builder");
-   ImGui::TextWrapped("CrashEdit-VC does not build or bundle mkpsxiso. Download the matching prebuilt release and extract it into emu/mkpsxiso. The executable must be named mkpsxiso.exe on Windows or mkpsxiso on Linux/macOS.");
+   ImGui::TextWrapped("CrashEdit-VC does not build or bundle mkpsxiso. This button opens the official v2.30 release page. Download the matching prebuilt archive and extract it into emu/mkpsxiso; the executable must be named mkpsxiso.exe on Windows or mkpsxiso on Linux/macOS.");
    if(ImGui::Button("Download mkpsxiso"))openMkpsxisoDownloadPage();
   }
   ImGui::End();
@@ -1744,6 +1744,7 @@ void EditorUI::cleanupPlayEnvironment(){
 }
 void EditorUI::stopPlaySession(){
  pcsxRedux_.stop();
+ for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  pcsxSessionActive_=false;
  pcsxFrameAvailable_=false;
  cleanupPlayEnvironment();
@@ -1916,7 +1917,7 @@ void EditorUI::drawConvertModelAnimationWindow(){
  if(ImGui::Button("Close"))convertModelAnimationWindow_=false;
  ImGui::End();
 }
-void EditorUI::drawToolbar(){const auto&style=ImGui::GetStyle();const float toolbarHeight=ImGui::GetFrameHeight()+style.WindowPadding.y*2.0f+2.0f;ImGui::BeginChild("Toolbar",ImVec2(0,toolbarHeight),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar);if(ImGui::Button("Open NSF")){openDialog_=true;centerOpenDialog_=true;}ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_||!nsdValid_);if(ImGui::Button("Save"))saveFiles();ImGui::EndDisabled();ImGui::SameLine();ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_);if(ImGui::Button("Search"))searchWindow_=true;ImGui::EndDisabled();ImGui::SameLine();const bool playRunning=pcsxRedux_.isRunning();if(!playRunning&&pcsxSessionActive_){pcsxSessionActive_=false;cleanupPlayEnvironment();pcsxStatus_="PCSX-Redux closed; temporary disc files deleted.";}if(ImGui::Button(playRunning?"Stop":"Play")){if(playRunning){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}else{pcsxWindowOpen_=true;pcsxPlayRequested_=true;}}ImGui::SameLine();ImGui::TextDisabled("| Game: %s",nsfValid_?versionName(gameVersion_):"None");ImGui::SameLine();ImGui::SetNextItemWidth(82.0f);int regionChoice=editorPreferences.palRegion?1:0;const char*regionNames[]={"NTSC","PAL"};if(ImGui::Combo("##NSFRegion",&regionChoice,regionNames,2)){editorPreferences.palRegion=regionChoice==1;animationFrameTimer_=0.0f;}ImGui::EndChild();}
+void EditorUI::drawToolbar(){const auto&style=ImGui::GetStyle();const float toolbarHeight=ImGui::GetFrameHeight()+style.WindowPadding.y*2.0f+2.0f;ImGui::BeginChild("Toolbar",ImVec2(0,toolbarHeight),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar);if(ImGui::Button("Open NSF")){openDialog_=true;centerOpenDialog_=true;}ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_||!nsdValid_);if(ImGui::Button("Save"))saveFiles();ImGui::EndDisabled();ImGui::SameLine();ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_);if(ImGui::Button("Search"))searchWindow_=true;ImGui::EndDisabled();ImGui::SameLine();const bool playRunning=pcsxRedux_.isRunning();if(!playRunning&&pcsxSessionActive_){for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);pcsxSessionActive_=false;cleanupPlayEnvironment();pcsxStatus_="PCSX-Redux closed; temporary disc files deleted.";}if(ImGui::Button(playRunning?"Stop":"Play")){if(playRunning){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}else{pcsxWindowOpen_=true;pcsxPlayRequested_=true;}}ImGui::SameLine();ImGui::TextDisabled("| Game: %s",nsfValid_?versionName(gameVersion_):"None");ImGui::SameLine();ImGui::SetNextItemWidth(82.0f);int regionChoice=editorPreferences.palRegion?1:0;const char*regionNames[]={"NTSC","PAL"};if(ImGui::Combo("##NSFRegion",&regionChoice,regionNames,2)){editorPreferences.palRegion=regionChoice==1;animationFrameTimer_=0.0f;}ImGui::EndChild();}
 void EditorUI::drawHierarchy(){ImGui::Begin("Resource Hierarchy");
  auto resourceDefaultFilename=[&](int kind,int chunkIndex,int entryIndex,int itemIndex){
   std::string name=kind==0?"chunk_"+std::to_string(chunkIndex):kind==1?"entry_"+std::to_string(chunkIndex)+"_"+std::to_string(entryIndex):"item_"+std::to_string(chunkIndex)+"_"+std::to_string(entryIndex)+"_"+std::to_string(itemIndex);
