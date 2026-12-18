@@ -77,6 +77,18 @@ The user inspected Camera Extras saved in the original CrashEdit-RE and reported
 | `0x1B5` / `0x1B6` | May control how much rain falls and/or its speed. User is unsure whether the same properties also apply to snow. | Precipitation-control lead only. Determine each property's structure and whether the pair represents amount, speed, separate emitters/parameters, or another arrangement. Compare rain and snow levels before generalizing. |
 | `0x1FA` | Supposedly controls the Zone's base color in the distance, in places/times where the skybox is not rendered. | Distant-background-color lead. Determine color encoding, channel order, number of colors/rows, and conditions under which the fallback color is used. |
 
+### 3.3 Crash Bandicoot Hacking Wiki cross-check (2026-12-18)
+
+Checked the Crash Bandicoot Hacking Wiki, especially [Zone](https://wiki.cbhacks.com/w/Zone), plus targeted searches for `0x1A8`, `0x198`, `Warp_Secret`, and camera properties.
+
+Findings:
+- The Zone article documents the Zone header's neighboring-zone EID list and explains that camera paths can connect to paths in neighboring Zones. This establishes that cross-Zone relationships are a normal part of the level's topology.
+- The article does **not** document Camera Extra property IDs `0x1A8` or `0x198`, nor the semantics of the values observed in the user's `0x1A8` screenshot.
+- No wiki result located defines `0x08010100` or `0x10`.
+- Do not conflate documented neighboring camera-path links with the user's observed Warp transition: they are related concepts at the Zone level, but no evidence found establishes that `0x1A8` uses the camera-path neighbor structure.
+
+Conclusion: the wiki provides useful Zone-topology context, but no direct decoding evidence for `0x1A8`. Its semantic status remains unresolved beyond the user's sample-based identification as source-side Warp configuration and CrashEdit-RE's broad `transitions` label.
+
 ### 3.2 First structural decode of the known `0x1A8` example (2026-12-18)
 
 The user supplied an original CrashEdit-RE screenshot of the level file `brightmoonlight.NSF`. In that example, Zone `03_qZ` contains property `0x1A8`, while the receiving Zone `00_yZ` contains `0x198`. The user identifies this as a known warp link from `03_qZ` to `00_yZ`, and reports that the receiving-side `0x198` displays the arrival coordinates.
