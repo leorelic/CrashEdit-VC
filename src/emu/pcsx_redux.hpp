@@ -25,7 +25,7 @@ public:
     PcsxRedux(const PcsxRedux&) = delete;
     PcsxRedux& operator=(const PcsxRedux&) = delete;
 
-    bool launch(const std::filesystem::path& executable, std::string& error);
+    bool launch(const std::filesystem::path& executable, const std::filesystem::path& gameExecutable, const std::filesystem::path& pcdrvBase, std::string& error);
     void stop();
     bool isRunning();
 
