@@ -657,14 +657,25 @@ static std::filesystem::path pcsxInstallRoot(const std::filesystem::path& execut
  while(!path.empty()&&path.filename()!="pcsx-redux"&&path.has_parent_path())path=path.parent_path();
  return path.filename()=="pcsx-redux"?path:executable.parent_path();
 }
-EditorUI::EditorUI(Workspace& w,const std::filesystem::path& temporaryDirectory):workspace_(w){registerEditorSettingsHandler();historyLogPath_=(temporaryDirectory.empty()?std::filesystem::current_path():temporaryDirectory)/"cevc-temp-history.txt";historySnapshotDirectory_=historyLogPath_.parent_path()/"cevc-temp-history-snapshots";const auto emulatorDirectory=(temporaryDirectory.empty()?std::filesystem::current_path():temporaryDirectory.parent_path())/"emu"/"pcsx-redux";
+EditorUI::EditorUI(Workspace& w,const std::filesystem::path& temporaryDirectory):workspace_(w){
+ registerEditorSettingsHandler();
+ temporaryDirectory_=temporaryDirectory.empty()?std::filesystem::current_path()/"temp":temporaryDirectory;
+ applicationDirectory_=temporaryDirectory_.parent_path();
+ if(applicationDirectory_.empty())applicationDirectory_=std::filesystem::current_path();
+ historyLogPath_=temporaryDirectory_/"cevc-temp-history.txt";
+ historySnapshotDirectory_=historyLogPath_.parent_path()/"cevc-temp-history-snapshots";
+ const auto emulatorDirectory=applicationDirectory_/"emu"/"pcsx-redux";
 #ifdef _WIN32
  const auto emulatorExecutable=emulatorDirectory/"pcsx-redux.exe";
 #else
  const auto emulatorExecutable=emulatorDirectory/"pcsx-redux";
 #endif
- std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",emulatorExecutable.string().c_str());}
-EditorUI::~EditorUI(){clearHistoryLog();}
+ std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",emulatorExecutable.string().c_str());
+}
+EditorUI::~EditorUI(){
+ clearHistoryLog();
+ if(pcsxTexture_)GL::DeleteTextures(1,&pcsxTexture_);
+}
 void EditorUI::handleDroppedFiles(int count,const char** paths){
  for(int i=0;i<count;++i){
   if(!paths||!paths[i])continue;
@@ -976,7 +987,7 @@ void EditorUI::draw(){
  if(nsfValid_&&historyIo.KeyCtrl&&ImGui::IsKeyPressed(ImGuiKey_F,false))searchWindow_=true;
  auto*v=ImGui::GetMainViewport();ImGui::SetNextWindowPos(v->WorkPos);ImGui::SetNextWindowSize(v->WorkSize);ImGui::SetNextWindowViewport(v->ID);
  ImGuiWindowFlags f=ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoBringToFrontOnFocus|ImGuiWindowFlags_NoNavFocus|ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_MenuBar|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse;
- ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0);ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(0,0));ImGui::Begin("CrashEditHost",nullptr,f);ImGui::PopStyleVar(3);drawMenu();drawPcsxReduxWindow();drawToolbar();
+ ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0);ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(0,0));ImGui::Begin("CrashEditHost",nullptr,f);ImGui::PopStyleVar(3);drawMenu();drawToolbar();
  auto id=ImGui::GetID("CrashEditDockSpace");
  if(ImGui::DockBuilderGetNode(id)==nullptr||editorPreferences.dockLayoutVersion<12){if(ImGui::DockBuilderGetNode(id)!=nullptr)ImGui::DockBuilderRemoveNode(id);ImGui::DockBuilderAddNode(id,ImGuiDockNodeFlags_DockSpace|ImGuiDockNodeFlags_PassthruCentralNode);ImGui::DockBuilderSetNodeSize(id,v->WorkSize);ImGuiID center=id;auto right=ImGui::DockBuilderSplitNode(center,ImGuiDir_Right,.28f,nullptr,&center);auto rightBottom=ImGui::DockBuilderSplitNode(right,ImGuiDir_Down,.42f,nullptr,&right);auto bottom=ImGui::DockBuilderSplitNode(center,ImGuiDir_Down,.27f,nullptr,&center);ImGui::DockBuilderDockWindow("3D Zone Editor",center);ImGui::DockBuilderDockWindow("3D Animation Editor",center);ImGui::DockBuilderDockWindow("GOOL Inspector",center);ImGui::DockBuilderDockWindow("GOOL Script Editor",center);ImGui::DockBuilderDockWindow("GOOL Blueprint",center);ImGui::DockBuilderDockWindow("Resource Hierarchy",right);ImGui::DockBuilderDockWindow("Action History",right);ImGui::DockBuilderDockWindow("Zone Details",right);ImGui::DockBuilderDockWindow("Properties",rightBottom);ImGui::DockBuilderDockWindow("Bone List",rightBottom);ImGui::DockBuilderDockWindow("Animation Frame Editor",rightBottom);ImGui::DockBuilderDockWindow("Model Editor",rightBottom);ImGui::DockBuilderDockWindow("Face Editor",bottom);ImGui::DockBuilderDockWindow("Console / Diagnostics",bottom);ImGui::DockBuilderDockWindow("GOOL Data Pool",bottom);ImGui::DockBuilderDockWindow("GOOL State Map",bottom);ImGui::DockBuilderDockWindow("GOOL State Descriptions",bottom);ImGui::DockBuilderDockWindow("GOOL Frame Groups",bottom);ImGui::DockBuilderDockWindow("Search Entries",bottom);ImGui::DockBuilderDockWindow("Texture Viewer",bottom);ImGui::DockBuilderDockWindow("CLUT",bottom);ImGui::DockBuilderDockWindow("Spawn Points",bottom);ImGui::DockBuilderDockWindow("Animation Timeline",bottom);ImGui::DockBuilderFinish(id);editorPreferences.dockLayoutVersion=12;ImGui::MarkIniSettingsDirty();}
  ImGui::DockSpace(id,ImVec2(0,-(ImGui::GetTextLineHeightWithSpacing()+ImGui::GetStyle().ItemSpacing.y+ImGui::GetStyle().ItemSpacing.y)),ImGuiDockNodeFlags_PassthruCentralNode);ImGui::Separator();ImGui::SetCursorPosX(ImGui::GetCursorPosX()+4.0f);if(status_==cameraCheckStatus_){const ImVec4 color=cameraCheckStatusLevel_==2?ImVec4(1.0f,.38f,.34f,1.0f):cameraCheckStatusLevel_==1?ImVec4(1.0f,.78f,.30f,1.0f):ImVec4(.35f,.88f,.48f,1.0f);ImGui::TextColored(color,"%s",status_.c_str());}else ImGui::TextUnformatted(status_.c_str());
@@ -1041,6 +1052,7 @@ void EditorUI::draw(){
   }
  }
  drawViewport();
+ drawPcsxReduxWindow();
  drawBottom();
  if(showAnimationWorkspace)drawAnimationViewer();
  if(showAnimationWorkspace&&animationFaceEditing_)drawFaceEditor();
@@ -1597,48 +1609,146 @@ void EditorUI::drawMenu(){
  if(ImGui::BeginMenu("Help")){if(ImGui::MenuItem("Download Emulator/debugger"))pcsxInstallerWindowOpen=true;if(ImGui::MenuItem("About"))about_=true;ImGui::EndMenu();}
  ImGui::EndMenuBar();
 }
+bool EditorUI::preparePlayEnvironment(std::filesystem::path& stagedExecutable,
+                                         std::filesystem::path& discDirectory,
+                                         std::string& error){
+ error.clear();
+ if(!nsfValid_||!nsdValid_){error="Play requires an opened NSF and its matching NSD.";return false;}
+ if(gameVersion_!=GameVersion::Crash2){error="The Play boot prototype currently supports Crash 2 only.";return false;}
+ std::vector<std::filesystem::path> candidates;
+ if(editorPreferences.palRegion){
+  candidates={applicationDirectory_/"SCES_009.67",applicationDirectory_/"SCES_009.67.exe",
+              applicationDirectory_/"psx.exe"};
+ }else{
+  candidates={applicationDirectory_/"SCUS_941.54",applicationDirectory_/"SCUS_941.54.exe",
+              applicationDirectory_/"psx.exe"};
+ }
+ std::filesystem::path sourceExecutable;
+ for(const auto&candidate:candidates){
+  std::error_code ec;
+  if(std::filesystem::is_regular_file(candidate,ec)){sourceExecutable=candidate;break;}
+ }
+ if(sourceExecutable.empty()){
+  error=std::string("Crash 2 ")+(editorPreferences.palRegion?"PAL":"NTSC")+
+   " PS-X executable not found beside CrashEdit-VC. Expected "+
+   (editorPreferences.palRegion?"SCES_009.67":"SCUS_941.54")+
+   " (optionally .exe), or psx.exe.";
+  return false;
+ }
+ discDirectory=temporaryDirectory_/"disc";
+ std::error_code ec;
+ const auto existingStatus=std::filesystem::symlink_status(discDirectory,ec);
+ if(!ec&&std::filesystem::is_symlink(existingStatus)){
+  error="Refusing to replace temp/disc because it is a symbolic link.";
+  return false;
+ }
+ ec.clear();
+ if(std::filesystem::exists(discDirectory,ec)){
+  std::filesystem::remove_all(discDirectory,ec);
+  if(ec){error="Could not clear the previous temporary disc folder: "+ec.message();return false;}
+ }
+ ec.clear();
+ std::filesystem::create_directories(discDirectory,ec);
+ if(ec){error="Could not create temp/disc: "+ec.message();return false;}
+ stagedExecutable=discDirectory/sourceExecutable.filename();
+ std::filesystem::copy_file(sourceExecutable,stagedExecutable,
+  std::filesystem::copy_options::overwrite_existing,ec);
+ if(ec){error="Could not stage the Crash 2 executable: "+ec.message();return false;}
+ if(!nsf_.commitAnimationEdits(error)){error="Could not prepare the edited NSF: "+error;return false;}
+ std::vector<std::uint8_t> nsfBytes,nsdBytes;
+ if(!nsf_.saveUncompressedBytes(nsfBytes,error)){error="Could not serialize the opened NSF: "+error;return false;}
+ if(!nsd_.saveBytes(nsdBytes,error)){error="Could not serialize the opened NSD: "+error;return false;}
+ const auto nsfName=nsfPath_.filename().empty()?std::filesystem::path("LEVEL.NSF"):nsfPath_.filename();
+ const auto nsdName=nsdPath_.filename().empty()?std::filesystem::path("LEVEL.NSD"):nsdPath_.filename();
+ auto writeBytes=[&](const std::filesystem::path& path,const std::vector<std::uint8_t>& bytes){
+  std::ofstream output(path,std::ios::binary|std::ios::trunc);
+  if(!output)return false;
+  output.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+  return output.good();
+ };
+ if(!writeBytes(discDirectory/nsfName,nsfBytes)){
+  error="Could not write the staged NSF copy into temp/disc.";
+  return false;
+ }
+ if(!writeBytes(discDirectory/nsdName,nsdBytes)){
+  error="Could not write the staged NSD copy into temp/disc.";
+  return false;
+ }
+ return true;
+}
 void EditorUI::drawPcsxReduxWindow(){
  if(!pcsxWindowOpen_)return;
- if(!ImGui::Begin("PCSX-Redux Play Backend",&pcsxWindowOpen_)){ImGui::End();return;}
- ImGui::TextWrapped("Early integration prototype. PCSX-Redux remains a separate process; this window tests its shared-memory display connection.");
- ImGui::Separator();
- ImGui::TextUnformatted("PCSX-Redux executable");
- ImGui::SetNextItemWidth(-FLT_MIN);
- ImGui::InputText("##PCSXReduxExecutable",pcsxExecutablePath_,sizeof(pcsxExecutablePath_));
- const bool running=pcsxRedux_.isRunning();
- if(!running){
-  if(ImGui::Button("Start PCSX-Redux")){
+ if(animationDockId_!=0)ImGui::SetNextWindowDockID(animationDockId_,ImGuiCond_FirstUseEver);
+ ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
+ if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();return;}
+ if(pcsxPlayRequested_){
+  pcsxPlayRequested_=false;
+  if(pcsxRedux_.isRunning()){
+   pcsxStatus_="PCSX-Redux is already running. Stop it before starting another session.";
+  }else{
+   std::filesystem::path stagedExecutable,discDirectory;
    std::string error;
-   if(pcsxRedux_.launch(std::filesystem::u8path(pcsxExecutablePath_),error)){
-    pcsxStatus_="PCSX-Redux started. Waiting for its shared-display block.";
-    pcsxFrameAvailable_=false;
+   if(preparePlayEnvironment(stagedExecutable,discDirectory,error)){
+    if(pcsxRedux_.launch(std::filesystem::u8path(pcsxExecutablePath_),stagedExecutable,discDirectory,error)){
+     pcsxFrameAvailable_=false;pcsxTextureFrame_=0;
+     pcsxStatus_="Crash 2 executable launched. Waiting for the shared display.";
+    }else pcsxStatus_=error;
    }else pcsxStatus_=error;
   }
- }else{
-  if(ImGui::Button("Stop PCSX-Redux")){
-   pcsxRedux_.stop();pcsxFrameAvailable_=false;pcsxStatus_="PCSX-Redux stopped.";
-  }
-  ImGui::SameLine();
-  if(ImGui::Button("Read shared frame")){
-   if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
-    pcsxFrameAvailable_=true;
-    pcsxStatus_="Connected to PCSX-Redux shared display.";
-   }else{
-    pcsxFrameAvailable_=false;
-    pcsxStatus_="Shared display is not available yet, or no coherent frame could be read.";
+ }
+ const bool running=pcsxRedux_.isRunning();
+ if(running){
+  if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
+   pcsxFrameAvailable_=pcsxDisplayInfo_.enabled;
+   if(pcsxFrameAvailable_&&pcsxDisplayInfo_.frame!=pcsxTextureFrame_&&!pcsxDisplayInfo_.depth24){
+    const int x=pcsxDisplayInfo_.x,y=pcsxDisplayInfo_.y;
+    const int width=pcsxDisplayInfo_.width,height=pcsxDisplayInfo_.height;
+    if(x>=0&&y>=0&&width>0&&height>0&&x+width<=1024&&y+height<=512){
+     pcsxRgb_.resize(static_cast<std::size_t>(width)*static_cast<std::size_t>(height)*3U);
+     for(int row=0;row<height;++row){
+      for(int column=0;column<width;++column){
+       const std::uint16_t pixel=pcsxVram_[static_cast<std::size_t>(y+row)*1024U+static_cast<std::size_t>(x+column)];
+       const std::size_t out=(static_cast<std::size_t>(row)*static_cast<std::size_t>(width)+static_cast<std::size_t>(column))*3U;
+       pcsxRgb_[out]=static_cast<std::uint8_t>(((pixel&0x1fU)*255U)/31U);
+       pcsxRgb_[out+1U]=static_cast<std::uint8_t>((((pixel>>5U)&0x1fU)*255U)/31U);
+       pcsxRgb_[out+2U]=static_cast<std::uint8_t>((((pixel>>10U)&0x1fU)*255U)/31U);
+      }
+     }
+     if(!pcsxTexture_)GL::GenTextures(1,&pcsxTexture_);
+     GL::BindTexture(GL_TEXTURE_2D,pcsxTexture_);
+     GL::TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+     GL::TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+     GL::PixelStorei(GL_UNPACK_ALIGNMENT,1);
+     GL::TexImage2D(GL_TEXTURE_2D,0,GL_RGB,width,height,0,GL_RGB,GL_UNSIGNED_BYTE,pcsxRgb_.data());
+     pcsxTextureWidth_=width;pcsxTextureHeight_=height;pcsxTextureFrame_=pcsxDisplayInfo_.frame;
+    }
    }
+   pcsxStatus_="Connected to PCSX-Redux shared display.";
+  }else if(!pcsxFrameAvailable_){
+   pcsxStatus_="Waiting for PCSX-Redux to publish a coherent shared-display frame.";
   }
+  if(ImGui::Button("Stop")){pcsxRedux_.stop();pcsxFrameAvailable_=false;pcsxStatus_="PCSX-Redux stopped.";}
+ }else{
+  pcsxFrameAvailable_=false;
+  ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");
  }
- ImGui::Separator();
+ ImGui::SameLine();
  ImGui::TextWrapped("%s",pcsxStatus_.c_str());
- if(pcsxFrameAvailable_){
-  ImGui::Text("Frame: %u",pcsxDisplayInfo_.frame);
-  ImGui::Text("Display: %d x %d at (%d, %d)",pcsxDisplayInfo_.width,pcsxDisplayInfo_.height,pcsxDisplayInfo_.x,pcsxDisplayInfo_.y);
-  ImGui::Text("Mode: %s | Enabled: %s",pcsxDisplayInfo_.depth24?"24-bit":"15-bit",pcsxDisplayInfo_.enabled?"Yes":"No");
-  ImGui::TextDisabled("VRAM snapshot: %zu bytes",pcsxVram_.size()*sizeof(std::uint16_t));
+ ImGui::Separator();
+ if(pcsxFrameAvailable_&&pcsxDisplayInfo_.depth24){
+  ImGui::TextDisabled("The current game output is 24-bit. This first display renderer currently supports 15-bit output only.");
+ }else if(pcsxFrameAvailable_&&pcsxTexture_&&pcsxTextureWidth_>0&&pcsxTextureHeight_>0){
+  ImVec2 available=ImGui::GetContentRegionAvail();
+  const float scale=std::min(available.x/static_cast<float>(pcsxTextureWidth_),
+                             available.y/static_cast<float>(pcsxTextureHeight_));
+  if(scale>0.0f){
+   const ImVec2 size(static_cast<float>(pcsxTextureWidth_)*scale,static_cast<float>(pcsxTextureHeight_)*scale);
+   ImGui::SetCursorPosX(ImGui::GetCursorPosX()+std::max(0.0f,(available.x-size.x)*0.5f));
+   ImGui::Image((ImTextureID)(intptr_t)pcsxTexture_,size);
+  }
+ }else{
+  ImGui::TextDisabled("Waiting for the game display...");
  }
- ImGui::Spacing();
- ImGui::TextDisabled("The next step is rendering this VRAM snapshot in the Play view and routing controller input.");
  ImGui::End();
 }
 void EditorUI::drawConvertModelAnimationWindow(){
@@ -1725,7 +1835,7 @@ void EditorUI::drawConvertModelAnimationWindow(){
  if(ImGui::Button("Close"))convertModelAnimationWindow_=false;
  ImGui::End();
 }
-void EditorUI::drawToolbar(){const auto&style=ImGui::GetStyle();const float toolbarHeight=ImGui::GetFrameHeight()+style.WindowPadding.y*2.0f+2.0f;ImGui::BeginChild("Toolbar",ImVec2(0,toolbarHeight),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar);if(ImGui::Button("Open NSF")){openDialog_=true;centerOpenDialog_=true;}ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_||!nsdValid_);if(ImGui::Button("Save"))saveFiles();ImGui::EndDisabled();ImGui::SameLine();ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_);if(ImGui::Button("Search"))searchWindow_=true;ImGui::EndDisabled();ImGui::SameLine();if(ImGui::Button("Play"))pcsxWindowOpen_=true;ImGui::SameLine();ImGui::TextDisabled("| Game: %s",nsfValid_?versionName(gameVersion_):"None");ImGui::SameLine();ImGui::SetNextItemWidth(82.0f);int regionChoice=editorPreferences.palRegion?1:0;const char*regionNames[]={"NTSC","PAL"};if(ImGui::Combo("##NSFRegion",&regionChoice,regionNames,2)){editorPreferences.palRegion=regionChoice==1;animationFrameTimer_=0.0f;}ImGui::EndChild();}
+void EditorUI::drawToolbar(){const auto&style=ImGui::GetStyle();const float toolbarHeight=ImGui::GetFrameHeight()+style.WindowPadding.y*2.0f+2.0f;ImGui::BeginChild("Toolbar",ImVec2(0,toolbarHeight),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar);if(ImGui::Button("Open NSF")){openDialog_=true;centerOpenDialog_=true;}ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_||!nsdValid_);if(ImGui::Button("Save"))saveFiles();ImGui::EndDisabled();ImGui::SameLine();ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_);if(ImGui::Button("Search"))searchWindow_=true;ImGui::EndDisabled();ImGui::SameLine();if(ImGui::Button("Play")){pcsxWindowOpen_=true;pcsxPlayRequested_=true;}ImGui::SameLine();ImGui::TextDisabled("| Game: %s",nsfValid_?versionName(gameVersion_):"None");ImGui::SameLine();ImGui::SetNextItemWidth(82.0f);int regionChoice=editorPreferences.palRegion?1:0;const char*regionNames[]={"NTSC","PAL"};if(ImGui::Combo("##NSFRegion",&regionChoice,regionNames,2)){editorPreferences.palRegion=regionChoice==1;animationFrameTimer_=0.0f;}ImGui::EndChild();}
 void EditorUI::drawHierarchy(){ImGui::Begin("Resource Hierarchy");
  auto resourceDefaultFilename=[&](int kind,int chunkIndex,int entryIndex,int itemIndex){
   std::string name=kind==0?"chunk_"+std::to_string(chunkIndex):kind==1?"entry_"+std::to_string(chunkIndex)+"_"+std::to_string(entryIndex):"item_"+std::to_string(chunkIndex)+"_"+std::to_string(entryIndex)+"_"+std::to_string(itemIndex);
