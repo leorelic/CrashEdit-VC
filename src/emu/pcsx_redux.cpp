@@ -83,7 +83,10 @@ PcsxRedux::~PcsxRedux() {
     stop();
 }
 
-bool PcsxRedux::launch(const std::filesystem::path& executable, std::string& error) {
+bool PcsxRedux::launch(const std::filesystem::path& executable,
+                        const std::filesystem::path& gameExecutable,
+                        const std::filesystem::path& pcdrvBase,
+                        std::string& error) {
     error.clear();
     if (isRunning()) {
         error = "PCSX-Redux is already running.";
@@ -93,13 +96,26 @@ bool PcsxRedux::launch(const std::filesystem::path& executable, std::string& err
         error = "PCSX-Redux executable was not found: " + executable.string();
         return false;
     }
+    if (!std::filesystem::is_regular_file(gameExecutable)) {
+        error = "Crash 2 PS-X executable was not staged: " + gameExecutable.string();
+        return false;
+    }
+    if (!std::filesystem::is_directory(pcdrvBase)) {
+        error = "Temporary PC-drive directory was not found: " + pcdrvBase.string();
+        return false;
+    }
 
 #ifdef _WIN32
-    std::wstring commandLine = L"\"" + executable.wstring() + L"\" -no-ui -shmdisplay";
+    const std::wstring emulator = executable.wstring();
+    const std::wstring game = gameExecutable.wstring();
+    const std::wstring pcdrv = pcdrvBase.wstring();
+    std::wstring commandLine = L"\"" + emulator +
+        L"\" -no-ui -shmdisplay -pcdrv -pcdrvbase \"" + pcdrv +
+        L"\" -exe \"" + game + L"\" -run";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
-    std::wstring workingDirectory = executable.parent_path().wstring();
+    const std::wstring workingDirectory = executable.parent_path().wstring();
     if (!CreateProcessW(executable.wstring().c_str(), commandLine.data(), nullptr, nullptr, FALSE,
                         CREATE_NO_WINDOW, nullptr,
                         workingDirectory.empty() ? nullptr : workingDirectory.c_str(),
@@ -112,6 +128,8 @@ bool PcsxRedux::launch(const std::filesystem::path& executable, std::string& err
     processId_ = process.dwProcessId;
 #else
     const std::string executableString = executable.string();
+    const std::string gameString = gameExecutable.string();
+    const std::string pcdrvString = pcdrvBase.string();
     const pid_t child = fork();
     if (child < 0) {
         error = "Could not fork PCSX-Redux process.";
@@ -122,6 +140,12 @@ bool PcsxRedux::launch(const std::filesystem::path& executable, std::string& err
             const_cast<char*>(executableString.c_str()),
             const_cast<char*>("-no-ui"),
             const_cast<char*>("-shmdisplay"),
+            const_cast<char*>("-pcdrv"),
+            const_cast<char*>("-pcdrvbase"),
+            const_cast<char*>(pcdrvString.c_str()),
+            const_cast<char*>("-exe"),
+            const_cast<char*>(gameString.c_str()),
+            const_cast<char*>("-run"),
             nullptr
         };
         execv(executableString.c_str(), arguments);
