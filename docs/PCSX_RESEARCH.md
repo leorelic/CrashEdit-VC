@@ -1,7 +1,8 @@
 # PCSX-Redux / Play Tab Research
 
 **Project:** CrashEdit-VC  
-**Research checkpoint:** `f22f5b62347b0003c587bdb22e7530b869abfb09` (`cpp-port-foundation`)  
+**Research origin checkpoint:** `f22f5b62347b0003c587bdb22e7530b869abfb09` (`cpp-port-foundation`)  
+**Current Playtest foundation checkpoint:** [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) (`cpp-port-foundation`, user-tested 2026-12-18)  
 **Scope:** Investigate an optional in-app Play/debugging workflow using PCSX-Redux. This document does not authorize unrelated changes or changes to Camera Extras.
 
 ## 1. Goal
@@ -332,7 +333,7 @@ If the folder-backed PC-drive experiment cannot satisfy Crash 2's CD-ROM file ac
 
 ## 12. Temporary BIN/CUE Play implementation with an external builder
 
-The Play workflow still creates a temporary PlayStation BIN/CUE image because Crash 2 expects CD-ROM access. **mkpsxiso is not a CrashEdit-VC build dependency and is not included in CrashEdit-VC source checkouts, build outputs, installers, or CI artifacts.**
+The Play workflow creates a temporary PlayStation BIN/CUE image because Crash 2 expects CD-ROM access. This BIN/CUE implementation supersedes the earlier direct-EXE/PC-drive experiments in sections 10–11. **mkpsxiso is not a CrashEdit-VC build dependency and is not included in CrashEdit-VC source checkouts, build outputs, installers, or CI artifacts.**
 
 When Play is pressed, CrashEdit-VC:
 
@@ -377,13 +378,14 @@ The current C++ launcher passes `-no-ui -shmdisplay -iso <cue> -run`. This was a
 
 PCSX-Redux added `-shmdisplay` specifically to share its emulated display and controller input with a host application. This is the intended integration path; do not replace it with native-window embedding without first validating the shared-memory implementation. The current CrashEdit-VC reader assumes a named mapping `pcsx-redux-display-<pid>`, magic `PXSD`, a fixed 4096-byte VRAM offset, and a version-2 header. Those assumptions must be checked against the exact upstream PCSX-Redux source revision used by each downloaded platform build. A process launching successfully is not evidence that the mapping name, ABI, or frame data are correct.
 
-### Next verification steps
+### Verification status and remaining work
 
-1. Inspect upstream PCSX-Redux's `-shmdisplay` implementation and compare the exact mapping name, header fields, versioning, synchronization, and pixel format with `src/emu/pcsx_redux.cpp`.
-2. Verify that the installed Windows/Linux/macOS binaries all contain the same shared-display ABI. The currently pinned platform download artifacts are not obviously the same upstream revision.
-3. Keep emulator stdout/stderr redirected to the temporary log and drain it into CrashEdit-VC Diagnostics. Do not rely on a visible terminal window for logs.
-4. Only after the shared-display ABI is verified, test the no-graphical-UI host mode again. If PCSX-Redux itself opens a terminal despite hidden-process creation, investigate its Windows launcher/child-process behavior separately.
-5. Keep the final Play surface inside CrashEdit-VC. Do not treat a separate PCSX-Redux desktop window as completion of the embedding requirement.
+- **User-tested at `807d8e9`:** PCSX-Redux launches and its shared display appears inside the docked CrashEdit-VC Play window. The Extra Tools Installer window can remain closed; it is not required to initialize the emulator path or display.
+- **Still open:** inspect upstream PCSX-Redux's `-shmdisplay` implementation and compare the exact mapping name, header fields, versioning, synchronization, and pixel format with `src/emu/pcsx_redux.cpp`.
+- **Still open:** verify that the installed Windows/Linux/macOS binaries all contain the same shared-display ABI. The pinned platform download artifacts are not obviously the same upstream revision.
+- Keep emulator stdout/stderr redirected to the temporary log and drain it into CrashEdit-VC Diagnostics. Do not rely on a visible terminal window for logs.
+- Continue testing hidden-process/launcher behavior on each OS, but do not reopen the already user-confirmed docked-window placement issue without a reproducible regression.
+- Keep the final Play surface inside CrashEdit-VC. A separate PCSX-Redux desktop window is not the intended integration.
 
 Official references:
 - [PCSX-Redux command-line flags](https://pcsx-redux.consoledev.net/cli_flags/)
