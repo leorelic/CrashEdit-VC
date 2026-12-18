@@ -382,3 +382,8 @@ Official references:
 - [PCSX-Redux command-line flags](https://pcsx-redux.consoledev.net/cli_flags/)
 - [PCSX-Redux source repository](https://github.com/grumpycoders/pcsx-redux)
 - Upstream changelog records the `embed-shm` work as adding `-shmdisplay` to share display and pads with a host app.
+
+
+### Windows launcher versus emulator executable
+
+The upstream Windows packaging pipeline renames the runtime-checking wrapper to `pcsx-redux.exe` and keeps the actual emulator binary as `pcsx-redux.main`. CrashEdit-VC should prefer `pcsx-redux.main` when launching on Windows, falling back to the wrapper only for older archives that do not contain the main binary. This avoids delegating process creation to the wrapper, which can otherwise defeat the host's hidden-console and stdout/stderr redirection setup. Upstream packaging evidence: [PCSX-Redux Azure pipeline](https://github.com/grumpycoders/pcsx-redux/blob/main/azure-pipelines.yml).
