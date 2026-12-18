@@ -25,7 +25,8 @@ public:
     PcsxRedux(const PcsxRedux&) = delete;
     PcsxRedux& operator=(const PcsxRedux&) = delete;
 
-    static bool buildDiscImage(const std::filesystem::path& builder, const std::filesystem::path& projectFile, std::string& error);\n    bool launch(const std::filesystem::path& executable, const std::filesystem::path& cueFile, std::string& error);
+    static bool buildDiscImage(const std::filesystem::path& builder, const std::filesystem::path& projectFile, std::string& error);
+    bool launch(const std::filesystem::path& executable, const std::filesystem::path& cueFile, std::string& error);
     void stop();
     bool isRunning();
 
