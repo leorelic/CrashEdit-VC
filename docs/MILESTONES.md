@@ -333,3 +333,20 @@ Detailed findings, current VC source status, and acceptance order are in [ZONE_V
 - The application status message uses the pre-existing bottom-left status bar (not a floating overlay); a small text inset was added to avoid touching the border.
 
 The detailed format/source mapping and implementation snapshot are in ZONE_VIEWER_RESEARCH.md. The broader remaining 3D Zone Editor tasks and the next Camera Extras step are in MODEL_EDITOR_ROADMAP.md, section 5. Camera Extras decoding, full Zone entity visual/material parity, placement gizmos, Zone structure research, Scenery/Geometry authoring, and Type 4 SLST remain open.
+
+
+## Playtest foundation — docked PCSX-Redux display and Play launch (2026-12-18)
+
+<badge>USER-CONFIRMED</badge>
+
+**Checkpoint:** [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) on `cpp-port-foundation`.
+
+The user tested the build and confirmed that the Play button now works as intended:
+
+- PCSX-Redux launches from CrashEdit-VC and its display appears inside the application's docked Play window beside the 3D Zone Editor.
+- The emulator display initializes and remains available with the Extra Tools Installer window closed; opening the installer is no longer a prerequisite.
+- The Play window is docked rather than floating, and display polling is not tied to the Play tab being the active/visible ImGui window.
+- Startup executable resolution is performed independently of the installer UI. On Windows, the actual `pcsx-redux.main` executable is preferred, with the wrapper used as a fallback.
+- The foundation includes temporary Crash 2 staging/BIN-CUE generation, PCSX-Redux launch, in-app shared-display presentation, and Play/Stop lifecycle handling.
+
+This is the **Playtest foundation checkpoint**, not completion of Playtest as a whole. It does not yet claim that the selected Crash 2 level boots correctly, that the original NSD patching and boot-level injection are reproduced, or that controller input, debugger communication, live editing, and all-platform runtime validation are complete. See [PCSX-Redux / Play Tab Research](PCSX_RESEARCH.md), especially sections 8 and 14, for the current roadmap and remaining acceptance criteria.
