@@ -183,12 +183,13 @@ Practical direction:
 - Keep PCSX-Redux as a separate executable in an isolated `/emu/pcsx-redux` directory.
 - Do not statically or dynamically link its code into CrashEdit-VC as the initial design.
 - Treat the emulator as an independent process communicating through documented OS interfaces (shared memory and HTTP).
-- CrashEdit-VC exposes **Download Emulator/debugger** in the About dialog. It opens a pinned, platform-specific official PCSX-Redux artifact directly; it does not install or extract the emulator automatically. The emulator remains separate from CrashEdit-VC.
+- CrashEdit-VC exposes **Download Emulator/debugger** in the **Help** menu, immediately above **About**. It opens a dedicated installer window, downloads the pinned platform artifact, extracts/installs it into the separate `emu/pcsx-redux` directory, and removes the downloaded archive after successful installation. The installer stages extraction before replacing an existing install; on extraction failure it keeps the downloaded archive for diagnosis and leaves the previous install in place. PCSX-Redux remains a separate process/program.
 - Pinned artifacts supplied for this integration:
   - **Windows x64** — PCSX-Redux nightly 34717 (2026-12-17.44), ZIP: [Download](https://distrib.app/storage/assets/cf4/02a/eba/2903069c64714d3710d8ca10352889b0b6b2dfe03935d819ca8f016/pcsx-redux-nightly-34717.20261217.44-x64.zip)
   - **Linux x86_64** — build 1c46c820, ZIP: [Download](https://distrib.app/storage/assets/742/c16/93f/f13e9f905b3fcf8aace0d052a478407ce1e8fc8675c7bb371392aea/PCSX-Redux-1c46c820-linux-x86_64.zip)
   - **macOS ARM64** — build 2eae0d0a, DMG: [Download](https://distrib.app/storage/assets/ed7/13f/ef7/57cf0e58b3996134a48afd7673346b06ebbb7733f368325132a3e42/PCSX-Redux-2eae0d0a-Arm.dmg)
 - These are intentionally pinned artifact URLs rather than rolling distribution pages. Update them only when deliberately selecting and validating replacement builds.
+- Installer implementation uses the system `curl` command for downloads, PowerShell `Expand-Archive` on Windows, `unzip` on Linux, and `hdiutil`/`ditto` on macOS. The window reports download/extraction/install stages (not byte-level percentage progress). It verifies that the extracted package contains the expected `pcsx-redux` executable before replacing the current installation.
 - If distributing emulator binaries, include the required license notices and provide corresponding source or another GPL-compliant source-access method. Audit `LICENSES.md` and third-party components; do not assume every component is GPL-2.0.
 - Mere aggregation of independent programs is different from incorporating emulator code into CrashEdit-VC, but the exact legal treatment depends on the implementation and distribution. This is a technical licensing assessment, not legal advice.
 
@@ -219,8 +220,11 @@ Keep implementation incremental and confined to the Play/emulator feature.
 
 - [ ] Add a minimal Play view that owns the emulator process lifecycle.
 - [ ] Add an isolated emulator installation directory (proposed `/emu/pcsx-redux`).
-- [ ] Keep the About-dialog **Download Emulator/debugger** button pointed at the pinned platform artifact; automatic installation/extraction is a separate future task.
-- [ ] Detect OS and architecture; install only a matching official release.
+- [x] Add a Help-menu **Download Emulator/debugger** action above About.
+- [x] Download the pinned platform artifact into a temporary staging area and extract/install it under `emu/pcsx-redux` (Windows/Linux ZIP; macOS DMG).
+- [x] Validate the expected executable before replacing an existing install; remove the downloaded archive after success and retain it after extraction failure.
+- [ ] Add checksum/signature verification where the artifact publisher provides trustworthy metadata.
+- [ ] Test the installer on Windows x64, Linux x86_64 and macOS ARM64, including upgrade/retry and failure paths.
 - [ ] Show the shared-memory display inside the app.
 - [ ] Route controller input to the emulator.
 - [ ] Keep emulator settings/configuration separate from CrashEdit-VC settings.
