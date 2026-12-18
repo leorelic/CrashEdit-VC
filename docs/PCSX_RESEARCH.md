@@ -1,0 +1,256 @@
+# PCSX-Redux / Play Tab Research
+
+**Project:** CrashEdit-VC  
+**Research checkpoint:** `f22f5b62347b0003c587bdb22e7530b869abfb09` (`cpp-port-foundation`)  
+**Scope:** Investigate an optional in-app Play/debugging workflow using PCSX-Redux. This document does not authorize unrelated changes or changes to Camera Extras.
+
+## 1. Goal
+
+Add a Play workflow to CrashEdit-VC that can:
+
+- Launch a PS1 game using an external PCSX-Redux executable.
+- Display the running game inside CrashEdit-VC rather than requiring the user to interact with a separate emulator window.
+- Send controller input from CrashEdit-VC to the emulator.
+- Communicate with the emulator for memory inspection, writes, breakpoints, pause/resume, and other debugging operations.
+- Eventually use game-specific Crash debugging helpers to inspect loaded Zones/chunks, objects, globals, and Camera-related runtime state.
+- Provide a foundation for testing level-data changes while the game is running.
+
+The emulator should remain a separate program/process. Do not link PCSX-Redux source or libraries into CrashEdit-VC as the initial approach.
+
+## 2. Main finding: PCSX-Redux already supports a host-owned display
+
+PCSX-Redux has a shared-memory display mode specifically intended to let a host application show the running game in its own window.
+
+Relevant upstream source:
+
+- [shmdisplay.h](https://github.com/pcsx-redux/pcsx-redux/blob/main/src/core/shmdisplay.h)
+- [shmdisplay.cc](https://github.com/pcsx-redux/pcsx-redux/blob/main/src/core/shmdisplay.cc)
+
+The mode is enabled with `-shmdisplay`. The implementation publishes the emulated display through a shared-memory block named using the process ID (currently `pcsx-redux-display-<pid>`).
+
+The shared-memory structure includes:
+
+- A header and version/layout metadata.
+- A 1024 × 512, 16-bit VRAM image at the declared VRAM offset (the source currently defines the offset as 4096 bytes).
+- Display rectangle metadata: X, Y, width and height.
+- Display mode metadata, including 24-bit depth and whether the display is enabled.
+- A frame counter and sequence counter. The sequence counter allows a reader to detect a frame being written while it copies the shared data.
+- Host-to-emulator controller input fields, including pad state and support for additional device/input information in the current structure version.
+
+The emulator subscribes to GPU VSync and publishes updated VRAM/display state.
+
+### Consequence for CrashEdit-VC
+
+A first implementation should not attempt to embed PCSX-Redux's SDL window or reparent its native window. Instead:
+
+1. Launch PCSX-Redux as a separate process with shared display enabled.
+2. Open/map its shared-memory block from CrashEdit-VC.
+3. Copy a coherent VRAM frame using the sequence-counter protocol.
+4. Render the PS1 display in CrashEdit-VC's Play view using the published display rectangle and display mode.
+5. Write controller state back through the shared-memory input fields.
+
+This is a much cleaner cross-platform integration boundary than native-window embedding. The shared-memory implementation contains Windows and POSIX-specific paths; actual Windows, Linux and macOS builds/runtime behavior still need to be tested before claiming full platform support.
+
+**Important rendering caveat:** the shared block contains VRAM plus display metadata, not necessarily a pre-rendered host framebuffer. CrashEdit-VC must correctly present the selected display area and handle 15/16-bit versus 24-bit display modes, scaling, interlace and other GPU display details. Validate the first prototype against real game output.
+
+## 3. Debugging and memory access already available
+
+Relevant upstream source:
+
+- [pcsxlua.cc](https://github.com/pcsx-redux/pcsx-redux/blob/main/src/core/pcsxlua.cc)
+- [commandline.cc](https://github.com/pcsx-redux/pcsx-redux/blob/main/src/core/commandline.cc)
+- [web-server.cc](https://github.com/pcsx-redux/pcsx-redux/blob/main/src/core/web-server.cc)
+
+### 3.1 Lua API
+
+Source inspection found existing Lua bindings for facilities including:
+
+- Direct memory access helpers, including `getMemPtr()` and `getMemoryAsFile()`.
+- CPU register inspection and modification, including `getRegisters()`, `setPC()` and `setGPR()`.
+- Breakpoint creation/enabling/disabling.
+- Emulator pause/resume and reset operations.
+- Cache invalidation.
+- Screenshot capture and VRAM access.
+
+The command-line parser supports:
+
+- `-dofile <path.lua>` to load Lua files at startup (repeatable).
+- `-exec <code>` to execute Lua code.
+- `-debugger` to enable debugger functionality.
+- `-interpreter` to select the interpreter CPU path.
+
+Breakpoint behavior and other debugging requirements must be tested with both interpreter and dynarec modes. Do not assume every debugger feature behaves identically in both.
+
+### 3.2 Web API
+
+PCSX-Redux also has an HTTP Web API. Source inspection identified routes for:
+
+- Raw CPU RAM access at `/api/v1/cpu/ram/raw`.
+- Execution-flow controls at `/api/v1/execution-flow`.
+- CPU cache operations at `/api/v1/cpu/cache`.
+
+The exact HTTP methods, request/response payloads, port selection, startup flags and error behavior must be rechecked directly in `web-server.cc` before implementing a client. Do not guess endpoint schemas.
+
+### 3.3 Proposed division of responsibilities
+
+Use shared memory for high-frequency display and controller input. Use the Web API and/or Lua for lower-frequency debugger commands and structured game-specific inspection.
+
+Initial architecture:
+
+```text
+CrashEdit-VC
+  |-- shared memory: display frames + controller input
+  |
+  |-- HTTP/Web API: memory, execution control, debugger commands
+  |
+  v
+PCSX-Redux (separate process)
+  |-- PS1 CPU / RAM / GPU
+  |-- Lua startup script(s)
+  v
+Crash game runtime
+```
+
+If the built-in Web API is insufficient for a particular operation, investigate the Lua-to-host integration/custom handler facilities before modifying PCSX-Redux itself.
+
+## 4. Reusing Crash-specific debugger functionality
+
+The existing CrashEdit-HDBG Lua script is a valuable reference and potential source for game-specific debugging logic. It already contains features such as:
+
+- Chunk load/unload monitoring and chunk information.
+- Chunk viewer functionality.
+- Game Object inspection, including object lists, GOOL names, spawn IDs and states.
+- Global-variable inspection.
+- Free-camera controls.
+- Memory helpers and controller inspection.
+- Boot-level selection by writing the game's boot-level variable.
+
+The script was written for a Lua 5.3 environment and uses operators such as `>>`, `<<`, `&`, `|` and `//`. PCSX-Redux uses a LuaJIT/Lua 5.1-derived environment, so these constructs and any other API differences must be adapted. Do not copy the script wholesale and assume compatibility.
+
+Recommended structure for any adapted debugger:
+
+1. **Crash/game layer:** game-version addresses, object/chunk structures, game-specific logic.
+2. **PCSX adapter layer:** memory reads/writes, registers, breakpoints, pause/resume and emulator-specific callbacks.
+3. **CrashEdit-VC client layer:** structured commands and display of results.
+
+Keep game-version address tables separate. Existing Crash 2 address sets in the HDBG script include NTSC and PAL variants; never silently use one region's addresses for another.
+
+Before adapting or redistributing script code, inspect the exact script's license/provenance and preserve applicable notices. PCSX-HDBG's repository is GPL-3.0-or-later; do not assume every separate script or dependency has the same license without checking it.
+
+## 5. Launching Crash 2 and loading NSF/NSD data
+
+NSF/NSD files are level/game data, not a complete PS1 executable. Running a level requires the Crash game runtime and an appropriate boot path.
+
+A possible first experiment is to let the user provide the Crash 2 PS1 executable alongside CrashEdit-VC. Candidate recognizable names discussed:
+
+- `psx.exe` (this is a PS1 executable filename, not a Windows program).
+- `SCES_009.67` (PAL candidate).
+- `SCUS_941.54` (NTSC candidate).
+
+These names and the actual boot requirements must be validated against PCSX-Redux and the game. Do not assume that copying NSF/NSD files beside the executable is enough.
+
+Proposed safe staging strategy:
+
+1. Create a temporary, isolated launch directory.
+2. Copy the user-provided executable and required game data into that directory.
+3. Stage NSF/NSD files under the expected game directory/slot layout (the proposed S0–S3 arrangement is still to be verified).
+4. Launch PCSX-Redux against the staged files.
+5. If direct executable boot does not locate the level data, investigate the game's expected filesystem/boot layout and only then consider a temporary BIN/CUE or another supported boot method.
+6. Never overwrite or modify the user's original game files. Keep generated files and logs isolated and disposable.
+
+The first milestone is simply to boot a legally supplied game executable and reach a known level. Do not begin live level replacement until the boot and memory-inspection path is reliable.
+
+## 6. Live level-data editing: staged, conservative approach
+
+PCSX-Redux provides low-level memory access, but that does not make arbitrary live level replacement safe. The game has its own allocation, pointer, object and chunk lifecycle.
+
+Recommended stages:
+
+1. **Read-only observation:** identify the currently loaded Zone/chunk, its memory range, pointers and associated objects.
+2. **In-place edits:** test a small data change that preserves the existing structure and allocation size.
+3. **Lifecycle tracing:** use chunk load/unload hooks and breakpoints to understand when data is allocated, referenced, replaced and freed.
+4. **Controlled reload:** identify whether the game can reload a Zone/chunk through its normal routines.
+5. **Replacement experiments:** only after the loader and allocator behavior are understood, investigate supplying modified data or replacing a chunk.
+
+Do not overwrite a live allocation with a larger/different structure without understanding all pointers and allocator bookkeeping. Cache invalidation is relevant when modifying executable code; do not assume it is required for ordinary data writes.
+
+## 7. PCSX-Redux distribution and licensing considerations
+
+PCSX-Redux's repository declares **GPL-2.0**. Its source and distribution obligations must be respected if CrashEdit-VC downloads or redistributes its binaries.
+
+Practical direction:
+
+- Keep PCSX-Redux as a separate executable in an isolated `/emu/pcsx-redux` directory.
+- Do not statically or dynamically link its code into CrashEdit-VC as the initial design.
+- Treat the emulator as an independent process communicating through documented OS interfaces (shared memory and HTTP).
+- If CrashEdit-VC offers a **Download PCSX-Redux** action in the Experimental tab, download official builds, detect OS/architecture, verify the release artifact where checksums/signatures are provided, and preserve the emulator's user configuration.
+- If distributing emulator binaries, include the required license notices and provide corresponding source or another GPL-compliant source-access method. Audit `LICENSES.md` and third-party components; do not assume every component is GPL-2.0.
+- Mere aggregation of independent programs is different from incorporating emulator code into CrashEdit-VC, but the exact legal treatment depends on the implementation and distribution. This is a technical licensing assessment, not legal advice.
+
+A source fork is not currently necessary. Revisit it only if experiments establish that existing shared-memory, Web API and Lua facilities cannot provide a required capability. If a fork becomes necessary, keep it as a separate project/build and preserve its license obligations.
+
+## 8. Proposed implementation plan
+
+Keep implementation incremental and confined to the Play/emulator feature.
+
+### Phase 0 — verify the environment
+
+- [ ] Confirm the current `cpp-port-foundation` branch head and checkpoint.
+- [ ] Verify available official PCSX-Redux releases for Windows, Linux and macOS, including architecture and packaging.
+- [ ] Verify the actual command-line flags for headless/shared-display mode, Web API startup and Lua startup.
+- [ ] Confirm Web API port/configuration and exact endpoint schemas.
+- [ ] Confirm shared-memory structure/version and platform mapping details against the release build being used.
+
+### Phase 1 — standalone emulator prototype
+
+- [ ] Download/run PCSX-Redux independently of CrashEdit-VC.
+- [ ] Launch with shared display enabled.
+- [ ] Read the shared-memory header and validate frame consistency.
+- [ ] Render the PS1 display in a minimal host-side test.
+- [ ] Send controller input through the shared-memory protocol.
+- [ ] Test start/stop/crash cleanup and stale shared-memory handling.
+
+### Phase 2 — CrashEdit-VC Play view
+
+- [ ] Add a minimal Play view that owns the emulator process lifecycle.
+- [ ] Add an isolated emulator installation directory (proposed `/emu/pcsx-redux`).
+- [ ] Add an Experimental-tab download/install action, separate from normal application updates.
+- [ ] Detect OS and architecture; install only a matching official release.
+- [ ] Show the shared-memory display inside the app.
+- [ ] Route controller input to the emulator.
+- [ ] Keep emulator settings/configuration separate from CrashEdit-VC settings.
+
+### Phase 3 — debugger communication
+
+- [ ] Implement a small PCSX-Redux client for the verified Web API.
+- [ ] Add RAM read/write and pause/resume.
+- [ ] Add register and breakpoint operations where the supported API allows them.
+- [ ] Load a minimal Lua startup script and validate its compatibility.
+- [ ] Keep all game-specific offsets/version data outside generic emulator transport code.
+
+### Phase 4 — Crash 2 runtime and level inspection
+
+- [ ] Validate executable/BIOS/boot requirements.
+- [ ] Establish a reproducible temporary game-data staging layout.
+- [ ] Boot a known Crash 2 level from user-supplied files.
+- [ ] Port only the minimum required Crash 2 memory inspection helpers.
+- [ ] Identify loaded Zone/chunk addresses and object relationships.
+- [ ] Begin read-only runtime inspection before attempting writes.
+
+### Phase 5 — safe live-edit experiments
+
+- [ ] Demonstrate one same-size in-place data edit.
+- [ ] Confirm the visual/game result and restoration behavior.
+- [ ] Trace normal chunk/Zone reload behavior.
+- [ ] Only then plan controlled replacement of larger/different level data.
+
+## 9. Scope guardrails
+
+- This work is limited to the Play/emulator/debugger feature and its documentation.
+- Do not alter Camera Extras, regular Camera path editing, NSF parsing, or other unrelated editor systems as part of the initial Play integration.
+- Do not merge PCSX-Redux source into CrashEdit-VC.
+- Do not begin broad live-level editing before read-only memory inspection and safe in-place tests work.
+- Do not claim Windows/Linux/macOS support until each platform's actual build and shared-memory behavior has been tested.
+- Do not claim a successful game boot until tested with a real, user-provided executable and matching data.
+
+**Current decision:** PCSX-Redux is a viable first backend candidate. Its existing shared-memory display, controller input, Lua bindings and Web API appear sufficient to begin a prototype without forking it. The first implementation milestone should be a standalone shared-display proof of concept, followed by a minimal Play view in CrashEdit-VC.
