@@ -1650,7 +1650,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& stagedExecutable,
  ec.clear();
  std::filesystem::create_directories(discDirectory,ec);
  if(ec){error="Could not create temp/disc: "+ec.message();return false;}
- stagedExecutable=discDirectory/sourceExecutable.filename();
+ stagedExecutable=discDirectory/"PSX.EXE";
  std::filesystem::copy_file(sourceExecutable,stagedExecutable,
   std::filesystem::copy_options::overwrite_existing,ec);
  if(ec){error="Could not stage the Crash 2 executable: "+ec.message();return false;}
@@ -1658,6 +1658,9 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& stagedExecutable,
  std::vector<std::uint8_t> nsfBytes,nsdBytes;
  if(!nsf_.saveUncompressedBytes(nsfBytes,error)){error="Could not serialize the opened NSF: "+error;return false;}
  if(!nsd_.saveBytes(nsdBytes,error)){error="Could not serialize the opened NSD: "+error;return false;}
+ const auto dataDirectory=discDirectory/"S0";
+ std::filesystem::create_directories(dataDirectory,ec);
+ if(ec){error="Could not create temp/disc/S0: "+ec.message();return false;}
  const auto nsfName=nsfPath_.filename().empty()?std::filesystem::path("LEVEL.NSF"):nsfPath_.filename();
  const auto nsdName=nsdPath_.filename().empty()?std::filesystem::path("LEVEL.NSD"):nsdPath_.filename();
  auto writeBytes=[&](const std::filesystem::path& path,const std::vector<std::uint8_t>& bytes){
@@ -1666,12 +1669,12 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& stagedExecutable,
   output.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
   return output.good();
  };
- if(!writeBytes(discDirectory/nsfName,nsfBytes)){
-  error="Could not write the staged NSF copy into temp/disc.";
+ if(!writeBytes(dataDirectory/nsfName,nsfBytes)){
+  error="Could not write the staged NSF copy into temp/disc/S0.";
   return false;
  }
- if(!writeBytes(discDirectory/nsdName,nsdBytes)){
-  error="Could not write the staged NSD copy into temp/disc.";
+ if(!writeBytes(dataDirectory/nsdName,nsdBytes)){
+  error="Could not write the staged NSD copy into temp/disc/S0.";
   return false;
  }
  return true;
