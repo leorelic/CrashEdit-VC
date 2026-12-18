@@ -1877,18 +1877,14 @@ void EditorUI::stopPlaySession(){
 
 void EditorUI::drawPcsxReduxWindow(){
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
- if(!pcsxWindowOpen_)return;
  if(pcsxPlayRequested_){
-  // Put Play in the same dock node as the 3D Zone Editor, matching the
-  // original workspace layout and selecting it when Play is requested.
+  // Keep the Play surface docked beside the 3D Zone Editor.
   if(ImGuiWindow* viewportWindow=ImGui::FindWindowByName("3D Zone Editor")){
    if(viewportWindow->DockNode)
     ImGui::SetNextWindowDockID(viewportWindow->DockNode->ID,ImGuiCond_Always);
   }
   ImGui::SetNextWindowCollapsed(false,ImGuiCond_Always);
   ImGui::SetNextWindowFocus();
- }
- if(pcsxPlayRequested_){
   pcsxPlayRequested_=false;
   if(pcsxRedux_.isRunning()){
    pcsxStatus_="PCSX-Redux is already running. Stop it before starting another session.";
@@ -1903,8 +1899,10 @@ void EditorUI::drawPcsxReduxWindow(){
    }else pcsxStatus_=error;
   }
  }
- ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
- if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();return;}
+
+ // Poll and upload the emulator framebuffer every application frame. This
+ // must not depend on whether the Play dock tab is selected, collapsed, or
+ // even currently open; ImGui::Begin() can return false for inactive tabs.
  const bool running=pcsxRedux_.isRunning();
  if(running){
   if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
@@ -1936,10 +1934,20 @@ void EditorUI::drawPcsxReduxWindow(){
   }else if(!pcsxFrameAvailable_){
    pcsxStatus_="PCSX-Redux is running, but no shared-display frame has arrived. Check Console / Diagnostics for emulator output.";
   }
-  if(ImGui::Button("Stop")){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}
  }else{
   pcsxFrameAvailable_=false;
-  if(pcsxSessionActive_){pcsxSessionActive_=false;cleanupPlayEnvironment();pcsxStatus_="PCSX-Redux closed; temporary disc files deleted.";}
+  if(pcsxSessionActive_){
+   pcsxSessionActive_=false;cleanupPlayEnvironment();
+   pcsxStatus_="PCSX-Redux closed; temporary disc files deleted.";
+  }
+ }
+
+ if(!pcsxWindowOpen_)return;
+ ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
+ if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();return;}
+ if(running){
+  if(ImGui::Button("Stop")){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}
+ }else{
   ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");
  }
  ImGui::SameLine();
