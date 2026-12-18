@@ -1767,8 +1767,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
  const std::string executableName=editorPreferences.palRegion?"SCES_009.67":"SCUS_941.54";
  std::vector<std::filesystem::path> candidates={
   applicationDirectory_/executableName,
-  applicationDirectory_/(executableName+".exe"),
-  applicationDirectory_/"psx.exe"
+  applicationDirectory_/(executableName+".exe")
  };
  std::filesystem::path sourceExecutable;
  for(const auto&candidate:candidates){
@@ -1778,7 +1777,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
  if(sourceExecutable.empty()){
   error=std::string("Crash 2 ")+(editorPreferences.palRegion?"PAL":"NTSC")+
    " PS-X executable not found beside CrashEdit-VC. Expected "+executableName+
-   " (optionally .exe), or psx.exe.";
+   " (optionally .exe).";;
   return false;
  }
  discDirectory=temporaryDirectory_/"disc";
@@ -1840,7 +1839,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
  };
  if(!writeBytes(dataDirectory/nsfName,nsfBytes))return fail("Could not write the staged NSF copy into temp/disc/S0.");
  if(!writeBytes(dataDirectory/nsdName,nsdBytes))return fail("Could not write the staged NSD copy into temp/disc/S0.");
- const std::string systemCnf="BOOT=cdrom:\\\\"+executableName+";1\r\nTCB=4\r\nEVENT=10\r\nSTACK=801FFFF0\r\n";
+ const std::string systemCnf="BOOT=cdrom:\\"+executableName+";1\r\nTCB=4\r\nEVENT=10\r\nSTACK=801FFFF0\r\n";
  {
   std::ofstream output(discDirectory/"SYSTEM.CNF",std::ios::binary|std::ios::trunc);
   if(!output)return fail("Could not generate temp/disc/SYSTEM.CNF.");
