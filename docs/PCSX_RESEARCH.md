@@ -323,22 +323,42 @@ temp/
 If the folder-backed PC-drive experiment cannot satisfy Crash 2's CD-ROM file access, the next fallback is a temporary ISO/BIN image generated from this same staging tree. Do not silently switch to ISO generation; keep it as a deliberate fallback after the folder test.
 
 
-## 12. Temporary BIN/CUE Play implementation
+## 12. Temporary BIN/CUE Play implementation with an external builder
 
-The folder-backed PC-drive experiment was replaced with a generated PlayStation data disc.
+The Play workflow still creates a temporary PlayStation BIN/CUE image because Crash 2 expects CD-ROM access. **mkpsxiso is not a CrashEdit-VC build dependency and is not included in CrashEdit-VC source checkouts, build outputs, installers, or CI artifacts.**
 
-When Play is pressed, CrashEdit-VC now:
+When Play is pressed, CrashEdit-VC:
 
 1. Recreates the isolated `temp/disc/` staging directory.
-2. Copies the selected regional Crash 2 PS-X executable into the disc root, retaining its boot filename (`SCES_009.67` for PAL or `SCUS_941.54` for NTSC; `psx.exe` remains a fallback source name).
+2. Copies the selected regional Crash 2 PS-X executable into the disc root (`SCES_009.67` for PAL or `SCUS_941.54` for NTSC).
 3. Serializes the currently edited NSF and NSD into `S0/`.
 4. Generates `SYSTEM.CNF` with a BOOT entry pointing at the staged regional executable.
-5. Generates an mkpsxiso XML project with a PlayStation filesystem, root executable, SYSTEM.CNF and S0 level files.
-6. Runs the bundled mkpsxiso 2.30 build to create `CrashEdit-Temp.bin` and `CrashEdit-Temp.cue`.
+5. Generates an mkpsxiso XML project.
+6. Invokes a separately installed mkpsxiso executable to create `CrashEdit-Temp.bin` and `CrashEdit-Temp.cue`.
 7. Launches PCSX-Redux with `-iso <cue-file>`, `-shmdisplay` and `-run`.
 
-mkpsxiso is fetched and built as a CMake dependency (without its optional FLAC dependency), copied beside CrashEdit-VC, and included in the application install. CMake now requires 3.25 to match mkpsxiso 2.30.
+### Installing mkpsxiso separately
 
-The main toolbar button toggles between Play and Stop while the emulator process is running. Stop terminates the emulator and deletes only the generated `temp/disc/` tree. If PCSX-Redux exits independently, the UI detects that and performs the same cleanup. The editor destructor also stops the emulator and removes the temporary tree.
+The **Download Emulator/debugger** window has a separate **Download mkpsxiso** link. It opens the official [mkpsxiso releases page](https://github.com/Lameguy64/mkpsxiso/releases/latest). Download the matching prebuilt archive and extract its contents so the executable is located here:
 
-No Sony license-sector data is supplied at this stage. The generated disc therefore has a valid PlayStation ISO filesystem and boot configuration, but the authentic regional Sony license/startup screen remains a separate follow-up. The generated image's ability to boot Crash 2 and the game's ability to locate the staged NSF/NSD still require runtime testing. NSD index patching and debugger boot-level injection remain unimplemented.
+- Windows: `emu/mkpsxiso/mkpsxiso.exe`
+- Linux: `emu/mkpsxiso/mkpsxiso`
+- macOS: `emu/mkpsxiso/mkpsxiso`
+
+The v2.30 release provides prebuilt archives for all three platforms:
+
+- Windows x64: `mkpsxiso-2.30-win64.zip`
+- Linux: `mkpsxiso-2.30-Linux.zip`
+- macOS: `mkpsxiso-2.30-Darwin.zip`
+
+If the executable is missing, Play reports the expected path and directs the user to the download window. The application does not fetch, build, or redistribute the third-party program.
+
+### Licensing and project boundary
+
+mkpsxiso v2.30 is licensed under **GNU GPL-2.0**. Its upstream project is maintained by Lameguy64 and contributors. The release archive contains the compiled tool; the corresponding source and license remain available from the upstream project.
+
+CrashEdit-VC's CMake configuration has been restored to the pre-mkpsxiso arrangement (CMake 3.24 minimum). There is no FetchContent entry, target dependency, post-build copy, install rule, or CI packaging step for mkpsxiso. CrashEdit-VC only contains its own integration code that launches a user-installed external executable. No mkpsxiso source or binary is incorporated into the MIT-licensed application package.
+
+### Remaining Play limitations
+
+No Sony license-sector data is supplied. The generated image can be used by emulators, but the authentic regional Sony license/startup screen remains separate work. The generated image's ability to boot Crash 2 and the game's ability to locate the staged NSF/NSD still require runtime testing. NSD index patching and debugger boot-level injection remain unimplemented.
