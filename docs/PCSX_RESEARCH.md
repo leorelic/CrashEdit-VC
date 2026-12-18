@@ -300,3 +300,24 @@ PCSX-Redux's PC-drive facility (CLI options reported as `-pcdrv` and `-pcdrvbase
 
 Implement the safe staging and direct-EXE launch plumbing first, while keeping the emulator's docked display and shared-memory rendering as separate work. Verify the actual PCSX-Redux direct-EXE CLI option against the installed build. Then test whether Crash 2 can access the staged level data through PC-drive or its native loader. Until that is proven, label the workflow as an executable boot/staging prototype rather than a working level boot.
 
+## 11. Folder staging layout for Crash 2 Play
+
+The user has chosen to retain a host-folder staging experiment instead of generating an ISO at this stage. The generated structure is:
+
+```
+temp/
+└── disc/
+    ├── PSX.EXE
+    └── S0/
+        ├── <opened-level>.NSF
+        └── <opened-level>.NSD
+```
+
+- The source executable is selected explicitly by region: `SCUS_941.54` for NTSC or `SCES_009.67` for PAL, then copied to the canonical staged name `PSX.EXE`.
+- The selected NSF/NSD are serialized from the editor's current in-memory state and copied into `S0/`; originals are not moved or overwritten.
+- `KDAT.DAT` and `WARPSCUS.BIN` are optional original-disc files and are deliberately not included in the initial required set.
+- PCSX-Redux is asked to load the staged PS-X EXE directly and expose the staging directory through its PC-drive option. This is an experiment: direct EXE loading is distinct from CD-ROM emulation, and it remains unverified that Crash 2's native loader can find its NSF/NSD through PC-drive.
+- The original CrashEdit playtest implementation built a CD image with the NSF/NSD under `S0/`, the executable at disc root, and optional files under `S0/` and `S3/`. It also patched the copied NSD using the opened NSF before image creation. The current C++ prototype does not yet reproduce that NSD index/hash/entity-count patching step; this is a known gap to address before claiming the level boot path is complete.
+- The debugger boot-level script/injection is also not yet connected. The current milestone is staging + direct executable launch + shared display. A successful emulator process launch does not prove that the selected level has booted.
+
+If the folder-backed PC-drive experiment cannot satisfy Crash 2's CD-ROM file access, the next fallback is a temporary ISO/BIN image generated from this same staging tree. Do not silently switch to ISO generation; keep it as a deliberate fallback after the folder test.
