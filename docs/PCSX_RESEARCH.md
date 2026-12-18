@@ -339,7 +339,7 @@ When Play is pressed, CrashEdit-VC:
 
 ### Installing mkpsxiso separately
 
-The **Download Emulator/debugger** window has a separate **Download mkpsxiso** link. It opens the official [mkpsxiso releases page](https://github.com/Lameguy64/mkpsxiso/releases/tag/v2.30). Download the matching prebuilt archive and extract its contents so the executable is located here:
+The **Extra Tools Installer** window has a dedicated **Download mkpsxiso** button. It downloads and extracts the matching prebuilt archive automatically so the executable is located here:
 
 - Windows: `emu/mkpsxiso/mkpsxiso.exe`
 - Linux: `emu/mkpsxiso/mkpsxiso`
@@ -362,3 +362,23 @@ CrashEdit-VC's CMake configuration has been restored to the pre-mkpsxiso arrange
 ### Remaining Play limitations
 
 No Sony license-sector data is supplied. The generated image can be used by emulators, but the authentic regional Sony license/startup screen remains separate work. The generated image's ability to boot Crash 2 and the game's ability to locate the staged NSF/NSD still require runtime testing. NSD index patching and debugger boot-level injection remain unimplemented.
+
+
+## 13. PCSX-Redux host display and process-launch investigation
+
+The current C++ launcher passes `-no-ui -shmdisplay -iso <cue> -run`. This was a poor choice for a host-integrated frontend: the official PCSX-Redux command-line documentation says `-no-ui` disables the graphical interface and selects a text interface. It also implies `-stdout` and `-lua_stdout`. This explains why the launched process presents as a command/terminal application rather than the normal graphical frontend.
+
+PCSX-Redux added `-shmdisplay specifically to share its emulated display and controller input with a host application. This is the intended integration path; do not replace it with native-window embedding without first validating the shared-memory implementation. The current CrashEdit-VC reader assumes a named mapping `pcsx-redux-display-<pid>`, magic `PXSD`, a fixed 4096-byte VRAM offset, and a version-2 header. Those assumptions must be checked against the exact upstream PCSX-Redux source revision used by each downloaded platform build. A process launching successfully is not evidence that the mapping name, ABI, or frame data are correct.
+
+### Next verification steps
+
+1. Inspect upstream PCSX-Redux's `-shmdisplay` implementation and compare the exact mapping name, header fields, versioning, synchronization, and pixel format with `src/emu/pcsx_redux.cpp`.
+2. Verify that the installed Windows/Linux/macOS binaries all contain the same shared-display ABI. The currently pinned platform download artifacts are not obviously the same upstream revision.
+3. Keep emulator stdout/stderr redirected to the temporary log and drain it into CrashEdit-VC Diagnostics. Do not rely on a visible terminal window for logs.
+4. Only after the shared-display ABI is verified, test the no-graphical-UI host mode again. If PCSX-Redux itself opens a terminal despite hidden-process creation, investigate its Windows launcher/child-process behavior separately.
+5. Keep the final Play surface inside CrashEdit-VC. Do not treat a separate PCSX-Redux desktop window as completion of the embedding requirement.
+
+Official references:
+- [PCSX-Redux command-line flags](https://pcsx-redux.consoledev.net/cli_flags/)
+- [PCSX-Redux source repository](https://github.com/grumpycoders/pcsx-redux)
+- Upstream changelog records the `embed-shm` work as adding `-shmdisplay` to share display and pads with a host app.
