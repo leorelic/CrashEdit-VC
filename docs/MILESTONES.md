@@ -337,7 +337,7 @@ The detailed format/source mapping and implementation snapshot are in ZONE_VIEWE
 
 ## Playtest foundation — docked PCSX-Redux display and Play launch (2026-12-18)
 
-<badge>USER-CONFIRMED</badge>
+**User-confirmed.**
 
 **Checkpoint:** [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) on `cpp-port-foundation`.
 
