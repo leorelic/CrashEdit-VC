@@ -1200,7 +1200,7 @@ void EditorUI::draw(){
   }
   ImGui::End();
  }
- if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("Emulator integration credits: PCSX-Redux (GPL-2.0).");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
+ if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("Third-party tool credits: PCSX-Redux (GPL-2.0; installed separately) and mkpsxiso by Lameguy64 and contributors (GPL-2.0; downloaded separately).");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
  if(pcsxInstallerWindowOpen){
   ImGui::SetNextWindowSize(ImVec2(500.0f,300.0f),ImGuiCond_FirstUseEver);
   if(ImGui::Begin("Download Emulator/debugger",&pcsxInstallerWindowOpen)){
@@ -1751,10 +1751,6 @@ void EditorUI::stopPlaySession(){
 void EditorUI::drawPcsxReduxWindow(){
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  if(!pcsxWindowOpen_)return;
- if(pcsxPlayRequested_){
-  ImGui::SetNextWindowDockID(ImGui::GetID("CrashEditDockSpace"),ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
- }
  if(pcsxPlayRequested_){
   ImGuiID playDockId=ImGui::GetID("CrashEditDockSpace");
   if(ImGuiWindow* viewport=ImGui::FindWindowByName("3D Zone Editor"))if(viewport->DockNode)playDockId=viewport->DockNode->ID;
