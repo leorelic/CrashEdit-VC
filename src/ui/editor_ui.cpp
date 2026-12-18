@@ -470,6 +470,15 @@ static const char* pcsxReduxDownloadPage(){
  return nullptr;
 #endif
 }
+static void openMkpsxisoDownloadPage(){
+#ifdef _WIN32
+ ShellExecuteW(nullptr,L"open",L"https://github.com/Lameguy64/mkpsxiso/releases/latest",nullptr,nullptr,SW_SHOWNORMAL);
+#elif defined(__APPLE__)
+ std::system("open https://github.com/Lameguy64/mkpsxiso/releases/latest >/dev/null 2>&1");
+#else
+ std::system("xdg-open https://github.com/Lameguy64/mkpsxiso/releases/latest >/dev/null 2>&1 &");
+#endif
+}
 static bool pcsxInstallerWindowOpen=false;
 struct PcsxInstallerState {
  ~PcsxInstallerState(){if(worker.joinable())worker.join();}
@@ -1193,7 +1202,7 @@ void EditorUI::draw(){
  }
  if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("Emulator integration credits: PCSX-Redux (GPL-2.0).");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
  if(pcsxInstallerWindowOpen){
-  ImGui::SetNextWindowSize(ImVec2(480.0f,190.0f),ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(500.0f,300.0f),ImGuiCond_FirstUseEver);
   if(ImGui::Begin("Download Emulator/debugger",&pcsxInstallerWindowOpen)){
    ImGui::TextWrapped("CrashEdit-VC will download the pinned PCSX-Redux build for this platform, extract it into the emu/pcsx-redux folder, and remove the archive after a successful install.");
    ImGui::Separator();
@@ -1214,6 +1223,10 @@ void EditorUI::draw(){
    }
    if(active||(complete&&success)){ImGui::Spacing();char progressLabel[32]{};std::snprintf(progressLabel,sizeof(progressLabel),"%d%%",static_cast<int>(installerProgress*100.0f));ImGui::ProgressBar(installerProgress,ImVec2(-FLT_MIN,0.0f),progressLabel);}
    ImGui::Spacing();ImGui::TextWrapped("%s",installerStatus.c_str());
+   ImGui::Separator();
+   ImGui::Text("mkpsxiso — PlayStation disc image builder");
+   ImGui::TextWrapped("CrashEdit-VC does not build or bundle mkpsxiso. Download the matching prebuilt release and extract it into emu/mkpsxiso. The executable must be named mkpsxiso.exe on Windows or mkpsxiso on Linux/macOS.");
+   if(ImGui::Button("Download mkpsxiso"))openMkpsxisoDownloadPage();
   }
   ImGui::End();
  }
@@ -1710,9 +1723,9 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
   if(!output.good())return fail("Could not finish writing the temporary mkpsxiso project.");
  }
 #ifdef _WIN32
- const auto builder=applicationDirectory_/"mkpsxiso.exe";
+ const auto builder=applicationDirectory_/"emu"/"mkpsxiso"/"mkpsxiso.exe";
 #else
- const auto builder=applicationDirectory_/"mkpsxiso";
+ const auto builder=applicationDirectory_/"emu"/"mkpsxiso"/"mkpsxiso";
 #endif
  if(!PcsxRedux::buildDiscImage(builder,projectFile,error))return fail(error);
  cueFile=discDirectory/"CrashEdit-Temp.cue";
@@ -1736,8 +1749,12 @@ void EditorUI::stopPlaySession(){
 }
 
 void EditorUI::drawPcsxReduxWindow(){
+ for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  if(!pcsxWindowOpen_)return;
- if(animationDockId_!=0)ImGui::SetNextWindowDockID(animationDockId_,ImGuiCond_FirstUseEver);
+ if(pcsxPlayRequested_){
+  ImGui::SetNextWindowDockID(ImGui::GetID("CrashEditDockSpace"),ImGuiCond_Always);
+  ImGui::SetNextWindowFocus();
+ }
  ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
  if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();return;}
  if(pcsxPlayRequested_){
@@ -1756,7 +1773,6 @@ void EditorUI::drawPcsxReduxWindow(){
   }
  }
  const bool running=pcsxRedux_.isRunning();
- for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  if(running){
   if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
    pcsxFrameAvailable_=pcsxDisplayInfo_.enabled;
@@ -1789,7 +1805,6 @@ void EditorUI::drawPcsxReduxWindow(){
   }
   if(ImGui::Button("Stop")){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}
  }else{
-  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
   pcsxFrameAvailable_=false;
   if(pcsxSessionActive_){pcsxSessionActive_=false;cleanupPlayEnvironment();pcsxStatus_="PCSX-Redux closed; temporary disc files deleted.";}
   ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");
