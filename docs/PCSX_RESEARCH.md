@@ -223,7 +223,8 @@ Keep implementation incremental and confined to the Play/emulator feature.
 - [x] Add a Help-menu **Download Emulator/debugger** action above About.
 - [x] Download the pinned platform artifact into a temporary staging area and extract/install it under `emu/pcsx-redux` (Windows/Linux ZIP; macOS DMG).
 - [x] Validate the expected executable before replacing an existing install; remove the downloaded archive after success and retain it after extraction failure.
-- [ ] Replace the installer's indeterminate activity bar with byte-level download progress and extraction progress where practical.
+- [x] Replace the installer's indeterminate activity bar with live curl download percentage; show extraction, validation and installation as separate progress stages.
+- [x] Detect an existing PCSX-Redux executable in `emu/pcsx-redux` and reuse it instead of downloading again.
 - [ ] Add checksum/signature verification where the artifact publisher provides trustworthy metadata.
 - [ ] Test the installer on Windows x64, Linux x86_64 and macOS ARM64, including upgrade/retry and failure paths.
 - [ ] Show the shared-memory display inside the app.
