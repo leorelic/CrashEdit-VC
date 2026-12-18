@@ -27,7 +27,7 @@ public:
     PcsxRedux& operator=(const PcsxRedux&) = delete;
 
     static bool buildDiscImage(const std::filesystem::path& builder, const std::filesystem::path& projectFile, std::string& error);
-    bool launch(const std::filesystem::path& executable, const std::filesystem::path& cueFile, std::string& error);
+    bool launch(const std::filesystem::path& executable, const std::filesystem::path& cueFile, const std::filesystem::path& luaScript, std::string& error);
     std::vector<std::string> takeOutputLines();
     void stop();
     bool isRunning();

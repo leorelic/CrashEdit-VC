@@ -148,6 +148,7 @@ bool PcsxRedux::buildDiscImage(const std::filesystem::path& builder,
 
 bool PcsxRedux::launch(const std::filesystem::path& executable,
                         const std::filesystem::path& cueFile,
+                        const std::filesystem::path& luaScript,
                         std::string& error) {
     error.clear();
     if (isRunning()) {
@@ -160,6 +161,10 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
     }
     if (!std::filesystem::is_regular_file(cueFile)) {
         error = "Temporary BIN/CUE image was not generated: " + cueFile.string();
+        return false;
+    }
+    if (!std::filesystem::is_regular_file(luaScript)) {
+        error = "Crash 2 boot-level Lua script was not generated: " + luaScript.string();
         return false;
     }
 
@@ -178,7 +183,8 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
     if (nullInput == INVALID_HANDLE_VALUE) { CloseHandle(logHandle); error = "Could not open NUL for PCSX-Redux stdin."; return false; }
     const std::wstring emulator = executable.wstring();
     const std::wstring cue = cueFile.wstring();
-    std::wstring commandLine = L"\"" + emulator + L"\" -no-ui -shmdisplay -iso \"" + cue + L"\" -run";
+    const std::wstring script = luaScript.wstring();
+    std::wstring commandLine = L"\"" + emulator + L"\" -no-ui -shmdisplay -iso \"" + cue + L"\" -run -lua_stdout -dofile \"" + script + L"\"";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup); startup.dwFlags = STARTF_USESTDHANDLES; startup.hStdOutput = logHandle; startup.hStdError = logHandle; startup.hStdInput = nullInput;
     PROCESS_INFORMATION process{};
@@ -203,6 +209,7 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
     if (logFd < 0) { error = "Could not create PCSX-Redux output log."; return false; }
     const std::string executableString = executable.string();
     const std::string cueString = cueFile.string();
+    const std::string scriptString = luaScript.string();
     const pid_t child = fork();
     if (child < 0) {
         close(logFd); error = "Could not fork PCSX-Redux process.";
@@ -217,6 +224,9 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
             const_cast<char*>("-iso"),
             const_cast<char*>(cueString.c_str()),
             const_cast<char*>("-run"),
+            const_cast<char*>("-lua_stdout"),
+            const_cast<char*>("-dofile"),
+            const_cast<char*>(scriptString.c_str()),
             nullptr
         };
         execv(executableString.c_str(), arguments);
