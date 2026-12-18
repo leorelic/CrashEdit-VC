@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.25)
 project(CrashEdit VERSION 0.1.0 LANGUAGES CXX)
 
 option(CRASHEDIT_BUILD_APP "Build the GLFW / Dear ImGui application" ON)
@@ -14,6 +14,17 @@ if(CRASHEDIT_BUILD_APP)
     include(FetchContent)
     find_package(OpenGL REQUIRED)
     find_package(Threads REQUIRED)
+
+    # mkpsxiso builds temporary PlayStation BIN/CUE images from an XML filesystem.
+    FetchContent_Declare(
+        mkpsxiso
+        GIT_REPOSITORY https://github.com/Lameguy64/mkpsxiso.git
+        GIT_TAG v2.30
+        GIT_SHALLOW TRUE
+        GIT_SUBMODULES_RECURSE TRUE
+    )
+    set(MKPSXISO_NO_LIBFLAC ON CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(mkpsxiso)
 
     # Dear ImGui's docking branch provides the dockspace API used by this editor.
     FetchContent_Declare(
@@ -87,7 +98,7 @@ if(CRASHEDIT_BUILD_APP)
         third_party/ImGuiColorTextEdit/TextEditor.cpp
     )
     target_include_directories(CrashEdit PRIVATE src third_party/ImGuiColorTextEdit)
-    target_link_libraries(CrashEdit PRIVATE crashedit_imgui glfw OpenGL::GL Threads::Threads)
+    add_dependencies(CrashEdit mkpsxiso)\n    target_link_libraries(CrashEdit PRIVATE crashedit_imgui glfw OpenGL::GL Threads::Threads)
     if(WIN32)
         target_link_libraries(CrashEdit PRIVATE comdlg32 shell32)
     endif()
@@ -105,6 +116,9 @@ if(CRASHEDIT_BUILD_APP)
     endif()
 
     add_custom_command(TARGET CrashEdit POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:mkpsxiso>"
+            "$<TARGET_FILE_DIR:CrashEdit>/$<TARGET_FILE_NAME:mkpsxiso>"
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:CrashEdit>/fonts"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${jetbrains_mono_SOURCE_DIR}/fonts/ttf/JetBrainsMono-Regular.ttf"
@@ -119,7 +133,7 @@ if(CRASHEDIT_BUILD_APP)
     )
     install(FILES "${jetbrains_mono_SOURCE_DIR}/OFL.txt" DESTINATION fonts)
 
-    install(TARGETS CrashEdit RUNTIME DESTINATION . BUNDLE DESTINATION .)
+    install(TARGETS CrashEdit RUNTIME DESTINATION . BUNDLE DESTINATION .)\n    install(TARGETS mkpsxiso RUNTIME DESTINATION .)
 endif()
 
 
