@@ -1,5 +1,6 @@
 #pragma once
 #include "core/workspace.hpp"
+#include "emu/pcsx_redux.hpp"
 #include "crash/formats/nsf/nsf_archive.hpp"
 #include "crash/formats/nsd/nsd_file.hpp"
 #include <array>
@@ -17,10 +18,11 @@ public:
  void handleDroppedFiles(int count,const char** paths);
 private:
  struct EditorSnapshot;
- void drawMenu(); void drawConvertModelAnimationWindow(); void drawToolbar(); void drawHierarchy(); void drawResourceActionDialog(); void drawViewport(); void drawBottom(); void drawCameraInspector(); void drawCameraExtrasSelector(); void drawGoolDataWindows(); void drawGoolScriptEditor();
+ void drawMenu(); void drawPcsxReduxWindow(); void drawConvertModelAnimationWindow(); void drawToolbar(); void drawHierarchy(); void drawResourceActionDialog(); void drawViewport(); void drawBottom(); void drawCameraInspector(); void drawCameraExtrasSelector(); void drawGoolDataWindows(); void drawGoolScriptEditor();
  void undo(); void redo(); void jumpToHistory(std::size_t stateIndex); void resetUndoHistory(); void trackUndoHistory(); void refreshUndoBaselineBytes(); void drawActionHistory(); void drawZoneDetails(); void rebuildZoneAnimationExclusions(); bool loadZoneAnimationExclusions(std::string& error); bool saveZoneAnimationExclusions(); void clearHistoryLog(); void writeHistoryLog(); bool saveHistorySnapshot(std::size_t stateIndex,const EditorSnapshot& snapshot); bool loadHistorySnapshot(std::size_t stateIndex,EditorSnapshot& snapshot); void restoreHistoryState(std::size_t stateIndex);
  void drawNode(const ResourceNode&); void drawSearchWindow(); void drawAnimationTimeline(); void drawAnimationViewer(); void drawAnimationFrameEditor(); void drawBoneRigEditor(); void drawFaceEditor(); void drawFaceTextureSelector(); void drawModelEditor(); void drawGoolInspector(); void drawGoolGraph(); void drawGoolBlueprintGraph(); void drawGoolBlueprintInstructions(); void drawNsdGoolMap(); void drawTextureViewer(); void drawClutEditor(); void drawSpawnPointsEditor(); void openVersionDialog(); bool loadLevel(const std::filesystem::path&,std::string&); bool saveFiles();
  Workspace& workspace_;
+ PcsxRedux pcsxRedux_; bool pcsxWindowOpen_=false; char pcsxExecutablePath_[1024]{}; std::string pcsxStatus_="Not started."; PcsxReduxDisplayInfo pcsxDisplayInfo_{}; std::vector<std::uint16_t> pcsxVram_; bool pcsxFrameAvailable_=false;
  bool openDialog_=false,searchWindow_=false,convertModelAnimationWindow_=false,nsdGoolMapWindow_=false,versionDialog_=false,centerOpenDialog_=false,centerVersionDialog_=false,about_=false,assets_=true,textureViewer_=true,clutEditor_=true,spawnPointsEditor_=true,entityDataChanged_=false,cameraListStructureChanged_=false,openSelectedHierarchy_=false,restoredLastNsfPath_=false;
  bool animationFrameEditorOpen_=false,animationFrameEditorFocus_=false;
  struct BoneRigBone { std::string name; std::vector<int> vertices; int parentBone=-1; float pivotX=0.0f,pivotY=0.0f,pivotZ=0.0f; bool pivotInitialized=false; std::map<std::uint64_t,std::array<float,3>> frameRotations; std::map<std::uint64_t,std::vector<Crash::NsfAnimationVertex>> frameRestVertices; std::map<std::uint64_t,std::array<std::int16_t,3>> frameRestOffsets; };
