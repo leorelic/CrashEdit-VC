@@ -1,6 +1,7 @@
 #include "emu/pcsx_redux.hpp"
 
 #include <atomic>
+#include <cstddef>
 #include <cstring>
 #include <limits>
 
