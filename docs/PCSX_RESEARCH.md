@@ -195,64 +195,71 @@ Practical direction:
 
 A source fork is not currently necessary. Revisit it only if experiments establish that existing shared-memory, Web API and Lua facilities cannot provide a required capability. If a fork becomes necessary, keep it as a separate project/build and preserve its license obligations.
 
-## 8. Proposed implementation plan
+## 8. Implementation roadmap and current status
 
-Keep implementation incremental and confined to the Play/emulator feature.
+**Playtest foundation checkpoint:** [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) (`cpp-port-foundation`, 2026-12-18). The user has tested the build and confirmed that the Play button now works as intended: PCSX-Redux is launched and its display appears in CrashEdit-VC's docked Play window without requiring the Extra Tools Installer window to be open. This is a foundation milestone, not completion of the planned debugger or live-edit workflow.
 
 ### Phase 0 — verify the environment
 
-- [ ] Confirm the current `cpp-port-foundation` branch head and checkpoint.
-- [ ] Verify available official PCSX-Redux releases for Windows, Linux and macOS, including architecture and packaging.
-- [ ] Verify the actual command-line flags for headless/shared-display mode, Web API startup and Lua startup.
-- [ ] Confirm Web API port/configuration and exact endpoint schemas.
-- [ ] Confirm shared-memory structure/version and platform mapping details against the release build being used.
+- [x] Select PCSX-Redux as the separate-process emulator backend and establish the shared-display integration approach.
+- [x] Identify the pinned Windows x64, Linux x86_64 and macOS ARM64 emulator packages and the platform-specific executable layout.
+- [ ] Verify the exact shared-memory ABI against the precise upstream revision contained in each downloaded platform package.
+- [ ] Verify Web API startup/configuration and exact endpoint schemas before implementing a client.
+- [ ] Complete runtime validation on Linux and macOS; a successful application CI build alone does not establish emulator runtime compatibility.
 
-### Phase 1 — standalone emulator prototype
+### Phase 1 — emulator integration prototype
 
-- [ ] Download/run PCSX-Redux independently of CrashEdit-VC.
-- [ ] Launch with shared display enabled.
-- [ ] Read the shared-memory header and validate frame consistency.
-- [ ] Render the PS1 display in a minimal host-side test.
-- [ ] Send controller input through the shared-memory protocol.
-- [ ] Test start/stop/crash cleanup and stale shared-memory handling.
+- [x] Launch PCSX-Redux as a separate process with shared display enabled.
+- [x] Read the shared display from CrashEdit-VC and present the emulator output in the application.
+- [x] Keep frame polling and texture updates independent of whether the Play dock tab is currently visible/active.
+- [ ] Validate controller input transfer through the shared-memory protocol.
+- [ ] Validate display modes beyond the currently tested Crash 2 output, including 24-bit and interlaced modes.
+- [ ] Complete standalone protocol/ABI tests and stale mapping/crash recovery tests.
 
-### Phase 2 — CrashEdit-VC Play view
+### Phase 2 — CrashEdit-VC Playtest foundation
 
-- [ ] Add a minimal Play view that owns the emulator process lifecycle.
-- [ ] Add an isolated emulator installation directory (proposed `/emu/pcsx-redux`).
-- [x] Add a Help-menu **Download Emulator/debugger** action above About.
-- [x] Download the pinned platform artifact into a temporary staging area and extract/install it under `emu/pcsx-redux` (Windows/Linux ZIP; macOS DMG).
-- [x] Validate the expected executable before replacing an existing install; remove the downloaded archive after success and retain it after extraction failure.
-- [x] Replace the installer's indeterminate activity bar with live curl download percentage; show extraction, validation and installation as separate progress stages.
-- [x] Detect an existing PCSX-Redux executable in `emu/pcsx-redux` and reuse it instead of downloading again.
-- [ ] Add checksum/signature verification where the artifact publisher provides trustworthy metadata.
-- [ ] Test the installer on Windows x64, Linux x86_64 and macOS ARM64, including upgrade/retry and failure paths.
-- [ ] Show the shared-memory display inside the app.
-- [ ] Route controller input to the emulator.
-- [ ] Keep emulator settings/configuration separate from CrashEdit-VC settings.
+- [x] Add the docked Play window beside the 3D Zone Editor.
+- [x] Keep the emulator display embedded in the CrashEdit-VC workspace; do not rely on a separate PCSX desktop window.
+- [x] Launch the emulator without requiring the Extra Tools Installer window to be open. The startup executable is resolved independently of installer UI activity.
+- [x] Add Play/Stop process lifecycle handling and cleanup when the emulator is stopped or exits.
+- [x] Stage the selected Crash 2 PS-X executable and the currently opened NSF/NSD in an isolated temporary directory without modifying the source files.
+- [x] Generate the temporary BIN/CUE image and `SYSTEM.CNF` using the separately installed mkpsxiso tool.
+- [x] Launch PCSX-Redux against the generated CUE with shared display enabled.
+- [x] Capture emulator output for the in-app Diagnostics view.
+- [x] Install PCSX-Redux and mkpsxiso through the separate Extra Tools Installer; keep both tools outside the CrashEdit-VC build dependency/package.
+- [ ] Add trustworthy checksum/signature verification where the publishers provide verifiable metadata.
+- [ ] Finish installer upgrade/retry/failure-path testing on Windows, Linux and macOS.
+- [ ] Validate the complete Playtest workflow on Linux and macOS, not just application compilation.
+- [ ] Add controller input from the CrashEdit-VC Play view.
+- [ ] Add user-facing emulator configuration/settings and robust recovery for unexpected process or shared-memory failures.
 
-### Phase 3 — debugger communication
+**Foundation acceptance boundary:** the Playtest foundation is considered implemented at checkpoint `807d8e9` because the user confirmed that Play launches PCSX-Redux and displays it in the docked in-app Play surface without opening Extra Tools Installer. This does **not** establish that the selected Crash 2 level has booted successfully, that all regions/executables are supported, or that every supported OS has passed runtime testing.
 
-- [ ] Implement a small PCSX-Redux client for the verified Web API.
-- [ ] Add RAM read/write and pause/resume.
+### Phase 3 — Crash 2 boot and level selection
+
+- [ ] Validate the required regional PS-X executable and any BIOS/boot requirements using user-supplied game files.
+- [ ] Confirm the generated BIN/CUE filesystem layout against Crash 2's actual loader expectations.
+- [ ] Reproduce the original CrashEdit-RE NSD patching step using the selected NSF, on the staged copy only.
+- [ ] Adapt the original boot-level selection behavior to PCSX-Redux's Lua/debugger facilities.
+- [ ] Select and boot a known Crash 2 level reliably from the currently opened NSF/NSD.
+- [ ] Verify NTSC and PAL paths independently; keep region-specific addresses and scripts separate.
+- [ ] Record the exact tested executable, region, NSF/NSD sample and observed in-game result.
+
+### Phase 4 — debugger communication and read-only inspection
+
+- [ ] Implement a small PCSX-Redux client for the verified Web API and/or Lua bridge.
+- [ ] Add RAM read access and pause/resume.
+- [ ] Add memory writes only after read-only address validation and explicit safety boundaries.
 - [ ] Add register and breakpoint operations where the supported API allows them.
-- [ ] Load a minimal Lua startup script and validate its compatibility.
-- [ ] Keep all game-specific offsets/version data outside generic emulator transport code.
-
-### Phase 4 — Crash 2 runtime and level inspection
-
-- [ ] Validate executable/BIOS/boot requirements.
-- [ ] Establish a reproducible temporary game-data staging layout.
-- [ ] Boot a known Crash 2 level from user-supplied files.
-- [ ] Port only the minimum required Crash 2 memory inspection helpers.
-- [ ] Identify loaded Zone/chunk addresses and object relationships.
-- [ ] Begin read-only runtime inspection before attempting writes.
+- [ ] Adapt only the minimum required CrashEdit-HDBG helpers; verify script provenance/license and LuaJIT compatibility first.
+- [ ] Identify loaded Zone/chunk addresses, object relationships and relevant game globals.
+- [ ] Keep Crash 2 game-specific offsets/version data outside generic emulator transport code.
 
 ### Phase 5 — safe live-edit experiments
 
-- [ ] Demonstrate one same-size in-place data edit.
+- [ ] Demonstrate one same-size in-place data edit against a known loaded resource.
 - [ ] Confirm the visual/game result and restoration behavior.
-- [ ] Trace normal chunk/Zone reload behavior.
+- [ ] Trace normal chunk/Zone reload and allocation lifecycles.
 - [ ] Only then plan controlled replacement of larger/different level data.
 
 ## 9. Scope guardrails
@@ -264,7 +271,7 @@ Keep implementation incremental and confined to the Play/emulator feature.
 - Do not claim Windows/Linux/macOS support until each platform's actual build and shared-memory behavior has been tested.
 - Do not claim a successful game boot until tested with a real, user-provided executable and matching data.
 
-**Current decision:** PCSX-Redux is a viable first backend candidate. Its existing shared-memory display, controller input, Lua bindings and Web API appear sufficient to begin a prototype without forking it. The first implementation milestone should be a standalone shared-display proof of concept, followed by a minimal Play view in CrashEdit-VC.
+**Current decision:** PCSX-Redux remains the selected separate-process backend. The docked in-app display and Play/Stop launch foundation are now user-confirmed at checkpoint `807d8e9`. The next priority is not further window-placement experimentation: it is proving the actual Crash 2 boot path (including staged NSD patching and boot-level selection), then adding verified debugger communication and read-only runtime inspection.
 
 
 ## 10. Revised Play boot design: direct PS-X EXE + temporary host directory
@@ -387,3 +394,19 @@ Official references:
 ### Windows launcher versus emulator executable
 
 The upstream Windows packaging pipeline renames the runtime-checking wrapper to `pcsx-redux.exe` and keeps the actual emulator binary as `pcsx-redux.main`. CrashEdit-VC should prefer `pcsx-redux.main` when launching on Windows, falling back to the wrapper only for older archives that do not contain the main binary. This avoids delegating process creation to the wrapper, which can otherwise defeat the host's hidden-console and stdout/stderr redirection setup. Upstream packaging evidence: [PCSX-Redux Azure pipeline](https://github.com/grumpycoders/pcsx-redux/blob/main/azure-pipelines.yml).
+
+
+## 14. Playtest foundation checkpoint — 2026-12-18
+
+**User-confirmed checkpoint:** [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) on `cpp-port-foundation`.
+
+The user tested the build and confirmed that the Play button now works as intended. PCSX-Redux launches and its display is shown inside CrashEdit-VC's docked Play window beside the 3D Zone Editor. Crucially, the display works with the Extra Tools Installer window closed; opening that installer is no longer required to initialize the emulator path/display.
+
+The checkpoint includes the startup executable-resolution fix: the emulator executable is resolved during application startup rather than being populated as a side effect of opening the installer. On Windows, the launcher prefers `pcsx-redux.main` and falls back to `pcsx-redux.exe` when needed. The Play display polling/texture update is also independent of the Play window's active-tab visibility, and the Play window is submitted after the other docked editor panels so it retains its intended dock placement.
+
+The working Playtest path at this checkpoint includes the temporary game-data staging/BIN-CUE generation path, external mkpsxiso invocation, PCSX-Redux process launch with shared display, in-app display presentation, and Play/Stop lifecycle/cleanup.
+
+**What this checkpoint proves:** the user-confirmed Play button and in-app emulator display foundation work in the tested build, without the Extra Tools Installer window being open.
+
+**What it does not yet prove:** successful boot into the selected Crash 2 level; correct NSD index/hash/entity-count patching; boot-level selection through an adapted debugger script; controller input; debugger/Web API integration; safe live memory editing; or runtime compatibility on every OS. Keep these as explicit follow-up milestones. Do not infer a successful level boot merely from PCSX-Redux launching or showing its display.
+
