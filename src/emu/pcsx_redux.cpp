@@ -1,0 +1,288 @@
+#include "emu/pcsx_redux.hpp"
+
+#include <atomic>
+#include <cstring>
+#include <limits>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <cerrno>
+#include <csignal>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace CrashEdit {
+namespace {
+
+constexpr std::uint32_t kSharedDisplayMagic = 0x44535850U; // "PXSD"
+constexpr std::uint32_t kSupportedSharedDisplayVersion = 2U;
+constexpr std::size_t kVramOffset = 4096U;
+constexpr std::size_t kVramBytes = 1024U * 512U * sizeof(std::uint16_t);
+constexpr std::size_t kSharedDisplayBytes = kVramOffset + kVramBytes;
+
+struct SharedDisplayHeader {
+    std::uint32_t magic;
+    std::uint32_t version;
+    std::uint32_t headerSize;
+    std::uint32_t vramOffset;
+    std::uint32_t sequence;
+    std::uint32_t frame;
+    std::int32_t displayX;
+    std::int32_t displayY;
+    std::int32_t displayWidth;
+    std::int32_t displayHeight;
+    std::uint32_t displayDepth24;
+    std::uint32_t displayEnabled;
+    std::uint32_t hostInput;
+    std::uint32_t hostPads[2];
+    std::uint32_t hostMultitap[2];
+    std::uint32_t hostSlotPads[2][4];
+    std::uint32_t hostDevice[2];
+    std::int32_t hostMouseDX[2];
+    std::int32_t hostMouseDY[2];
+    std::uint32_t hostMouseButtons[2];
+};
+
+static_assert(offsetof(SharedDisplayHeader, sequence) == 16U);
+static_assert(offsetof(SharedDisplayHeader, displayEnabled) == 44U);
+static_assert(offsetof(SharedDisplayHeader, hostInput) == 48U);
+static_assert(offsetof(SharedDisplayHeader, hostPads) == 52U);
+static_assert(offsetof(SharedDisplayHeader, hostMultitap) == 60U);
+static_assert(offsetof(SharedDisplayHeader, hostSlotPads) == 68U);
+static_assert(offsetof(SharedDisplayHeader, hostDevice) == 100U);
+static_assert(offsetof(SharedDisplayHeader, hostMouseDX) == 108U);
+static_assert(offsetof(SharedDisplayHeader, hostMouseDY) == 116U);
+static_assert(offsetof(SharedDisplayHeader, hostMouseButtons) == 124U);
+static_assert(sizeof(SharedDisplayHeader) == 132U);
+static_assert(std::atomic_ref<std::uint32_t>::is_always_lock_free);
+
+std::string sharedDisplayName(std::uint32_t processId) {
+    return "pcsx-redux-display-" + std::to_string(processId);
+}
+
+std::uint32_t atomicLoad(std::uint32_t& value) {
+    return std::atomic_ref<std::uint32_t>(value).load(std::memory_order_acquire);
+}
+
+void atomicStore(std::uint32_t& value, std::uint32_t next) {
+    std::atomic_ref<std::uint32_t>(value).store(next, std::memory_order_release);
+}
+
+} // namespace
+
+PcsxRedux::~PcsxRedux() {
+    stop();
+}
+
+bool PcsxRedux::launch(const std::filesystem::path& executable, std::string& error) {
+    error.clear();
+    if (isRunning()) {
+        error = "PCSX-Redux is already running.";
+        return false;
+    }
+    if (!std::filesystem::is_regular_file(executable)) {
+        error = "PCSX-Redux executable was not found: " + executable.string();
+        return false;
+    }
+
+#ifdef _WIN32
+    std::wstring commandLine = L"\"" + executable.wstring() + L"\" -no-ui -shmdisplay";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring workingDirectory = executable.parent_path().wstring();
+    if (!CreateProcessW(executable.wstring().c_str(), commandLine.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr,
+                        workingDirectory.empty() ? nullptr : workingDirectory.c_str(),
+                        &startup, &process)) {
+        error = "Could not start PCSX-Redux (Windows error " + std::to_string(GetLastError()) + ").";
+        return false;
+    }
+    processHandle_ = process.hProcess;
+    threadHandle_ = process.hThread;
+    processId_ = process.dwProcessId;
+#else
+    const pid_t child = fork();
+    if (child < 0) {
+        error = "Could not fork PCSX-Redux process.";
+        return false;
+    }
+    if (child == 0) {
+        const std::string executableString = executable.string();
+        char* const arguments[] = {
+            const_cast<char*>(executableString.c_str()),
+            const_cast<char*>("-no-ui"),
+            const_cast<char*>("-shmdisplay"),
+            nullptr
+        };
+        execv(executableString.c_str(), arguments);
+        _exit(127);
+    }
+    processIdNative_ = static_cast<int>(child);
+    processId_ = static_cast<std::uint32_t>(child);
+#endif
+    detachDisplay();
+    return true;
+}
+
+void PcsxRedux::stop() {
+    detachDisplay();
+#ifdef _WIN32
+    if (processHandle_) {
+        const auto handle = static_cast<HANDLE>(processHandle_);
+        if (WaitForSingleObject(handle, 0) == WAIT_TIMEOUT) {
+            TerminateProcess(handle, 0);
+            WaitForSingleObject(handle, 5000);
+        }
+        CloseHandle(handle);
+        processHandle_ = nullptr;
+    }
+    if (threadHandle_) {
+        CloseHandle(static_cast<HANDLE>(threadHandle_));
+        threadHandle_ = nullptr;
+    }
+#else
+    if (processIdNative_ > 0) {
+        int status = 0;
+        const pid_t child = static_cast<pid_t>(processIdNative_);
+        const pid_t result = waitpid(child, &status, WNOHANG);
+        if (result == 0) {
+            kill(child, SIGTERM);
+            (void)waitpid(child, &status, 0);
+        }
+        processIdNative_ = -1;
+    }
+#endif
+    processId_ = 0;
+}
+
+bool PcsxRedux::isRunning() {
+#ifdef _WIN32
+    if (!processHandle_) return false;
+    if (WaitForSingleObject(static_cast<HANDLE>(processHandle_), 0) == WAIT_TIMEOUT) return true;
+    stop();
+    return false;
+#else
+    if (processIdNative_ <= 0) return false;
+    int status = 0;
+    const pid_t result = waitpid(static_cast<pid_t>(processIdNative_), &status, WNOHANG);
+    if (result == 0) return true;
+    if (result == static_cast<pid_t>(processIdNative_) || (result < 0 && errno == ECHILD)) {
+        detachDisplay();
+        processIdNative_ = -1;
+        processId_ = 0;
+    }
+    return false;
+#endif
+}
+
+bool PcsxRedux::attachDisplay() {
+    if (mappedMemory_) return true;
+    if (processId_ == 0) return false;
+    const std::string name = sharedDisplayName(processId_);
+#ifdef _WIN32
+    HANDLE mapping = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, name.c_str());
+    if (!mapping) return false;
+    void* memory = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, kSharedDisplayBytes);
+    if (!memory) {
+        CloseHandle(mapping);
+        return false;
+    }
+    mappingHandle_ = mapping;
+    mappedMemory_ = memory;
+    mappedSize_ = kSharedDisplayBytes;
+#else
+    const std::string posixName = "/" + name;
+    const int fd = shm_open(posixName.c_str(), O_RDWR, 0);
+    if (fd < 0) return false;
+    struct stat info{};
+    if (fstat(fd, &info) != 0 || info.st_size < static_cast<off_t>(kSharedDisplayBytes)) {
+        close(fd);
+        return false;
+    }
+    void* memory = mmap(nullptr, kSharedDisplayBytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (memory == MAP_FAILED) {
+        close(fd);
+        return false;
+    }
+    sharedMemoryFd_ = fd;
+    mappedMemory_ = memory;
+    mappedSize_ = kSharedDisplayBytes;
+#endif
+    auto* header = static_cast<SharedDisplayHeader*>(mappedMemory_);
+    if (header->magic != kSharedDisplayMagic ||
+        header->version < 1U ||
+        header->version > kSupportedSharedDisplayVersion ||
+        header->headerSize < 48U ||
+        header->vramOffset < header->headerSize ||
+        header->vramOffset + kVramBytes > mappedSize_) {
+        detachDisplay();
+        return false;
+    }
+    return true;
+}
+
+void PcsxRedux::detachDisplay() {
+#ifdef _WIN32
+    if (mappedMemory_) UnmapViewOfFile(mappedMemory_);
+    if (mappingHandle_) CloseHandle(static_cast<HANDLE>(mappingHandle_));
+    mappingHandle_ = nullptr;
+#else
+    if (mappedMemory_) munmap(mappedMemory_, mappedSize_);
+    if (sharedMemoryFd_ >= 0) close(sharedMemoryFd_);
+    sharedMemoryFd_ = -1;
+#endif
+    mappedMemory_ = nullptr;
+    mappedSize_ = 0;
+}
+
+bool PcsxRedux::readDisplayFrame(PcsxReduxDisplayInfo& info, std::vector<std::uint16_t>& vram) {
+    if (!isRunning() || !attachDisplay()) return false;
+    auto* header = static_cast<SharedDisplayHeader*>(mappedMemory_);
+    auto* pixels = reinterpret_cast<const std::uint16_t*>(
+        static_cast<const std::uint8_t*>(mappedMemory_) + header->vramOffset);
+    if (vram.size() != 1024U * 512U) vram.resize(1024U * 512U);
+
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        const std::uint32_t before = atomicLoad(header->sequence);
+        if ((before & 1U) != 0U) continue;
+        PcsxReduxDisplayInfo snapshot;
+        snapshot.x = header->displayX;
+        snapshot.y = header->displayY;
+        snapshot.width = header->displayWidth;
+        snapshot.height = header->displayHeight;
+        snapshot.depth24 = header->displayDepth24 != 0U;
+        snapshot.enabled = header->displayEnabled != 0U;
+        snapshot.frame = header->frame;
+        std::memcpy(vram.data(), pixels, kVramBytes);
+        const std::uint32_t after = atomicLoad(header->sequence);
+        if (before == after && (after & 1U) == 0U) {
+            info = snapshot;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PcsxRedux::setPad(int port, std::uint16_t buttons) {
+    if (port < 0 || port > 1 || !attachDisplay()) return false;
+    auto* header = static_cast<SharedDisplayHeader*>(mappedMemory_);
+    atomicStore(header->hostPads[port], buttons);
+    return true;
+}
+
+void PcsxRedux::setHostInputEnabled(bool enabled) {
+    if (!attachDisplay()) return;
+    auto* header = static_cast<SharedDisplayHeader*>(mappedMemory_);
+    atomicStore(header->hostInput, enabled ? 1U : 0U);
+}
+
+} // namespace CrashEdit
