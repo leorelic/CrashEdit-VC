@@ -234,9 +234,9 @@ std::vector<std::string> PcsxRedux::takeOutputLines() {
     outputLogOffset_ += chunk.size();
     outputLogPending_ += chunk;
     std::size_t newline = 0;
-    while ((newline = outputLogPending_.find('\\n')) != std::string::npos) {
+    while ((newline = outputLogPending_.find('\n')) != std::string::npos) {
         std::string line = outputLogPending_.substr(0, newline);
-        if (!line.empty() && line.back() == '\\r') line.pop_back();
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         lines.push_back(std::move(line));
         outputLogPending_.erase(0, newline + 1U);
     }
