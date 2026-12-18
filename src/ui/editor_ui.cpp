@@ -34,6 +34,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
 #include <commdlg.h>
 #endif
 namespace CrashEdit {
@@ -454,6 +455,32 @@ static const char* entryIconName(std::uint32_t type){
  switch(type){case 1:return "ThingLime";case 3:return "ThingBlue";case 7:return "ThingViolet";case 21:return "Painting";case 6:case 15:case 17:return "ThingOrange";case 11:return "ThingCode";default:return "ThingGray";}
 }
 static const char* entityPropertyName(std::uint16_t id){switch(id){case 0x2C:return "Name";case 0x32:return "Z modifier";case 0x4B:return "Positions";case 0x9F:return "Entity ID";case 0xA4:return "GOOL arguments / Settings";case 0xA9:return "GOOL Type";case 0xAA:return "GOOL Subtype";case 0x277:return "DDA Death / 1-Up Count";case 0x287:return "Victim Object IDs";case 0x288:return "DDA Section";case 0x28B:return "Box Count (Willy)";case 0x119:return "Camera panning";case 0x130:return "Field of view";case 0x142:return "Camera distance";case 0x162:return "Camera field 0x162";case 0x16D:return "Camera setting 0x16D";case 0x173:return "Camera index";case 0x174:return "Camera sub-index";case 0x176:return "Camera path links";case 0x185:return "Camera flags";case 0x186:return "Camera water settings";case 0x198:return "Camera event sender";case 0x1A8:return "Camera transitions";case 0x1B5:return "Camera particles";case 0x1B8:return "Camera FX control";case 0x1DE:return "Camera fog distance";case 0x1FA:return "Camera backgrounds";case 0x27F:return "Camera scenery updates";case 0x297:return "Camera mirrors";case 0x2AA:return "Camera stars";default:return "Unknown / game-specific";}}
+static const char* pcsxReduxDownloadPage(){
+#ifdef _WIN32
+ return "https://distrib.app/pub/org/pcsx-redux/project/dev-win-x64";
+#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+ return "https://distrib.app/pub/org/pcsx-redux/project/dev-macos-arm";
+#elif defined(__linux__) && defined(__aarch64__)
+ return "https://distrib.app/pub/org/pcsx-redux/project/dev-linux-arm64";
+#elif defined(__linux__) && (defined(__x86_64__) || defined(__amd64__))
+ return "https://distrib.app/pub/org/pcsx-redux/project/dev-linux-x64";
+#else
+ return nullptr;
+#endif
+}
+static bool openPcsxReduxDownloadPage(){
+#ifdef _WIN32
+ return reinterpret_cast<std::intptr_t>(ShellExecuteW(nullptr,L"open",L"https://distrib.app/pub/org/pcsx-redux/project/dev-win-x64",nullptr,nullptr,SW_SHOWNORMAL))>32;
+#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+ return std::system("open 'https://distrib.app/pub/org/pcsx-redux/project/dev-macos-arm'")==0;
+#elif defined(__linux__) && defined(__aarch64__)
+ return std::system("xdg-open 'https://distrib.app/pub/org/pcsx-redux/project/dev-linux-arm64' >/dev/null 2>&1 &")==0;
+#elif defined(__linux__) && (defined(__x86_64__) || defined(__amd64__))
+ return std::system("xdg-open 'https://distrib.app/pub/org/pcsx-redux/project/dev-linux-x64' >/dev/null 2>&1 &")==0;
+#else
+ return false;
+#endif
+}
 EditorUI::EditorUI(Workspace& w,const std::filesystem::path& temporaryDirectory):workspace_(w){registerEditorSettingsHandler();historyLogPath_=(temporaryDirectory.empty()?std::filesystem::current_path():temporaryDirectory)/"cevc-temp-history.txt";historySnapshotDirectory_=historyLogPath_.parent_path()/"cevc-temp-history-snapshots";const auto emulatorDirectory=(temporaryDirectory.empty()?std::filesystem::current_path():temporaryDirectory.parent_path())/"emu"/"pcsx-redux";
 #ifdef _WIN32
  const auto emulatorExecutable=emulatorDirectory/"pcsx-redux.exe";
@@ -1376,6 +1403,15 @@ void EditorUI::drawPcsxReduxWindow(){
  if(!ImGui::Begin("PCSX-Redux Play Backend",&pcsxWindowOpen_)){ImGui::End();return;}
  ImGui::TextWrapped("Early integration prototype. PCSX-Redux remains a separate process; this window tests its shared-memory display connection.");
  ImGui::Separator();
+ if(ImGui::Button("Download PCSX-Redux")){
+  if(openPcsxReduxDownloadPage())pcsxStatus_="Opened the official PCSX-Redux download page for this platform. Download and extract it into the emulator folder, then verify the executable path below.";
+  else pcsxStatus_="Could not open the official download page, or this platform does not have a supported PCSX-Redux build.";
+ }
+ if(const char* downloadPage=pcsxReduxDownloadPage()){
+  ImGui::SameLine();ImGui::TextDisabled("Opens the official download page for this platform.");
+ }else{
+  ImGui::TextDisabled("No official PCSX-Redux build is configured for this platform/architecture.");
+ }
  ImGui::TextUnformatted("PCSX-Redux executable");
  ImGui::SetNextItemWidth(-FLT_MIN);
  ImGui::InputText("##PCSXReduxExecutable",pcsxExecutablePath_,sizeof(pcsxExecutablePath_));
