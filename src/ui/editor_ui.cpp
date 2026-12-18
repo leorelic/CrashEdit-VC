@@ -673,6 +673,7 @@ EditorUI::EditorUI(Workspace& w,const std::filesystem::path& temporaryDirectory)
  std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",emulatorExecutable.string().c_str());
 }
 EditorUI::~EditorUI(){
+ stopPlaySession();
  clearHistoryLog();
  if(pcsxTexture_)GL::DeleteTextures(1,&pcsxTexture_);
 }
@@ -1609,20 +1610,18 @@ void EditorUI::drawMenu(){
  if(ImGui::BeginMenu("Help")){if(ImGui::MenuItem("Download Emulator/debugger"))pcsxInstallerWindowOpen=true;if(ImGui::MenuItem("About"))about_=true;ImGui::EndMenu();}
  ImGui::EndMenuBar();
 }
-bool EditorUI::preparePlayEnvironment(std::filesystem::path& stagedExecutable,
+bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
                                          std::filesystem::path& discDirectory,
                                          std::string& error){
  error.clear();
  if(!nsfValid_||!nsdValid_){error="Play requires an opened NSF and its matching NSD.";return false;}
  if(gameVersion_!=GameVersion::Crash2){error="The Play boot prototype currently supports Crash 2 only.";return false;}
- std::vector<std::filesystem::path> candidates;
- if(editorPreferences.palRegion){
-  candidates={applicationDirectory_/"SCES_009.67",applicationDirectory_/"SCES_009.67.exe",
-              applicationDirectory_/"psx.exe"};
- }else{
-  candidates={applicationDirectory_/"SCUS_941.54",applicationDirectory_/"SCUS_941.54.exe",
-              applicationDirectory_/"psx.exe"};
- }
+ const std::string executableName=editorPreferences.palRegion?"SCES_009.67":"SCUS_941.54";
+ std::vector<std::filesystem::path> candidates={
+  applicationDirectory_/executableName,
+  applicationDirectory_/(executableName+".exe"),
+  applicationDirectory_/"psx.exe"
+ };
  std::filesystem::path sourceExecutable;
  for(const auto&candidate:candidates){
   std::error_code ec;
@@ -1630,8 +1629,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& stagedExecutable,
  }
  if(sourceExecutable.empty()){
   error=std::string("Crash 2 ")+(editorPreferences.palRegion?"PAL":"NTSC")+
-   " PS-X executable not found beside CrashEdit-VC. Expected "+
-   (editorPreferences.palRegion?"SCES_009.67":"SCUS_941.54")+
+   " PS-X executable not found beside CrashEdit-VC. Expected "+executableName+
    " (optionally .exe), or psx.exe.";
   return false;
  }
@@ -1650,17 +1648,17 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& stagedExecutable,
  ec.clear();
  std::filesystem::create_directories(discDirectory,ec);
  if(ec){error="Could not create temp/disc: "+ec.message();return false;}
- stagedExecutable=discDirectory/"PSX.EXE";
- std::filesystem::copy_file(sourceExecutable,stagedExecutable,
-  std::filesystem::copy_options::overwrite_existing,ec);
- if(ec){error="Could not stage the Crash 2 executable: "+ec.message();return false;}
- if(!nsf_.commitAnimationEdits(error)){error="Could not prepare the edited NSF: "+error;return false;}
+ auto fail=[&](const std::string& message){error=message;cleanupPlayEnvironment();return false;};
+ const auto stagedExecutable=discDirectory/executableName;
+ std::filesystem::copy_file(sourceExecutable,stagedExecutable,std::filesystem::copy_options::overwrite_existing,ec);
+ if(ec)return fail("Could not stage the Crash 2 executable: "+ec.message());
+ if(!nsf_.commitAnimationEdits(error))return fail("Could not prepare the edited NSF: "+error);
  std::vector<std::uint8_t> nsfBytes,nsdBytes;
- if(!nsf_.saveUncompressedBytes(nsfBytes,error)){error="Could not serialize the opened NSF: "+error;return false;}
- if(!nsd_.saveBytes(nsdBytes,error)){error="Could not serialize the opened NSD: "+error;return false;}
+ if(!nsf_.saveUncompressedBytes(nsfBytes,error))return fail("Could not serialize the opened NSF: "+error);
+ if(!nsd_.saveBytes(nsdBytes,error))return fail("Could not serialize the opened NSD: "+error);
  const auto dataDirectory=discDirectory/"S0";
  std::filesystem::create_directories(dataDirectory,ec);
- if(ec){error="Could not create temp/disc/S0: "+ec.message();return false;}
+ if(ec)return fail("Could not create temp/disc/S0: "+ec.message());
  const auto nsfName=nsfPath_.filename().empty()?std::filesystem::path("LEVEL.NSF"):nsfPath_.filename();
  const auto nsdName=nsdPath_.filename().empty()?std::filesystem::path("LEVEL.NSD"):nsdPath_.filename();
  auto writeBytes=[&](const std::filesystem::path& path,const std::vector<std::uint8_t>& bytes){
@@ -1669,16 +1667,74 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& stagedExecutable,
   output.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
   return output.good();
  };
- if(!writeBytes(dataDirectory/nsfName,nsfBytes)){
-  error="Could not write the staged NSF copy into temp/disc/S0.";
-  return false;
+ if(!writeBytes(dataDirectory/nsfName,nsfBytes))return fail("Could not write the staged NSF copy into temp/disc/S0.");
+ if(!writeBytes(dataDirectory/nsdName,nsdBytes))return fail("Could not write the staged NSD copy into temp/disc/S0.");
+ const std::string systemCnf="BOOT=cdrom:\\\\"+executableName+";1\r\nTCB=4\r\nEVENT=10\r\nSTACK=801FFFF0\r\n";
+ {
+  std::ofstream output(discDirectory/"SYSTEM.CNF",std::ios::binary|std::ios::trunc);
+  if(!output)return fail("Could not generate temp/disc/SYSTEM.CNF.");
+  output.write(systemCnf.data(),static_cast<std::streamsize>(systemCnf.size()));
+  if(!output.good())return fail("Could not write temp/disc/SYSTEM.CNF.");
  }
- if(!writeBytes(dataDirectory/nsdName,nsdBytes)){
-  error="Could not write the staged NSD copy into temp/disc/S0.";
-  return false;
+ auto xmlEscape=[](const std::string& value){
+  std::string out;
+  for(char ch:value){
+   switch(ch){case '&':out+="&amp;";break;case '<':out+="&lt;";break;case '>':out+="&gt;";break;
+    case '"':out+="&quot;";break;case '\'':out+="&apos;";break;default:out+=ch;break;}
+  }
+  return out;
+ };
+ const auto executableDiscName=xmlEscape(executableName);
+ const auto nsfDiscName=xmlEscape(nsfName.string());
+ const auto nsdDiscName=xmlEscape(nsdName.string());
+ const std::string project=
+  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+  "<iso_project image_name=\"CrashEdit-Temp.bin\" cue_sheet=\"CrashEdit-Temp.cue\">\n"
+  " <track type=\"data\" cdvd_style=\"false\">\n"
+  "  <identifiers system=\"PLAYSTATION\" application=\"PLAYSTATION\" volume=\"CRASHEDIT\"/>\n"
+  "  <directory_tree>\n"
+  "   <file name=\"SYSTEM.CNF\" source=\"SYSTEM.CNF\"/>\n"
+  "   <file name=\""+executableDiscName+"\" source=\""+executableDiscName+"\"/>\n"
+  "   <dir name=\"S0\">\n"
+  "    <file name=\""+nsfDiscName+"\" source=\"S0/"+nsfDiscName+"\"/>\n"
+  "    <file name=\""+nsdDiscName+"\" source=\"S0/"+nsdDiscName+"\"/>\n"
+  "   </dir>\n"
+  "  </directory_tree>\n"
+  " </track>\n"
+  "</iso_project>\n";
+ const auto projectFile=discDirectory/"CrashEdit-Temp.xml";
+ {
+  std::ofstream output(projectFile,std::ios::binary|std::ios::trunc);
+  if(!output)return fail("Could not write the temporary mkpsxiso project.");
+  output.write(project.data(),static_cast<std::streamsize>(project.size()));
+  if(!output.good())return fail("Could not finish writing the temporary mkpsxiso project.");
  }
+#ifdef _WIN32
+ const auto builder=applicationDirectory_/"mkpsxiso.exe";
+#else
+ const auto builder=applicationDirectory_/"mkpsxiso";
+#endif
+ if(!PcsxRedux::buildDiscImage(builder,projectFile,error))return fail(error);
+ cueFile=discDirectory/"CrashEdit-Temp.cue";
+ if(!std::filesystem::is_regular_file(cueFile)||!std::filesystem::is_regular_file(discDirectory/"CrashEdit-Temp.bin"))
+  return fail("mkpsxiso reported success but the temporary BIN/CUE files are missing.");
  return true;
 }
+void EditorUI::cleanupPlayEnvironment(){
+ const auto discDirectory=temporaryDirectory_/"disc";
+ std::error_code ec;
+ const auto state=std::filesystem::symlink_status(discDirectory,ec);
+ if(!ec&&std::filesystem::is_symlink(state))return;
+ ec.clear();
+ if(std::filesystem::exists(discDirectory,ec))std::filesystem::remove_all(discDirectory,ec);
+}
+void EditorUI::stopPlaySession(){
+ pcsxRedux_.stop();
+ pcsxSessionActive_=false;
+ pcsxFrameAvailable_=false;
+ cleanupPlayEnvironment();
+}
+
 void EditorUI::drawPcsxReduxWindow(){
  if(!pcsxWindowOpen_)return;
  if(animationDockId_!=0)ImGui::SetNextWindowDockID(animationDockId_,ImGuiCond_FirstUseEver);
@@ -1689,13 +1745,13 @@ void EditorUI::drawPcsxReduxWindow(){
   if(pcsxRedux_.isRunning()){
    pcsxStatus_="PCSX-Redux is already running. Stop it before starting another session.";
   }else{
-   std::filesystem::path stagedExecutable,discDirectory;
+   std::filesystem::path cueFile,discDirectory;
    std::string error;
-   if(preparePlayEnvironment(stagedExecutable,discDirectory,error)){
-    if(pcsxRedux_.launch(std::filesystem::u8path(pcsxExecutablePath_),stagedExecutable,discDirectory,error)){
-     pcsxFrameAvailable_=false;pcsxTextureFrame_=0;
-     pcsxStatus_="Crash 2 executable launched. Waiting for the shared display.";
-    }else pcsxStatus_=error;
+   if(preparePlayEnvironment(cueFile,discDirectory,error)){
+    if(pcsxRedux_.launch(std::filesystem::u8path(pcsxExecutablePath_),cueFile,error)){
+     pcsxSessionActive_=true;pcsxFrameAvailable_=false;pcsxTextureFrame_=0;
+     pcsxStatus_="Temporary Crash 2 BIN/CUE mounted. Waiting for the shared display.";
+    }else{pcsxStatus_=error;cleanupPlayEnvironment();}
    }else pcsxStatus_=error;
   }
  }
@@ -1730,9 +1786,10 @@ void EditorUI::drawPcsxReduxWindow(){
   }else if(!pcsxFrameAvailable_){
    pcsxStatus_="Waiting for PCSX-Redux to publish a coherent shared-display frame.";
   }
-  if(ImGui::Button("Stop")){pcsxRedux_.stop();pcsxFrameAvailable_=false;pcsxStatus_="PCSX-Redux stopped.";}
+  if(ImGui::Button("Stop")){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}
  }else{
   pcsxFrameAvailable_=false;
+  if(pcsxSessionActive_){pcsxSessionActive_=false;cleanupPlayEnvironment();pcsxStatus_="PCSX-Redux closed; temporary disc files deleted.";}
   ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");
  }
  ImGui::SameLine();
@@ -1838,7 +1895,7 @@ void EditorUI::drawConvertModelAnimationWindow(){
  if(ImGui::Button("Close"))convertModelAnimationWindow_=false;
  ImGui::End();
 }
-void EditorUI::drawToolbar(){const auto&style=ImGui::GetStyle();const float toolbarHeight=ImGui::GetFrameHeight()+style.WindowPadding.y*2.0f+2.0f;ImGui::BeginChild("Toolbar",ImVec2(0,toolbarHeight),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar);if(ImGui::Button("Open NSF")){openDialog_=true;centerOpenDialog_=true;}ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_||!nsdValid_);if(ImGui::Button("Save"))saveFiles();ImGui::EndDisabled();ImGui::SameLine();ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_);if(ImGui::Button("Search"))searchWindow_=true;ImGui::EndDisabled();ImGui::SameLine();if(ImGui::Button("Play")){pcsxWindowOpen_=true;pcsxPlayRequested_=true;}ImGui::SameLine();ImGui::TextDisabled("| Game: %s",nsfValid_?versionName(gameVersion_):"None");ImGui::SameLine();ImGui::SetNextItemWidth(82.0f);int regionChoice=editorPreferences.palRegion?1:0;const char*regionNames[]={"NTSC","PAL"};if(ImGui::Combo("##NSFRegion",&regionChoice,regionNames,2)){editorPreferences.palRegion=regionChoice==1;animationFrameTimer_=0.0f;}ImGui::EndChild();}
+void EditorUI::drawToolbar(){const auto&style=ImGui::GetStyle();const float toolbarHeight=ImGui::GetFrameHeight()+style.WindowPadding.y*2.0f+2.0f;ImGui::BeginChild("Toolbar",ImVec2(0,toolbarHeight),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar);if(ImGui::Button("Open NSF")){openDialog_=true;centerOpenDialog_=true;}ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_||!nsdValid_);if(ImGui::Button("Save"))saveFiles();ImGui::EndDisabled();ImGui::SameLine();ImGui::SameLine();ImGui::BeginDisabled(!nsfValid_);if(ImGui::Button("Search"))searchWindow_=true;ImGui::EndDisabled();ImGui::SameLine();const bool playRunning=pcsxRedux_.isRunning();if(!playRunning&&pcsxSessionActive_){pcsxSessionActive_=false;cleanupPlayEnvironment();pcsxStatus_="PCSX-Redux closed; temporary disc files deleted.";}if(ImGui::Button(playRunning?"Stop":"Play")){if(playRunning){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}else{pcsxWindowOpen_=true;pcsxPlayRequested_=true;}}ImGui::SameLine();ImGui::TextDisabled("| Game: %s",nsfValid_?versionName(gameVersion_):"None");ImGui::SameLine();ImGui::SetNextItemWidth(82.0f);int regionChoice=editorPreferences.palRegion?1:0;const char*regionNames[]={"NTSC","PAL"};if(ImGui::Combo("##NSFRegion",&regionChoice,regionNames,2)){editorPreferences.palRegion=regionChoice==1;animationFrameTimer_=0.0f;}ImGui::EndChild();}
 void EditorUI::drawHierarchy(){ImGui::Begin("Resource Hierarchy");
  auto resourceDefaultFilename=[&](int kind,int chunkIndex,int entryIndex,int itemIndex){
   std::string name=kind==0?"chunk_"+std::to_string(chunkIndex):kind==1?"entry_"+std::to_string(chunkIndex)+"_"+std::to_string(entryIndex):"item_"+std::to_string(chunkIndex)+"_"+std::to_string(entryIndex)+"_"+std::to_string(itemIndex);
