@@ -26,6 +26,8 @@
 #include <stdexcept>
 #include <chrono>
 #include <ctime>
+#include <thread>
+#include <mutex>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -466,16 +468,121 @@ static const char* pcsxReduxDownloadPage(){
  return nullptr;
 #endif
 }
-static bool openPcsxReduxDownloadPage(){
+static bool pcsxInstallerWindowOpen=false;
+struct PcsxInstallerState {
+ std::mutex mutex;
+ std::thread worker;
+ bool active=false,complete=false,success=false;
+ std::string status="Ready to download PCSX-Redux.";
+};
+static PcsxInstallerState pcsxInstallerState;
+static std::string pcsxShellQuote(const std::string& value){
 #ifdef _WIN32
- return reinterpret_cast<std::intptr_t>(ShellExecuteW(nullptr,L"open",L"https://distrib.app/storage/assets/cf4/02a/eba/2903069c64714d3710d8ca10352889b0b6b2dfe03935d819ca8f016/pcsx-redux-nightly-34717.20261217.44-x64.zip",nullptr,nullptr,SW_SHOWNORMAL))>32;
-#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
- return std::system("open 'https://distrib.app/storage/assets/ed7/13f/ef7/57cf0e58b3996134a48afd7673346b06ebbb7733f368325132a3e42/PCSX-Redux-2eae0d0a-Arm.dmg'")==0;
-#elif defined(__linux__) && (defined(__x86_64__) || defined(__amd64__))
- return std::system("xdg-open 'https://distrib.app/storage/assets/742/c16/93f/f13e9f905b3fcf8aace0d052a478407ce1e8fc8675c7bb371392aea/PCSX-Redux-1c46c820-linux-x86_64.zip' >/dev/null 2>&1 &")==0;
+ std::string result="\"";
+ for(char c:value){if(c=='\"')result+="\\\"";else result+=c;}
+ result+='\"';return result;
 #else
- return false;
+ std::string result="'";
+ for(char c:value){if(c=='\'')result+="'\\''";else result+=c;}
+ result+="'";return result;
 #endif
+}
+static std::string pcsxPowerShellLiteral(const std::string& value){
+ std::string result;
+ for(char c:value){result+=c;if(c=='\'')result+='\'';}
+ return result;
+}
+static void setPcsxInstallerStatus(const std::string& status){
+ std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
+ pcsxInstallerState.status=status;
+}
+static void startPcsxReduxInstaller(const std::filesystem::path& destination,const std::string& url){
+ if(pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
+ {
+  std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
+  if(pcsxInstallerState.active)return;
+  pcsxInstallerState.active=true;pcsxInstallerState.complete=false;pcsxInstallerState.success=false;
+  pcsxInstallerState.status="Preparing download...";
+ }
+ pcsxInstallerState.worker=std::thread([destination,url](){
+  namespace fs=std::filesystem;
+  const fs::path parent=destination.parent_path();
+#ifdef __APPLE__
+  const fs::path archive=parent/"pcsx-redux-download.dmg";
+#else
+  const fs::path archive=parent/"pcsx-redux-download.zip";
+#endif
+  const fs::path staging=parent/"pcsx-redux-staging";
+  const fs::path backup=parent/"pcsx-redux-previous";
+  bool downloaded=false,extracted=false;
+  std::string error;
+  try{
+   fs::create_directories(parent);
+   std::error_code ec;fs::remove_all(staging,ec);fs::remove_all(backup,ec);fs::remove(archive,ec);
+   setPcsxInstallerStatus("Downloading PCSX-Redux...");
+   const std::string downloadCommand="curl -fL --retry 2 --connect-timeout 30 --output "+pcsxShellQuote(archive.string())+" "+pcsxShellQuote(url);
+   if(std::system(downloadCommand.c_str())!=0)throw std::runtime_error("Download failed. Check your connection and try again.");
+   downloaded=true;
+   fs::create_directories(staging);
+   setPcsxInstallerStatus("Extracting emulator...");
+#ifdef _WIN32
+   const std::string ps="Expand-Archive -LiteralPath '"+pcsxPowerShellLiteral(archive.string())+"' -DestinationPath '"+pcsxPowerShellLiteral(staging.string())+"' -Force";
+   const std::string extractCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "+pcsxShellQuote(ps);
+   if(std::system(extractCommand.c_str())!=0)throw std::runtime_error("Could not extract the PCSX-Redux ZIP archive.");
+#elif defined(__APPLE__)
+   const fs::path mount=parent/"pcsx-redux-dmg-mount";
+   fs::create_directories(mount);
+   const std::string attach="hdiutil attach -nobrowse -readonly -quiet -mountpoint "+pcsxShellQuote(mount.string())+" "+pcsxShellQuote(archive.string());
+   if(std::system(attach.c_str())!=0)throw std::runtime_error("Could not mount the PCSX-Redux DMG.");
+   const std::string copy="APP=$(find "+pcsxShellQuote(mount.string())+" -maxdepth 3 -name '*.app' -type d -print -quit) && [ -n \"$APP\" ] && ditto \"$APP\" "+pcsxShellQuote((staging/"PCSX-Redux.app").string());
+   const int copyResult=std::system(copy.c_str());
+   const std::string detach="hdiutil detach "+pcsxShellQuote(mount.string())+" -quiet";
+   std::system(detach.c_str());fs::remove_all(mount,ec);
+   if(copyResult!=0)throw std::runtime_error("The DMG did not contain a usable macOS application bundle.");
+#else
+   const std::string extractCommand="unzip -q -o "+pcsxShellQuote(archive.string())+" -d "+pcsxShellQuote(staging.string());
+   if(std::system(extractCommand.c_str())!=0)throw std::runtime_error("Could not extract the PCSX-Redux ZIP archive. Ensure the unzip utility is installed.");
+#endif
+   extracted=true;
+   setPcsxInstallerStatus("Installing emulator files...");
+   if(fs::exists(destination))fs::rename(destination,backup);
+   fs::rename(staging,destination);
+   fs::remove_all(backup,ec);
+   fs::remove(archive,ec);
+   setPcsxInstallerStatus("PCSX-Redux installed. The downloaded archive has been removed.");
+  }catch(const std::exception& e){
+   error=e.what();
+   std::error_code ec;
+   if(!downloaded)fs::remove(archive,ec);
+   if(fs::exists(backup)&&!fs::exists(destination))fs::rename(backup,destination,ec);
+   fs::remove_all(staging,ec);
+   if(downloaded&&!extracted)error+=" The downloaded archive was kept for diagnosis.";
+   setPcsxInstallerStatus(error);
+  }
+  {
+   std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
+   pcsxInstallerState.active=false;pcsxInstallerState.complete=true;pcsxInstallerState.success=error.empty();
+  }
+ });
+}
+static std::filesystem::path findPcsxReduxExecutable(const std::filesystem::path& root){
+ std::error_code ec;
+ if(!std::filesystem::exists(root,ec))return {};
+ for(std::filesystem::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
+  if(!it->is_regular_file(ec))continue;
+  const std::string name=lowercase(it->path().filename().string());
+#ifdef _WIN32
+  if(name=="pcsx-redux.exe")return it->path();
+#else
+  if(name=="pcsx-redux")return it->path();
+#endif
+ }
+ return {};
+}
+static std::filesystem::path pcsxInstallRoot(const std::filesystem::path& executable){
+ auto path=executable;
+ while(!path.empty()&&path.filename()!="pcsx-redux"&&path.has_parent_path())path=path.parent_path();
+ return path.filename()=="pcsx-redux"?path:executable.parent_path();
 }
 EditorUI::EditorUI(Workspace& w,const std::filesystem::path& temporaryDirectory):workspace_(w){registerEditorSettingsHandler();historyLogPath_=(temporaryDirectory.empty()?std::filesystem::current_path():temporaryDirectory)/"cevc-temp-history.txt";historySnapshotDirectory_=historyLogPath_.parent_path()/"cevc-temp-history-snapshots";const auto emulatorDirectory=(temporaryDirectory.empty()?std::filesystem::current_path():temporaryDirectory.parent_path())/"emu"/"pcsx-redux";
 #ifdef _WIN32
@@ -998,7 +1105,33 @@ void EditorUI::draw(){
   }
   ImGui::End();
  }
- if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("Optional external emulator/debugger. PCSX-Redux is downloaded separately and remains outside CrashEdit-VC.");if(pcsxReduxDownloadPage()){if(ImGui::Button("Download Emulator/debugger")){openPcsxReduxDownloadPage();}ImGui::SameLine();ImGui::TextDisabled("Opens the pinned build for this platform.");}else{ImGui::TextDisabled("No pinned PCSX-Redux build is available for this platform/architecture.");}if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
+ if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("PCSX-Redux is an optional external emulator/debugger and remains a separate program.");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
+ if(pcsxInstallerWindowOpen){
+  ImGui::SetNextWindowSize(ImVec2(480.0f,190.0f),ImGuiCond_FirstUseEver);
+  if(ImGui::Begin("Download Emulator/debugger",&pcsxInstallerWindowOpen)){
+   ImGui::TextWrapped("CrashEdit-VC will download the pinned PCSX-Redux build for this platform, extract it into the emu/pcsx-redux folder, and remove the archive after a successful install.");
+   ImGui::Separator();
+   const char* url=pcsxReduxDownloadPage();
+   bool active=false,complete=false,success=false;std::string installerStatus;
+   {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);active=pcsxInstallerState.active;complete=pcsxInstallerState.complete;success=pcsxInstallerState.success;installerStatus=pcsxInstallerState.status;}
+   if(!active&&pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
+   if(!url)ImGui::TextWrapped("No pinned PCSX-Redux build is available for this platform/architecture.");
+   else{
+    if(active)ImGui::TextDisabled("Please keep CrashEdit-VC open while installation finishes.");
+    if(ImGui::Button(active?"Installing...":(complete&&!success?"Retry download":"Download and install"),ImVec2(210.0f,0.0f))&&!active){
+     const auto root=pcsxInstallRoot(std::filesystem::u8path(pcsxExecutablePath_));
+     startPcsxReduxInstaller(root,url);
+    }
+    if(complete&&success){
+     const auto root=pcsxInstallRoot(std::filesystem::u8path(pcsxExecutablePath_));
+     const auto executable=findPcsxReduxExecutable(root);
+     if(!executable.empty())std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",executable.string().c_str());
+    }
+   }
+   ImGui::Spacing();ImGui::TextWrapped("%s",installerStatus.c_str());
+  }
+  ImGui::End();
+ }
  static EditorPreferences previousPreferences=editorPreferences;
  if(previousPreferences.uiScaling!=editorPreferences.uiScaling||previousPreferences.useModernFont!=editorPreferences.useModernFont||previousPreferences.softwareRendering!=editorPreferences.softwareRendering||previousPreferences.depthBufferEnabled!=editorPreferences.depthBufferEnabled||previousPreferences.rendererDiagnosticsVisible!=editorPreferences.rendererDiagnosticsVisible||previousPreferences.sceneMoveSpeed!=editorPreferences.sceneMoveSpeed||previousPreferences.animationMoveSpeed!=editorPreferences.animationMoveSpeed||previousPreferences.palRegion!=editorPreferences.palRegion||previousPreferences.animationRefreshRateMode!=editorPreferences.animationRefreshRateMode||previousPreferences.showProperties!=editorPreferences.showProperties||previousPreferences.showConsole!=editorPreferences.showConsole){ImGui::MarkIniSettingsDirty();previousPreferences=editorPreferences;}
 }
@@ -1391,7 +1524,7 @@ void EditorUI::drawMenu(){
   ImGui::SliderInt("UI Scaling",&uiScaling,100,200,"%d%%");
   ImGui::EndMenu();
  }
- if(ImGui::BeginMenu("Help")){if(ImGui::MenuItem("About"))about_=true;ImGui::EndMenu();}
+ if(ImGui::BeginMenu("Help")){if(ImGui::MenuItem("Download Emulator/debugger"))pcsxInstallerWindowOpen=true;if(ImGui::MenuItem("About"))about_=true;ImGui::EndMenu();}
  ImGui::EndMenuBar();
 }
 void EditorUI::drawPcsxReduxWindow(){
