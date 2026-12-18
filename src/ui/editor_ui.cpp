@@ -732,7 +732,19 @@ static void startMkpsxisoInstaller(const std::filesystem::path& destination,cons
 #endif
    extracted=true;
    setPcsxInstallerProgress(0.94f,"Validating mkpsxiso...");
-   if(findMkpsxisoExecutable(staging).empty())throw std::runtime_error("The downloaded archive did not contain the mkpsxiso executable.");
+   const fs::path foundExecutable=findMkpsxisoExecutable(staging);
+   if(foundExecutable.empty())throw std::runtime_error("The downloaded archive did not contain the mkpsxiso executable.");
+#ifdef _WIN32
+   const fs::path rootExecutable=staging/"mkpsxiso.exe";
+#else
+   const fs::path rootExecutable=staging/"mkpsxiso";
+#endif
+   if(foundExecutable!=rootExecutable){
+    fs::copy_file(foundExecutable,rootExecutable,fs::copy_options::overwrite_existing);
+#ifndef _WIN32
+    fs::permissions(rootExecutable,fs::perms::owner_exec|fs::perms::group_exec|fs::perms::others_exec,fs::perm_options::add,ec);
+#endif
+   }
    setPcsxInstallerProgress(0.97f,"Installing mkpsxiso...");
    if(fs::exists(destination))fs::rename(destination,backup);
    fs::rename(staging,destination);
@@ -1307,8 +1319,8 @@ void EditorUI::draw(){
    {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);active=pcsxInstallerState.active;complete=pcsxInstallerState.complete;success=pcsxInstallerState.success;progress=pcsxInstallerState.progress;status=pcsxInstallerState.status;}
    if(!active&&pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
    const ImVec4 installedColor(0.20f,0.72f,0.34f,1.0f);
-   auto drawToolButton=[&](const char* name,bool installed,bool available,bool busy,const std::function<void()>& action){
-    const std::string label=std::string(installed?"✓ ":"")+name;
+   auto drawToolButton=[&](const char* name,bool installed,bool available,bool busy,auto&& action){
+    const std::string label=installed?(std::string("✓ ")+std::string(name).substr(9)):name;
     if(installed){ImGui::PushStyleColor(ImGuiCol_Button,installedColor);ImGui::PushStyleColor(ImGuiCol_ButtonHovered,installedColor);ImGui::PushStyleColor(ImGuiCol_ButtonActive,installedColor);}
     if(!available||installed||busy)ImGui::BeginDisabled();
     if(ImGui::Button(label.c_str(),ImVec2(-FLT_MIN,34.0f))&&action)action();
