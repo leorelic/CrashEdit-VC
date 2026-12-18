@@ -321,3 +321,24 @@ temp/
 - The debugger boot-level script/injection is also not yet connected. The current milestone is staging + direct executable launch + shared display. A successful emulator process launch does not prove that the selected level has booted.
 
 If the folder-backed PC-drive experiment cannot satisfy Crash 2's CD-ROM file access, the next fallback is a temporary ISO/BIN image generated from this same staging tree. Do not silently switch to ISO generation; keep it as a deliberate fallback after the folder test.
+
+
+## 12. Temporary BIN/CUE Play implementation
+
+The folder-backed PC-drive experiment was replaced with a generated PlayStation data disc.
+
+When Play is pressed, CrashEdit-VC now:
+
+1. Recreates the isolated `temp/disc/` staging directory.
+2. Copies the selected regional Crash 2 PS-X executable into the disc root, retaining its boot filename (`SCES_009.67` for PAL or `SCUS_941.54` for NTSC; `psx.exe` remains a fallback source name).
+3. Serializes the currently edited NSF and NSD into `S0/`.
+4. Generates `SYSTEM.CNF` with a BOOT entry pointing at the staged regional executable.
+5. Generates an mkpsxiso XML project with a PlayStation filesystem, root executable, SYSTEM.CNF and S0 level files.
+6. Runs the bundled mkpsxiso 2.30 build to create `CrashEdit-Temp.bin` and `CrashEdit-Temp.cue`.
+7. Launches PCSX-Redux with `-iso <cue-file>`, `-shmdisplay` and `-run`.
+
+mkpsxiso is fetched and built as a CMake dependency (without its optional FLAC dependency), copied beside CrashEdit-VC, and included in the application install. CMake now requires 3.25 to match mkpsxiso 2.30.
+
+The main toolbar button toggles between Play and Stop while the emulator process is running. Stop terminates the emulator and deletes only the generated `temp/disc/` tree. If PCSX-Redux exits independently, the UI detects that and performs the same cleanup. The editor destructor also stops the emulator and removes the temporary tree.
+
+No Sony license-sector data is supplied at this stage. The generated disc therefore has a valid PlayStation ISO filesystem and boot configuration, but the authentic regional Sony license/startup screen remains a separate follow-up. The generated image's ability to boot Crash 2 and the game's ability to locate the staged NSF/NSD still require runtime testing. NSD index patching and debugger boot-level injection remain unimplemented.
