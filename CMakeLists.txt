@@ -98,7 +98,8 @@ if(CRASHEDIT_BUILD_APP)
         third_party/ImGuiColorTextEdit/TextEditor.cpp
     )
     target_include_directories(CrashEdit PRIVATE src third_party/ImGuiColorTextEdit)
-    add_dependencies(CrashEdit mkpsxiso)\n    target_link_libraries(CrashEdit PRIVATE crashedit_imgui glfw OpenGL::GL Threads::Threads)
+    add_dependencies(CrashEdit mkpsxiso)
+    target_link_libraries(CrashEdit PRIVATE crashedit_imgui glfw OpenGL::GL Threads::Threads)
     if(WIN32)
         target_link_libraries(CrashEdit PRIVATE comdlg32 shell32)
     endif()
@@ -133,7 +134,8 @@ if(CRASHEDIT_BUILD_APP)
     )
     install(FILES "${jetbrains_mono_SOURCE_DIR}/OFL.txt" DESTINATION fonts)
 
-    install(TARGETS CrashEdit RUNTIME DESTINATION . BUNDLE DESTINATION .)\n    install(TARGETS mkpsxiso RUNTIME DESTINATION .)
+    install(TARGETS CrashEdit RUNTIME DESTINATION . BUNDLE DESTINATION .)
+    install(TARGETS mkpsxiso RUNTIME DESTINATION .)
 endif()
 
 
