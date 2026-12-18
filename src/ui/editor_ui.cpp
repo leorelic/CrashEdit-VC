@@ -1746,7 +1746,7 @@ void EditorUI::drawMenu(){
   ImGui::SliderInt("UI Scaling",&uiScaling,100,200,"%d%%");
   ImGui::EndMenu();
  }
- if(ImGui::BeginMenu("Help")){if(ImGui::MenuItem("Download Emulator/debugger"))pcsxInstallerWindowOpen=true;if(ImGui::MenuItem("About"))about_=true;ImGui::EndMenu();}
+ if(ImGui::BeginMenu("Help")){if(ImGui::MenuItem("Extra Tools Installer"))pcsxInstallerWindowOpen=true;if(ImGui::MenuItem("About"))about_=true;ImGui::EndMenu();}
  ImGui::EndMenuBar();
 }
 bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
@@ -1879,9 +1879,13 @@ void EditorUI::drawPcsxReduxWindow(){
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  if(!pcsxWindowOpen_)return;
  if(pcsxPlayRequested_){
-  ImGuiID playDockId=ImGui::GetID("CrashEditDockSpace");
-  if(ImGuiWindow* viewport=ImGui::FindWindowByName("3D Zone Editor"))if(viewport->DockNode)playDockId=viewport->DockNode->ID;
-  ImGui::SetNextWindowDockID(playDockId,ImGuiCond_Always);
+  // Keep Play as an in-app floating window. Docking it into the viewport's
+  // current node made visibility depend on the surrounding dock layout.
+  const ImGuiViewport* viewport=ImGui::GetMainViewport();
+  const ImVec2 center(viewport->WorkPos.x+viewport->WorkSize.x*0.5f,
+                      viewport->WorkPos.y+viewport->WorkSize.y*0.5f);
+  ImGui::SetNextWindowPos(center,ImGuiCond_Always,ImVec2(0.5f,0.5f));
+  ImGui::SetNextWindowSize(ImVec2(760.0f,520.0f),ImGuiCond_Always);
   ImGui::SetNextWindowCollapsed(false,ImGuiCond_Always);
   ImGui::SetNextWindowFocus();
  }
@@ -1901,7 +1905,7 @@ void EditorUI::drawPcsxReduxWindow(){
   }
  }
  ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
- if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();return;}
+ if(!ImGui::Begin("Play",&pcsxWindowOpen_,ImGuiWindowFlags_NoDocking)){ImGui::End();return;}
  const bool running=pcsxRedux_.isRunning();
  if(running){
   if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
