@@ -457,26 +457,22 @@ static const char* entryIconName(std::uint32_t type){
 static const char* entityPropertyName(std::uint16_t id){switch(id){case 0x2C:return "Name";case 0x32:return "Z modifier";case 0x4B:return "Positions";case 0x9F:return "Entity ID";case 0xA4:return "GOOL arguments / Settings";case 0xA9:return "GOOL Type";case 0xAA:return "GOOL Subtype";case 0x277:return "DDA Death / 1-Up Count";case 0x287:return "Victim Object IDs";case 0x288:return "DDA Section";case 0x28B:return "Box Count (Willy)";case 0x119:return "Camera panning";case 0x130:return "Field of view";case 0x142:return "Camera distance";case 0x162:return "Camera field 0x162";case 0x16D:return "Camera setting 0x16D";case 0x173:return "Camera index";case 0x174:return "Camera sub-index";case 0x176:return "Camera path links";case 0x185:return "Camera flags";case 0x186:return "Camera water settings";case 0x198:return "Camera event sender";case 0x1A8:return "Camera transitions";case 0x1B5:return "Camera particles";case 0x1B8:return "Camera FX control";case 0x1DE:return "Camera fog distance";case 0x1FA:return "Camera backgrounds";case 0x27F:return "Camera scenery updates";case 0x297:return "Camera mirrors";case 0x2AA:return "Camera stars";default:return "Unknown / game-specific";}}
 static const char* pcsxReduxDownloadPage(){
 #ifdef _WIN32
- return "https://distrib.app/pub/org/pcsx-redux/project/dev-win-x64";
+ return "https://distrib.app/storage/assets/cf4/02a/eba/2903069c64714d3710d8ca10352889b0b6b2dfe03935d819ca8f016/pcsx-redux-nightly-34717.20261217.44-x64.zip";
 #elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
- return "https://distrib.app/pub/org/pcsx-redux/project/dev-macos-arm";
-#elif defined(__linux__) && defined(__aarch64__)
- return "https://distrib.app/pub/org/pcsx-redux/project/dev-linux-arm64";
+ return "https://distrib.app/storage/assets/ed7/13f/ef7/57cf0e58b3996134a48afd7673346b06ebbb7733f368325132a3e42/PCSX-Redux-2eae0d0a-Arm.dmg";
 #elif defined(__linux__) && (defined(__x86_64__) || defined(__amd64__))
- return "https://distrib.app/pub/org/pcsx-redux/project/dev-linux-x64";
+ return "https://distrib.app/storage/assets/742/c16/93f/f13e9f905b3fcf8aace0d052a478407ce1e8fc8675c7bb371392aea/PCSX-Redux-1c46c820-linux-x86_64.zip";
 #else
  return nullptr;
 #endif
 }
 static bool openPcsxReduxDownloadPage(){
 #ifdef _WIN32
- return reinterpret_cast<std::intptr_t>(ShellExecuteW(nullptr,L"open",L"https://distrib.app/pub/org/pcsx-redux/project/dev-win-x64",nullptr,nullptr,SW_SHOWNORMAL))>32;
+ return reinterpret_cast<std::intptr_t>(ShellExecuteW(nullptr,L"open",L"https://distrib.app/storage/assets/cf4/02a/eba/2903069c64714d3710d8ca10352889b0b6b2dfe03935d819ca8f016/pcsx-redux-nightly-34717.20261217.44-x64.zip",nullptr,nullptr,SW_SHOWNORMAL))>32;
 #elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
- return std::system("open 'https://distrib.app/pub/org/pcsx-redux/project/dev-macos-arm'")==0;
-#elif defined(__linux__) && defined(__aarch64__)
- return std::system("xdg-open 'https://distrib.app/pub/org/pcsx-redux/project/dev-linux-arm64' >/dev/null 2>&1 &")==0;
+ return std::system("open 'https://distrib.app/storage/assets/ed7/13f/ef7/57cf0e58b3996134a48afd7673346b06ebbb7733f368325132a3e42/PCSX-Redux-2eae0d0a-Arm.dmg'")==0;
 #elif defined(__linux__) && (defined(__x86_64__) || defined(__amd64__))
- return std::system("xdg-open 'https://distrib.app/pub/org/pcsx-redux/project/dev-linux-x64' >/dev/null 2>&1 &")==0;
+ return std::system("xdg-open 'https://distrib.app/storage/assets/742/c16/93f/f13e9f905b3fcf8aace0d052a478407ce1e8fc8675c7bb371392aea/PCSX-Redux-1c46c820-linux-x86_64.zip' >/dev/null 2>&1 &")==0;
 #else
  return false;
 #endif
@@ -1002,7 +998,7 @@ void EditorUI::draw(){
   }
   ImGui::End();
  }
- if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
+ if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("Optional external emulator/debugger. PCSX-Redux is downloaded separately and remains outside CrashEdit-VC.");if(pcsxReduxDownloadPage()){if(ImGui::Button("Download Emulator/debugger")){openPcsxReduxDownloadPage();}ImGui::SameLine();ImGui::TextDisabled("Opens the pinned build for this platform.");}else{ImGui::TextDisabled("No pinned PCSX-Redux build is available for this platform/architecture.");}if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
  static EditorPreferences previousPreferences=editorPreferences;
  if(previousPreferences.uiScaling!=editorPreferences.uiScaling||previousPreferences.useModernFont!=editorPreferences.useModernFont||previousPreferences.softwareRendering!=editorPreferences.softwareRendering||previousPreferences.depthBufferEnabled!=editorPreferences.depthBufferEnabled||previousPreferences.rendererDiagnosticsVisible!=editorPreferences.rendererDiagnosticsVisible||previousPreferences.sceneMoveSpeed!=editorPreferences.sceneMoveSpeed||previousPreferences.animationMoveSpeed!=editorPreferences.animationMoveSpeed||previousPreferences.palRegion!=editorPreferences.palRegion||previousPreferences.animationRefreshRateMode!=editorPreferences.animationRefreshRateMode||previousPreferences.showProperties!=editorPreferences.showProperties||previousPreferences.showConsole!=editorPreferences.showConsole){ImGui::MarkIniSettingsDirty();previousPreferences=editorPreferences;}
 }
@@ -1403,15 +1399,6 @@ void EditorUI::drawPcsxReduxWindow(){
  if(!ImGui::Begin("PCSX-Redux Play Backend",&pcsxWindowOpen_)){ImGui::End();return;}
  ImGui::TextWrapped("Early integration prototype. PCSX-Redux remains a separate process; this window tests its shared-memory display connection.");
  ImGui::Separator();
- if(ImGui::Button("Download PCSX-Redux")){
-  if(openPcsxReduxDownloadPage())pcsxStatus_="Opened the official PCSX-Redux download page for this platform. Download and extract it into the emulator folder, then verify the executable path below.";
-  else pcsxStatus_="Could not open the official download page, or this platform does not have a supported PCSX-Redux build.";
- }
- if(const char* downloadPage=pcsxReduxDownloadPage()){
-  ImGui::SameLine();ImGui::TextDisabled("Opens the official download page for this platform.");
- }else{
-  ImGui::TextDisabled("No official PCSX-Redux build is configured for this platform/architecture.");
- }
  ImGui::TextUnformatted("PCSX-Redux executable");
  ImGui::SetNextItemWidth(-FLT_MIN);
  ImGui::InputText("##PCSXReduxExecutable",pcsxExecutablePath_,sizeof(pcsxExecutablePath_));
