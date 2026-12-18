@@ -493,6 +493,25 @@ static std::string pcsxPowerShellLiteral(const std::string& value){
  for(char c:value){result+=c;if(c=='\'')result+='\'';}
  return result;
 }
+static int runPcsxInstallerCommand(const std::string& command){
+#ifdef _WIN32
+ int wideLength=MultiByteToWideChar(CP_UTF8,0,command.c_str(),-1,nullptr,0);
+ if(wideLength<=0)return -1;
+ std::wstring wideCommand(static_cast<std::size_t>(wideLength),L'\0');
+ MultiByteToWideChar(CP_UTF8,0,command.c_str(),-1,wideCommand.data(),wideLength);
+ STARTUPINFOW startup{};startup.cb=sizeof(startup);
+ PROCESS_INFORMATION process{};
+ if(!CreateProcessW(nullptr,wideCommand.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&startup,&process))return -1;
+ CloseHandle(process.hThread);
+ const DWORD waitResult=WaitForSingleObject(process.hProcess,INFINITE);
+ DWORD exitCode=1;
+ if(waitResult==WAIT_OBJECT_0) GetExitCodeProcess(process.hProcess,&exitCode);
+ CloseHandle(process.hProcess);
+ return waitResult==WAIT_OBJECT_0?static_cast<int>(exitCode):-1;
+#else
+ return std::system(command.c_str());
+#endif
+}
 static std::filesystem::path findPcsxReduxExecutable(const std::filesystem::path& root);
 static void setPcsxInstallerStatus(const std::string& status){
  std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
@@ -524,23 +543,23 @@ static void startPcsxReduxInstaller(const std::filesystem::path& destination,con
    std::error_code ec;fs::remove_all(staging,ec);fs::remove_all(backup,ec);fs::remove(archive,ec);
    setPcsxInstallerStatus("Downloading PCSX-Redux...");
    const std::string downloadCommand="curl -fL --retry 2 --connect-timeout 30 --output "+pcsxShellQuote(archive.string())+" "+pcsxShellQuote(url);
-   if(std::system(downloadCommand.c_str())!=0)throw std::runtime_error("Download failed. Check your connection and try again.");
+   if(runPcsxInstallerCommand(downloadCommand)!=0)throw std::runtime_error("Download failed. Check your connection and try again.");
    downloaded=true;
    fs::create_directories(staging);
    setPcsxInstallerStatus("Extracting emulator...");
 #ifdef _WIN32
    const std::string ps="Expand-Archive -LiteralPath '"+pcsxPowerShellLiteral(archive.string())+"' -DestinationPath '"+pcsxPowerShellLiteral(staging.string())+"' -Force";
    const std::string extractCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "+pcsxShellQuote(ps);
-   if(std::system(extractCommand.c_str())!=0)throw std::runtime_error("Could not extract the PCSX-Redux ZIP archive.");
+   if(runPcsxInstallerCommand(extractCommand)!=0)throw std::runtime_error("Could not extract the PCSX-Redux ZIP archive.");
 #elif defined(__APPLE__)
    const fs::path mount=parent/"pcsx-redux-dmg-mount";
    fs::create_directories(mount);
    const std::string attach="hdiutil attach -nobrowse -readonly -quiet -mountpoint "+pcsxShellQuote(mount.string())+" "+pcsxShellQuote(archive.string());
-   if(std::system(attach.c_str())!=0)throw std::runtime_error("Could not mount the PCSX-Redux DMG.");
+   if(runPcsxInstallerCommand(attach)!=0)throw std::runtime_error("Could not mount the PCSX-Redux DMG.");
    const std::string copy="APP=$(find "+pcsxShellQuote(mount.string())+" -maxdepth 3 -name '*.app' -type d -print -quit) && [ -n \"$APP\" ] && ditto \"$APP\" "+pcsxShellQuote((staging/"PCSX-Redux.app").string());
-   const int copyResult=std::system(copy.c_str());
+   const int copyResult=runPcsxInstallerCommand(copy);
    const std::string detach="hdiutil detach "+pcsxShellQuote(mount.string())+" -quiet";
-   std::system(detach.c_str());fs::remove_all(mount,ec);
+   runPcsxInstallerCommand(detach);fs::remove_all(mount,ec);
    if(copyResult!=0)throw std::runtime_error("The DMG did not contain a usable macOS application bundle.");
 #else
    const std::string extractCommand="unzip -q -o "+pcsxShellQuote(archive.string())+" -d "+pcsxShellQuote(staging.string());
@@ -1141,6 +1160,8 @@ void EditorUI::draw(){
      if(!executable.empty())std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",executable.string().c_str());
     }
    }
+   if(active){ImGui::Spacing();ImGui::ProgressBar(-1.0f,ImVec2(-FLT_MIN,0.0f),"Working...");}
+   else if(complete&&success){ImGui::Spacing();ImGui::ProgressBar(1.0f,ImVec2(-FLT_MIN,0.0f),"Complete");}
    ImGui::Spacing();ImGui::TextWrapped("%s",installerStatus.c_str());
   }
   ImGui::End();
