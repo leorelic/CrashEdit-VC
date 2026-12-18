@@ -1755,8 +1755,12 @@ void EditorUI::drawPcsxReduxWindow(){
   ImGui::SetNextWindowDockID(ImGui::GetID("CrashEditDockSpace"),ImGuiCond_Always);
   ImGui::SetNextWindowFocus();
  }
- ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
- if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();return;}
+ if(pcsxPlayRequested_){
+  ImGuiID playDockId=ImGui::GetID("CrashEditDockSpace");
+  if(ImGuiWindow* viewport=ImGui::FindWindowByName("3D Zone Editor"))if(viewport->DockNode)playDockId=viewport->DockNode->ID;
+  ImGui::SetNextWindowDockID(playDockId,ImGuiCond_Always);
+  ImGui::SetNextWindowFocus();
+ }
  if(pcsxPlayRequested_){
   pcsxPlayRequested_=false;
   if(pcsxRedux_.isRunning()){
@@ -1772,6 +1776,8 @@ void EditorUI::drawPcsxReduxWindow(){
    }else pcsxStatus_=error;
   }
  }
+ ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
+ if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();return;}
  const bool running=pcsxRedux_.isRunning();
  if(running){
   if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
