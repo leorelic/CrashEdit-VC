@@ -91,7 +91,7 @@ bool PcsxRedux::buildDiscImage(const std::filesystem::path& builder,
     error.clear();
     if (!std::filesystem::is_regular_file(builder)) {
         error = "mkpsxiso was not found in emu/mkpsxiso: " + builder.string() +
-                ". Use Help > Download Emulator/debugger to get the matching release.";
+                ". Use Help > Extra Tools Installer to get the matching release.";
         return false;
     }
     if (!std::filesystem::is_regular_file(projectFile)) {
