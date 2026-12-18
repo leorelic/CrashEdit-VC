@@ -29,6 +29,7 @@
 #include <thread>
 #include <mutex>
 #include <atomic>
+#include <iterator>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
