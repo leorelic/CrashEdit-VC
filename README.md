@@ -21,8 +21,7 @@ This is the high-level project checklist. The detailed implementation plans and 
 | Human-readable entity properties using GOOL context | **Planned** | Replace unexplained argument numbers with names, types and context derived from verified GOOL semantics. |
 | Zone effects in the viewer | **Planned** | Visualize relevant environmental and gameplay effects. |
 | Camera creator and editor | **Research in progress** | Crash 2 Camera Entity positions, Zone links, SLST, Drawlists/Loadlists, FOV and Extras are being mapped before safe editing. |
-| Build PS1 BIN/CUE images from a selected Crash game folder | **Planned** | Package the required game files into a testable disc image, subject to user-provided game data. |
-| Direct Play / launch workflow | **Planned** | Build or select a BIN/CUE and launch it in a configured emulator. |
+| Playtest / in-app emulator foundation | **Implemented foundation** | User-confirmed Play launch and docked PCSX-Redux display inside CrashEdit-VC, with temporary BIN/CUE staging. Crash 2 level boot selection, controller input, debugger integration and cross-platform runtime validation remain in progress. |
 | Music and sound-effect player/replacer | **Planned** | Inspect, preview, replace and validate audio resources without assuming undocumented playback metadata. |
 | Collision creator and editor | **Partially implemented** | Existing collision boxes can be inspected and edited; creation and broader authoring workflows remain. |
 | NSF/NSD diagnostics and repair assistance | **In progress / planned** | Improve malformed-data detection, actionable diagnostics, safe recovery and explicit repair operations. |
@@ -44,6 +43,7 @@ This is the high-level project checklist. The detailed implementation plans and 
 - [GOOL Development Roadmap](docs/GOOL_ROADMAP.md) — inspection, decompilation, native MIPS analysis, future authoring and recompilation.
 - [Model Editor Roadmap](docs/MODEL_EDITOR_ROADMAP.md) — Model/Animation editing, visual transforms, Bone Rig foundation, collision editing, Scenery/Geometry work and PS1 texture import/export.
 - [Zone Viewer and Camera Research](docs/ZONE_VIEWER_RESEARCH.md) — Zone Viewer rendering boundaries, Zone Editor findings, Crash 2 Camera Entity positions, Zone links, SLST, Drawlists/Loadlists, FOV, and Camera Extras.
+- [PCSX-Redux / Playtest Roadmap](docs/PCSX_RESEARCH.md) — emulator integration, Playtest foundation, Crash 2 boot/level selection, debugger communication and safe live-edit stages.
 - [Project Milestones](docs/MILESTONES.md) — verified checkpoints, user-tested progress and remaining acceptance work.
 - [NSF Entry Support Research](docs/NSF_ENTRY_SUPPORT_RESEARCH.md) — resource layouts, decoding research and compatibility notes.
 - [Research Notes](docs/RESEARCH_NOTES.md) — confirmed findings, open questions and implementation evidence.
@@ -51,7 +51,7 @@ This is the high-level project checklist. The detailed implementation plans and 
 ## Recent milestones and current focus
 
 - **2026-11-30 — Bone Rig and connected joints completed for now.** User-confirmed complete. [Milestone commit `9c5d6c9`](https://github.com/leorelic/CrashEdit-VC/commit/9c5d6c9c5ad435a53641d3382ff8b5f3c8413e93).
-- **Current major focus — Zones / Level Editing.** Begin with Crash 2 Zone structure, resource dependencies/load relationships, boundaries/transitions, and representative real-level fixtures. Camera Entity editing is in source-research/planning; Scenery/Geometry editing and Type 4 SLST research are important sub-areas, not the whole Zone scope.
+- **Current major focus — Zones / Level Editing and Playtest foundation.** The docked PCSX-Redux Play launch/display foundation is user-confirmed at [checkpoint `807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f). Next Playtest work is to validate Crash 2 level boot/selection and then add debugger-backed read-only runtime inspection. Zone structure, resource dependencies/load relationships, boundaries/transitions and representative real-level fixtures remain core editor work.
 - **2026-11-27 — Complex-to-Normal Model/Animation conversion validated in-game.** The tested converted and edited resources survived VC save, CE-RE round-trip, and Crash 2 playback. [Milestone commit `90f4a99`](https://github.com/leorelic/CrashEdit-VC/commit/90f4a995e4f399cdd71a7d951ed27171ef6b9357).
 
 See [Project Milestones](docs/MILESTONES.md) for the full verified history and [Model Editor Roadmap](docs/MODEL_EDITOR_ROADMAP.md) for the detailed Zone work breakdown.
