@@ -77,6 +77,39 @@ The user inspected Camera Extras saved in the original CrashEdit-RE and reported
 | `0x1B5` / `0x1B6` | May control how much rain falls and/or its speed. User is unsure whether the same properties also apply to snow. | Precipitation-control lead only. Determine each property's structure and whether the pair represents amount, speed, separate emitters/parameters, or another arrangement. Compare rain and snow levels before generalizing. |
 | `0x1FA` | Supposedly controls the Zone's base color in the distance, in places/times where the skybox is not rendered. | Distant-background-color lead. Determine color encoding, channel order, number of colors/rows, and conditions under which the fallback color is used. |
 
+### 3.2 First structural decode of the known `0x1A8` example (2026-12-18)
+
+The user supplied an original CrashEdit-RE screenshot of the level file `brightmoonlight.NSF`. In that example, Zone `03_qZ` contains property `0x1A8`, while the receiving Zone `00_yZ` contains `0x198`. The user identifies this as a known warp link from `03_qZ` to `00_yZ`, and reports that the receiving-side `0x198` displays the arrival coordinates.
+
+The screenshot's selected `0x1A8` record reports:
+
+- Type: `3`
+- Element size: `4`
+- Row count: `1`
+- Sparse: `false`
+- MetaValues: `true`
+
+The original CrashEdit-RE source in this fork confirms that property type `3` is `EntityUInt32Property` (unsigned 32-bit values), with a four-byte element size. Its generic row representation stores an optional signed 16-bit `MetaValue` per row, followed by that row's values.
+
+The current C++ decoder independently implements the same structural interpretation for this property shape: a 16-bit value count, one 16-bit metadata value, alignment to a four-byte boundary, then the declared number of four-byte values.
+
+Reading the raw bytes visible in the screenshot:
+
+| Component | Bytes | Decoded structure |
+|---|---|---|
+| Value count | `04 00` | 4 values in the single row |
+| Metadata | `00 00` | MetaValue = 0 |
+| Value 1 | `00 01 01 08` | unsigned 32-bit `0x08010100` |
+| Value 2 | `10 00 00 00` | unsigned 32-bit `0x00000010` |
+| Value 3 | `00 00 00 00` | unsigned 32-bit `0` |
+| Value 4 | `00 00 00 00` | unsigned 32-bit `0` |
+
+This establishes the **storage shape and numeric values** of this particular `0x1A8` example. It does not establish the semantic meaning of either nonzero integer, whether the first integer packs multiple subfields, whether `0x10` is a flag/mask/index, or whether the zero values are unused/reserved. Do not expose these values as editable named flags until further evidence exists.
+
+The original editor's saved-property panel labels `0x1A8` as `(transitions)` and displays the value type as `uint32`. This is useful corroboration of its broad transition-related role, but is not a definition of the individual integers.
+
+**Research limitation:** the private Game Samples repository currently contains only the three NSF/NSD pairs `S000000D`, `S000000E`, and `S000001E`, plus extracted binary entries. It does not contain the screenshot's `brightmoonlight.NSF` or the named `03_qZ` / `00_yZ` pair, so this exact pair cannot yet be independently parsed from the repository. The next decisive comparison requires that sample file (or extracted Zone/entity payloads) and the receiving `0x198` record.
+
 ### Warp relationship to investigate
 
 Treat `0x1A8` and `0x198` as potentially complementary but distinct parts of a cross-Zone warp flow:
