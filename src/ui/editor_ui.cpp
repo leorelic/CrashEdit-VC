@@ -1756,6 +1756,7 @@ void EditorUI::drawPcsxReduxWindow(){
   }
  }
  const bool running=pcsxRedux_.isRunning();
+ for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  if(running){
   if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
    pcsxFrameAvailable_=pcsxDisplayInfo_.enabled;
@@ -1784,10 +1785,11 @@ void EditorUI::drawPcsxReduxWindow(){
    }
    pcsxStatus_="Connected to PCSX-Redux shared display.";
   }else if(!pcsxFrameAvailable_){
-   pcsxStatus_="Waiting for PCSX-Redux to publish a coherent shared-display frame.";
+   pcsxStatus_="PCSX-Redux is running, but no shared-display frame has arrived. Check Console / Diagnostics for emulator output.";
   }
   if(ImGui::Button("Stop")){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}
  }else{
+  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
   pcsxFrameAvailable_=false;
   if(pcsxSessionActive_){pcsxSessionActive_=false;cleanupPlayEnvironment();pcsxStatus_="PCSX-Redux closed; temporary disc files deleted.";}
   ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");
