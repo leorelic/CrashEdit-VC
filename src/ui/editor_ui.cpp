@@ -470,6 +470,7 @@ static const char* pcsxReduxDownloadPage(){
 }
 static bool pcsxInstallerWindowOpen=false;
 struct PcsxInstallerState {
+ ~PcsxInstallerState(){if(worker.joinable())worker.join();}
  std::mutex mutex;
  std::thread worker;
  bool active=false,complete=false,success=false;
