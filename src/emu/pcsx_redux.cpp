@@ -85,66 +85,6 @@ PcsxRedux::~PcsxRedux() {
     stop();
 }
 
-bool PcsxRedux::buildDiscImage(const std::filesystem::path& builder,
-                                const std::filesystem::path& projectFile,
-                                std::string& error) {
-    error.clear();
-    if (!std::filesystem::is_regular_file(builder)) {
-        error = "mkpsxiso was not found beside CrashEdit-VC: " + builder.string();
-        return false;
-    }
-    if (!std::filesystem::is_regular_file(projectFile)) {
-        error = "Temporary disc project was not created: " + projectFile.string();
-        return false;
-    }
-#ifdef _WIN32
-    const std::wstring tool = builder.wstring();
-    const std::wstring project = projectFile.wstring();
-    std::wstring commandLine = L"\"" + tool + L"\" -y -q \"" + project + L"\"";
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process{};
-    const std::wstring workingDirectory = projectFile.parent_path().wstring();
-    if (!CreateProcessW(builder.wstring().c_str(), commandLine.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, workingDirectory.c_str(), &startup, &process)) {
-        error = "Could not start mkpsxiso (Windows error " + std::to_string(GetLastError()) + ").";
-        return false;
-    }
-    CloseHandle(process.hThread);
-    WaitForSingleObject(process.hProcess, INFINITE);
-    DWORD exitCode = 1;
-    GetExitCodeProcess(process.hProcess, &exitCode);
-    CloseHandle(process.hProcess);
-    if (exitCode != 0) {
-        error = "mkpsxiso failed with exit code " + std::to_string(exitCode) + ".";
-        return false;
-    }
-#else
-    const std::string tool = builder.string();
-    const std::string project = projectFile.filename().string();
-    const pid_t child = fork();
-    if (child < 0) {
-        error = "Could not start mkpsxiso process.";
-        return false;
-    }
-    if (child == 0) {
-        if (chdir(projectFile.parent_path().c_str()) != 0) _exit(126);
-        char* const arguments[] = {
-            const_cast<char*>(tool.c_str()), const_cast<char*>("-y"),
-            const_cast<char*>("-q"), const_cast<char*>(project.c_str()), nullptr
-        };
-        execv(tool.c_str(), arguments);
-        _exit(127);
-    }
-    int status = 0;
-    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        error = "mkpsxiso failed while generating the temporary BIN/CUE image.";
-        return false;
-    }
-#endif
-    return true;
-}
-
 bool PcsxRedux::launch(const std::filesystem::path& executable,
                         const std::filesystem::path& cueFile,
                         std::string& error) {
@@ -166,22 +106,30 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
     outputLogPath_ = cueFile.parent_path() / "pcsx-redux.log";
     outputLogOffset_ = 0; outputLogPending_.clear();
     const std::wstring logPath = outputLogPath_.wstring();
-    HANDLE logHandle = CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    SECURITY_ATTRIBUTES logSecurity{};
+    logSecurity.nLength = sizeof(logSecurity);
+    logSecurity.bInheritHandle = TRUE;
+    HANDLE logHandle = CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                   &logSecurity, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (logHandle == INVALID_HANDLE_VALUE) { error = "Could not create PCSX-Redux output log."; return false; }
+    HANDLE nullInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                   &logSecurity, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (nullInput == INVALID_HANDLE_VALUE) { CloseHandle(logHandle); error = "Could not open NUL for PCSX-Redux stdin."; return false; }
     const std::wstring emulator = executable.wstring();
     const std::wstring cue = cueFile.wstring();
     std::wstring commandLine = L"\"" + emulator + L"\" -no-ui -shmdisplay -iso \"" + cue + L"\" -run";
     STARTUPINFOW startup{};
-    startup.cb = sizeof(startup); startup.dwFlags = STARTF_USESTDHANDLES; startup.hStdOutput = logHandle; startup.hStdError = logHandle; startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    startup.cb = sizeof(startup); startup.dwFlags = STARTF_USESTDHANDLES; startup.hStdOutput = logHandle; startup.hStdError = logHandle; startup.hStdInput = nullInput;
     PROCESS_INFORMATION process{};
     const std::wstring workingDirectory = executable.parent_path().wstring();
     if (!CreateProcessW(executable.wstring().c_str(), commandLine.data(), nullptr, nullptr, TRUE,
                         CREATE_NO_WINDOW, nullptr,
                         workingDirectory.empty() ? nullptr : workingDirectory.c_str(),
                         &startup, &process)) {
-        const auto code = GetLastError(); CloseHandle(logHandle); error = "Could not start PCSX-Redux (Windows error " + std::to_string(code) + ").";
+        const auto code = GetLastError(); CloseHandle(nullInput); CloseHandle(logHandle); error = "Could not start PCSX-Redux (Windows error " + std::to_string(code) + ").";
         return false;
     }
+    CloseHandle(nullInput);
     CloseHandle(logHandle);
     processHandle_ = process.hProcess;
     threadHandle_ = process.hThread;
@@ -243,6 +191,10 @@ std::vector<std::string> PcsxRedux::takeOutputLines() {
     if (outputLogPending_.size() > 16384U) {
         lines.push_back(outputLogPending_.substr(0, 16384U));
         outputLogPending_.erase(0, 16384U);
+    }
+    if (processId_ == 0 && !outputLogPending_.empty()) {
+        lines.push_back(std::move(outputLogPending_));
+        outputLogPending_.clear();
     }
     return lines;
 }
