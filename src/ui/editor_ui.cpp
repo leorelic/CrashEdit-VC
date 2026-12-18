@@ -1204,6 +1204,7 @@ void EditorUI::draw(){
  if(pcsxInstallerWindowOpen){
   ImGui::SetNextWindowSize(ImVec2(500.0f,300.0f),ImGuiCond_FirstUseEver);
   if(ImGui::Begin("Download Emulator/debugger",&pcsxInstallerWindowOpen)){
+   ImGui::Text("PCSX-Redux");
    ImGui::TextWrapped("CrashEdit-VC will download the pinned PCSX-Redux build for this platform, extract it into the emu/pcsx-redux folder, and remove the archive after a successful install.");
    ImGui::Separator();
    const char* url=pcsxReduxDownloadPage();
@@ -1755,6 +1756,7 @@ void EditorUI::drawPcsxReduxWindow(){
   ImGuiID playDockId=ImGui::GetID("CrashEditDockSpace");
   if(ImGuiWindow* viewport=ImGui::FindWindowByName("3D Zone Editor"))if(viewport->DockNode)playDockId=viewport->DockNode->ID;
   ImGui::SetNextWindowDockID(playDockId,ImGuiCond_Always);
+  ImGui::SetNextWindowCollapsed(false,ImGuiCond_Always);
   ImGui::SetNextWindowFocus();
  }
  if(pcsxPlayRequested_){
