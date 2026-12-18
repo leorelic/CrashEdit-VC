@@ -470,15 +470,6 @@ static const char* pcsxReduxDownloadPage(){
  return nullptr;
 #endif
 }
-static void openMkpsxisoDownloadPage(){
-#ifdef _WIN32
- ShellExecuteW(nullptr,L"open",L"https://github.com/Lameguy64/mkpsxiso/releases/tag/v2.30",nullptr,nullptr,SW_SHOWNORMAL);
-#elif defined(__APPLE__)
- std::system("open https://github.com/Lameguy64/mkpsxiso/releases/tag/v2.30 >/dev/null 2>&1");
-#else
- std::system("xdg-open https://github.com/Lameguy64/mkpsxiso/releases/tag/v2.30 >/dev/null 2>&1 &");
-#endif
-}
 static bool pcsxInstallerWindowOpen=false;
 struct PcsxInstallerState {
  ~PcsxInstallerState(){if(worker.joinable())worker.join();}
@@ -658,6 +649,107 @@ static std::filesystem::path findPcsxReduxExecutable(const std::filesystem::path
 #endif
  }
  return {};
+}
+static const char* mkpsxisoDownloadUrl(){
+#ifdef _WIN32
+ return "https://github.com/Lameguy64/mkpsxiso/releases/download/v2.30/mkpsxiso-2.30-win64.zip";
+#elif defined(__APPLE__)
+ return "https://github.com/Lameguy64/mkpsxiso/releases/download/v2.30/mkpsxiso-2.30-Darwin.zip";
+#elif defined(__linux__) && defined(__x86_64__)
+ return "https://github.com/Lameguy64/mkpsxiso/releases/download/v2.30/mkpsxiso-2.30-Linux.zip";
+#else
+ return nullptr;
+#endif
+}
+static std::filesystem::path findMkpsxisoExecutable(const std::filesystem::path& root){
+ namespace fs=std::filesystem;
+ std::error_code ec;
+ if(!fs::exists(root,ec))return {};
+ for(fs::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
+  if(!it->is_regular_file(ec))continue;
+#ifdef _WIN32
+  if(lowercase(it->path().filename().string())=="mkpsxiso.exe")return it->path();
+#else
+  if(it->path().filename()=="mkpsxiso")return it->path();
+#endif
+ }
+ return {};
+}
+static void startMkpsxisoInstaller(const std::filesystem::path& destination,const std::string& url){
+ {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);if(pcsxInstallerState.active)return;}
+ if(pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
+ {
+  std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
+  if(pcsxInstallerState.active)return;
+  pcsxInstallerState.active=true;pcsxInstallerState.complete=false;pcsxInstallerState.success=false;
+  pcsxInstallerState.progress=0.0f;pcsxInstallerState.status="Preparing mkpsxiso download...";
+ }
+ pcsxInstallerState.worker=std::thread([destination,url](){
+  namespace fs=std::filesystem;
+  const fs::path parent=destination.parent_path();
+  const fs::path archive=parent/"mkpsxiso-download.zip";
+  const fs::path staging=parent/"mkpsxiso-staging";
+  const fs::path backup=parent/"mkpsxiso-previous";
+  bool downloaded=false,extracted=false;
+  std::string error;
+  try{
+   fs::create_directories(parent);
+   std::error_code ec;
+   if(!findMkpsxisoExecutable(destination).empty()){
+    setPcsxInstallerProgress(1.0f,"mkpsxiso is already installed.");
+    std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
+    pcsxInstallerState.active=false;pcsxInstallerState.complete=true;pcsxInstallerState.success=true;
+    return;
+   }
+   fs::remove_all(staging,ec);fs::remove_all(backup,ec);fs::remove(archive,ec);
+   const fs::path progressFile=parent/"mkpsxiso-download-progress.txt";
+   fs::remove(progressFile,ec);
+   setPcsxInstallerProgress(0.0f,"Downloading mkpsxiso...");
+   const std::string command="curl -fL --progress-bar --stderr "+pcsxShellQuote(progressFile.string())+" --retry 2 --connect-timeout 30 --output "+pcsxShellQuote(archive.string())+" "+pcsxShellQuote(url);
+   std::atomic<bool> finished{false};int result=-1;
+   std::thread download([&](){result=runPcsxInstallerCommand(command);finished.store(true);});
+   while(!finished.load()){
+    const float value=readPcsxCurlProgress(progressFile);
+    if(value>=0.0f)setPcsxInstallerProgress(value*0.80f,"Downloading mkpsxiso... "+std::to_string(static_cast<int>(value*100.0f))+"%");
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+   }
+   download.join();fs::remove(progressFile,ec);
+   if(result!=0)throw std::runtime_error("mkpsxiso download failed. Check your connection and retry.");
+   downloaded=true;
+   setPcsxInstallerProgress(0.82f,"Download complete. Extracting mkpsxiso...");
+   fs::create_directories(staging);
+#ifdef _WIN32
+   const std::string ps="Expand-Archive -LiteralPath '"+pcsxPowerShellLiteral(archive.string())+"' -DestinationPath '"+pcsxPowerShellLiteral(staging.string())+"' -Force";
+   if(runPcsxInstallerCommand("powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "+pcsxShellQuote(ps))!=0)
+    throw std::runtime_error("Could not extract the mkpsxiso ZIP archive.");
+#else
+   const std::string extract="unzip -q -o "+pcsxShellQuote(archive.string())+" -d "+pcsxShellQuote(staging.string());
+   if(runPcsxInstallerCommand(extract)!=0)throw std::runtime_error("Could not extract mkpsxiso. Ensure unzip is installed.");
+   for(fs::recursive_directory_iterator it(staging,ec),end;!ec&&it!=end;it.increment(ec)){
+    if(it->is_regular_file(ec)&&it->path().filename()=="mkpsxiso")
+     fs::permissions(it->path(),fs::perms::owner_exec|fs::perms::group_exec|fs::perms::others_exec,fs::perm_options::add,ec);
+   }
+#endif
+   extracted=true;
+   setPcsxInstallerProgress(0.94f,"Validating mkpsxiso...");
+   if(findMkpsxisoExecutable(staging).empty())throw std::runtime_error("The downloaded archive did not contain the mkpsxiso executable.");
+   setPcsxInstallerProgress(0.97f,"Installing mkpsxiso...");
+   if(fs::exists(destination))fs::rename(destination,backup);
+   fs::rename(staging,destination);
+   fs::remove_all(backup,ec);ec.clear();fs::remove(archive,ec);
+   if(ec||fs::exists(archive))throw std::runtime_error("mkpsxiso installed, but its ZIP archive could not be deleted.");
+   setPcsxInstallerProgress(1.0f,"mkpsxiso installed. Download archive removed.");
+  }catch(const std::exception& e){
+   error=e.what();std::error_code ec;
+   if(!downloaded)fs::remove(archive,ec);
+   if(fs::exists(backup)&&!fs::exists(destination))fs::rename(backup,destination,ec);
+   fs::remove_all(staging,ec);
+   if(downloaded&&!extracted)error+=" The ZIP archive was kept for diagnosis.";
+   setPcsxInstallerStatus(error);
+  }
+  std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
+  pcsxInstallerState.active=false;pcsxInstallerState.complete=true;pcsxInstallerState.success=error.empty();
+ });
 }
 static std::filesystem::path pcsxInstallRoot(const std::filesystem::path& executable){
  std::error_code ec;
@@ -1202,32 +1294,37 @@ void EditorUI::draw(){
  }
  if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("Third-party tool credits: PCSX-Redux (GPL-2.0; installed separately) and mkpsxiso by Lameguy64 and contributors (GPL-2.0; downloaded separately).");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
  if(pcsxInstallerWindowOpen){
-  ImGui::SetNextWindowSize(ImVec2(500.0f,300.0f),ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(420.0f,190.0f),ImGuiCond_FirstUseEver);
   if(ImGui::Begin("Download Emulator/debugger",&pcsxInstallerWindowOpen)){
-   ImGui::Text("PCSX-Redux");
-   ImGui::TextWrapped("CrashEdit-VC will download the pinned PCSX-Redux build for this platform, extract it into the emu/pcsx-redux folder, and remove the archive after a successful install.");
-   ImGui::Separator();
-   const char* url=pcsxReduxDownloadPage();
-   bool active=false,complete=false,success=false;float installerProgress=0.0f;std::string installerStatus;
-   {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);active=pcsxInstallerState.active;complete=pcsxInstallerState.complete;success=pcsxInstallerState.success;installerProgress=pcsxInstallerState.progress;installerStatus=pcsxInstallerState.status;}
+   const char* pcsxUrl=pcsxReduxDownloadPage();
+   const char* mkUrl=mkpsxisoDownloadUrl();
+   const auto pcsxRoot=pcsxInstallRoot(std::filesystem::u8path(pcsxExecutablePath_));
+   const auto pcsxInstalled=findPcsxReduxExecutable(pcsxRoot);
+   const auto mkRoot=applicationDirectory_/"emu"/"mkpsxiso";
+   const auto mkInstalled=findMkpsxisoExecutable(mkRoot);
+   if(!pcsxInstalled.empty())std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",pcsxInstalled.string().c_str());
+   bool active=false,complete=false,success=false;float progress=0.0f;std::string status;
+   {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);active=pcsxInstallerState.active;complete=pcsxInstallerState.complete;success=pcsxInstallerState.success;progress=pcsxInstallerState.progress;status=pcsxInstallerState.status;}
    if(!active&&pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
-   const auto root=pcsxInstallRoot(std::filesystem::u8path(pcsxExecutablePath_));
-   const auto installedExecutable=findPcsxReduxExecutable(root);
-   if(!installedExecutable.empty())std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",installedExecutable.string().c_str());
-   if(!url)ImGui::TextWrapped("No pinned PCSX-Redux build is available for this platform/architecture.");
-   else if(!installedExecutable.empty()){
-    ImGui::TextWrapped("PCSX-Redux is already installed. CrashEdit-VC will use the existing copy; no download is needed.");
-   }else{
-    if(active)ImGui::TextDisabled("Please keep CrashEdit-VC open while installation finishes.");
-    if(ImGui::Button(active?"Installing...":(complete&&!success?"Retry download":"Download and install"),ImVec2(210.0f,0.0f))&&!active)
-     startPcsxReduxInstaller(root,url);
+   const ImVec4 installedColor(0.20f,0.72f,0.34f,1.0f);
+   auto drawToolButton=[&](const char* name,bool installed,bool available,bool busy,const std::function<void()>& action){
+    const std::string label=std::string(installed?"✓ ":"")+name;
+    if(installed){ImGui::PushStyleColor(ImGuiCol_Button,installedColor);ImGui::PushStyleColor(ImGuiCol_ButtonHovered,installedColor);ImGui::PushStyleColor(ImGuiCol_ButtonActive,installedColor);}
+    if(!available||installed||busy)ImGui::BeginDisabled();
+    if(ImGui::Button(label.c_str(),ImVec2(-FLT_MIN,34.0f))&&action)action();
+    if(!available||installed||busy)ImGui::EndDisabled();
+    if(installed)ImGui::PopStyleColor(3);
+   };
+   drawToolButton("Download PCSX-Redux",!pcsxInstalled.empty(),pcsxUrl!=nullptr,active,[&](){if(pcsxUrl)startPcsxReduxInstaller(pcsxRoot,pcsxUrl);});
+   ImGui::Spacing();
+   drawToolButton("Download mkpsxiso",!mkInstalled.empty(),mkUrl!=nullptr,active,[&](){if(mkUrl)startMkpsxisoInstaller(mkRoot,mkUrl);});
+   if(!pcsxUrl||!mkUrl)ImGui::TextDisabled("A download is not available for this platform.");
+   if(active||(complete&&success)){
+    ImGui::Spacing();
+    char label[32]{};std::snprintf(label,sizeof(label),"%d%%",static_cast<int>(progress*100.0f));
+    ImGui::ProgressBar(progress,ImVec2(-FLT_MIN,0.0f),label);
    }
-   if(active||(complete&&success)){ImGui::Spacing();char progressLabel[32]{};std::snprintf(progressLabel,sizeof(progressLabel),"%d%%",static_cast<int>(installerProgress*100.0f));ImGui::ProgressBar(installerProgress,ImVec2(-FLT_MIN,0.0f),progressLabel);}
-   ImGui::Spacing();ImGui::TextWrapped("%s",installerStatus.c_str());
-   ImGui::Separator();
-   ImGui::Text("mkpsxiso — PlayStation disc image builder");
-   ImGui::TextWrapped("CrashEdit-VC does not build or bundle mkpsxiso. This button opens the official v2.30 release page. Download the matching prebuilt archive and extract it into emu/mkpsxiso; the executable must be named mkpsxiso.exe on Windows or mkpsxiso on Linux/macOS.");
-   if(ImGui::Button("Download mkpsxiso"))openMkpsxisoDownloadPage();
+   if(!status.empty())ImGui::TextWrapped("%s",status.c_str());
   }
   ImGui::End();
  }
