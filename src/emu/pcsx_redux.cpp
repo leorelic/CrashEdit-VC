@@ -83,9 +83,68 @@ PcsxRedux::~PcsxRedux() {
     stop();
 }
 
+bool PcsxRedux::buildDiscImage(const std::filesystem::path& builder,
+                                const std::filesystem::path& projectFile,
+                                std::string& error) {
+    error.clear();
+    if (!std::filesystem::is_regular_file(builder)) {
+        error = "mkpsxiso was not found beside CrashEdit-VC: " + builder.string();
+        return false;
+    }
+    if (!std::filesystem::is_regular_file(projectFile)) {
+        error = "Temporary disc project was not created: " + projectFile.string();
+        return false;
+    }
+#ifdef _WIN32
+    const std::wstring tool = builder.wstring();
+    const std::wstring project = projectFile.wstring();
+    std::wstring commandLine = L"\"" + tool + L"\" -y -q \"" + project + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    const std::wstring workingDirectory = projectFile.parent_path().wstring();
+    if (!CreateProcessW(builder.wstring().c_str(), commandLine.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, workingDirectory.c_str(), &startup, &process)) {
+        error = "Could not start mkpsxiso (Windows error " + std::to_string(GetLastError()) + ").";
+        return false;
+    }
+    CloseHandle(process.hThread);
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(process.hProcess, &exitCode);
+    CloseHandle(process.hProcess);
+    if (exitCode != 0) {
+        error = "mkpsxiso failed with exit code " + std::to_string(exitCode) + ".";
+        return false;
+    }
+#else
+    const std::string tool = builder.string();
+    const std::string project = projectFile.filename().string();
+    const pid_t child = fork();
+    if (child < 0) {
+        error = "Could not start mkpsxiso process.";
+        return false;
+    }
+    if (child == 0) {
+        if (chdir(projectFile.parent_path().c_str()) != 0) _exit(126);
+        char* const arguments[] = {
+            const_cast<char*>(tool.c_str()), const_cast<char*>("-y"),
+            const_cast<char*>("-q"), const_cast<char*>(project.c_str()), nullptr
+        };
+        execv(tool.c_str(), arguments);
+        _exit(127);
+    }
+    int status = 0;
+    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        error = "mkpsxiso failed while generating the temporary BIN/CUE image.";
+        return false;
+    }
+#endif
+    return true;
+}
+
 bool PcsxRedux::launch(const std::filesystem::path& executable,
-                        const std::filesystem::path& gameExecutable,
-                        const std::filesystem::path& pcdrvBase,
+                        const std::filesystem::path& cueFile,
                         std::string& error) {
     error.clear();
     if (isRunning()) {
@@ -96,22 +155,15 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
         error = "PCSX-Redux executable was not found: " + executable.string();
         return false;
     }
-    if (!std::filesystem::is_regular_file(gameExecutable)) {
-        error = "Crash 2 PS-X executable was not staged: " + gameExecutable.string();
-        return false;
-    }
-    if (!std::filesystem::is_directory(pcdrvBase)) {
-        error = "Temporary PC-drive directory was not found: " + pcdrvBase.string();
+    if (!std::filesystem::is_regular_file(cueFile)) {
+        error = "Temporary BIN/CUE image was not generated: " + cueFile.string();
         return false;
     }
 
 #ifdef _WIN32
     const std::wstring emulator = executable.wstring();
-    const std::wstring game = gameExecutable.wstring();
-    const std::wstring pcdrv = pcdrvBase.wstring();
-    std::wstring commandLine = L"\"" + emulator +
-        L"\" -no-ui -shmdisplay -pcdrv -pcdrvbase \"" + pcdrv +
-        L"\" -exe \"" + game + L"\" -run";
+    const std::wstring cue = cueFile.wstring();
+    std::wstring commandLine = L"\"" + emulator + L"\" -no-ui -shmdisplay -iso \"" + cue + L"\" -run";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
@@ -128,8 +180,7 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
     processId_ = process.dwProcessId;
 #else
     const std::string executableString = executable.string();
-    const std::string gameString = gameExecutable.string();
-    const std::string pcdrvString = pcdrvBase.string();
+    const std::string cueString = cueFile.string();
     const pid_t child = fork();
     if (child < 0) {
         error = "Could not fork PCSX-Redux process.";
@@ -140,11 +191,8 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
             const_cast<char*>(executableString.c_str()),
             const_cast<char*>("-no-ui"),
             const_cast<char*>("-shmdisplay"),
-            const_cast<char*>("-pcdrv"),
-            const_cast<char*>("-pcdrvbase"),
-            const_cast<char*>(pcdrvString.c_str()),
-            const_cast<char*>("-exe"),
-            const_cast<char*>(gameString.c_str()),
+            const_cast<char*>("-iso"),
+            const_cast<char*>(cueString.c_str()),
             const_cast<char*>("-run"),
             nullptr
         };
