@@ -1,0 +1,56 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace CrashEdit {
+
+struct PcsxReduxDisplayInfo {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    bool depth24 = false;
+    bool enabled = false;
+    std::uint32_t frame = 0;
+};
+
+class PcsxRedux {
+public:
+    PcsxRedux() = default;
+    ~PcsxRedux();
+
+    PcsxRedux(const PcsxRedux&) = delete;
+    PcsxRedux& operator=(const PcsxRedux&) = delete;
+
+    bool launch(const std::filesystem::path& executable, std::string& error);
+    void stop();
+    bool isRunning();
+
+    // Returns false until the emulator has created a compatible shared display block.
+    bool readDisplayFrame(PcsxReduxDisplayInfo& info, std::vector<std::uint16_t>& vram);
+
+    // PS1 pad bits are active-low. A value of 0xffff means every button is released.
+    bool setPad(int port, std::uint16_t buttons);
+    void setHostInputEnabled(bool enabled);
+
+private:
+    bool attachDisplay();
+    void detachDisplay();
+
+    std::uint32_t processId_ = 0;
+#ifdef _WIN32
+    void* processHandle_ = nullptr;
+    void* threadHandle_ = nullptr;
+    void* mappingHandle_ = nullptr;
+#else
+    int processIdNative_ = -1;
+    int sharedMemoryFd_ = -1;
+#endif
+    void* mappedMemory_ = nullptr;
+    std::size_t mappedSize_ = 0;
+};
+
+} // namespace CrashEdit
