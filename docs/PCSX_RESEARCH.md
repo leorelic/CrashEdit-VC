@@ -339,7 +339,7 @@ When Play is pressed, CrashEdit-VC:
 
 ### Installing mkpsxiso separately
 
-The **Download Emulator/debugger** window has a separate **Download mkpsxiso** link. It opens the official [mkpsxiso releases page](https://github.com/Lameguy64/mkpsxiso/releases/latest). Download the matching prebuilt archive and extract its contents so the executable is located here:
+The **Download Emulator/debugger** window has a separate **Download mkpsxiso** link. It opens the official [mkpsxiso releases page](https://github.com/Lameguy64/mkpsxiso/releases/tag/v2.30). Download the matching prebuilt archive and extract its contents so the executable is located here:
 
 - Windows: `emu/mkpsxiso/mkpsxiso.exe`
 - Linux: `emu/mkpsxiso/mkpsxiso`
