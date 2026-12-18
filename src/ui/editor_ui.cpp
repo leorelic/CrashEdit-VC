@@ -497,6 +497,7 @@ static void setPcsxInstallerStatus(const std::string& status){
  pcsxInstallerState.status=status;
 }
 static void startPcsxReduxInstaller(const std::filesystem::path& destination,const std::string& url){
+ {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);if(pcsxInstallerState.active)return;}
  if(pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
  {
   std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
@@ -544,6 +545,13 @@ static void startPcsxReduxInstaller(const std::filesystem::path& destination,con
    if(std::system(extractCommand.c_str())!=0)throw std::runtime_error("Could not extract the PCSX-Redux ZIP archive. Ensure the unzip utility is installed.");
 #endif
    extracted=true;
+#ifndef _WIN32
+   for(fs::recursive_directory_iterator it(staging,ec),end;!ec&&it!=end;it.increment(ec)){
+    if(it->is_regular_file(ec)&&lowercase(it->path().filename().string())=="pcsx-redux")
+     fs::permissions(it->path(),fs::perms::owner_exec|fs::perms::group_exec|fs::perms::others_exec,fs::perm_options::add,ec);
+   }
+#endif
+   if(findPcsxReduxExecutable(staging).empty())throw std::runtime_error("The downloaded package did not contain the expected PCSX-Redux executable.");
    setPcsxInstallerStatus("Installing emulator files...");
    if(fs::exists(destination))fs::rename(destination,backup);
    fs::rename(staging,destination);
@@ -580,7 +588,9 @@ static std::filesystem::path findPcsxReduxExecutable(const std::filesystem::path
  return {};
 }
 static std::filesystem::path pcsxInstallRoot(const std::filesystem::path& executable){
+ std::error_code ec;
  auto path=executable;
+ if(std::filesystem::is_regular_file(path,ec))path=path.parent_path();
  while(!path.empty()&&path.filename()!="pcsx-redux"&&path.has_parent_path())path=path.parent_path();
  return path.filename()=="pcsx-redux"?path:executable.parent_path();
 }
