@@ -639,16 +639,24 @@ static void startPcsxReduxInstaller(const std::filesystem::path& destination,con
 static std::filesystem::path findPcsxReduxExecutable(const std::filesystem::path& root){
  std::error_code ec;
  if(!std::filesystem::exists(root,ec))return {};
+#ifdef _WIN32
+ std::filesystem::path launcher;
  for(std::filesystem::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
   if(!it->is_regular_file(ec))continue;
   const std::string name=lowercase(it->path().filename().string());
-#ifdef _WIN32
-  if(name=="pcsx-redux.exe")return it->path();
+  // The upstream Windows package includes a runtime-checking wrapper (pcsx-redux.exe)
+  // and the actual emulator (pcsx-redux.main). Launch the emulator directly so its
+  // hidden/no-console process flags and redirected output are not lost through a child.
+  if(name=="pcsx-redux.main")return it->path();
+  if(name=="pcsx-redux.exe"&&launcher.empty())launcher=it->path();
+ }
+ return launcher;
 #else
-  if(name=="pcsx-redux")return it->path();
-#endif
+ for(std::filesystem::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
+  if(it->is_regular_file(ec)&&it->path().filename()=="pcsx-redux")return it->path();
  }
  return {};
+#endif
 }
 static const char* mkpsxisoDownloadUrl(){
 #ifdef _WIN32
