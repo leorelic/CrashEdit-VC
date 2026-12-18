@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <deque>
 #include <vector>
 
 namespace CrashEdit {
@@ -27,6 +28,7 @@ public:
 
     static bool buildDiscImage(const std::filesystem::path& builder, const std::filesystem::path& projectFile, std::string& error);
     bool launch(const std::filesystem::path& executable, const std::filesystem::path& cueFile, std::string& error);
+    std::vector<std::string> takeOutputLines();
     void stop();
     bool isRunning();
 
@@ -42,6 +44,9 @@ private:
     void detachDisplay();
 
     std::uint32_t processId_ = 0;
+    std::filesystem::path outputLogPath_;
+    std::uintmax_t outputLogOffset_ = 0;
+    std::string outputLogPending_;
 #ifdef _WIN32
     void* processHandle_ = nullptr;
     void* threadHandle_ = nullptr;
