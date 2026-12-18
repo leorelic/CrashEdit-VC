@@ -28,6 +28,7 @@
 #include <ctime>
 #include <thread>
 #include <mutex>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -474,6 +475,7 @@ struct PcsxInstallerState {
  std::mutex mutex;
  std::thread worker;
  bool active=false,complete=false,success=false;
+ float progress=0.0f;
  std::string status="Ready to download PCSX-Redux.";
 };
 static PcsxInstallerState pcsxInstallerState;
@@ -517,6 +519,22 @@ static void setPcsxInstallerStatus(const std::string& status){
  std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
  pcsxInstallerState.status=status;
 }
+static void setPcsxInstallerProgress(float progress,const std::string& status){
+ std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
+ pcsxInstallerState.progress=std::clamp(progress,0.0f,1.0f);
+ pcsxInstallerState.status=status;
+}
+static float readPcsxCurlProgress(const std::filesystem::path& file){
+ std::ifstream input(file,std::ios::binary);
+ if(!input)return -1.0f;
+ const std::string output((std::istreambuf_iterator<char>(input)),std::istreambuf_iterator<char>());
+ const auto percent=output.find_last_of('%');
+ if(percent==std::string::npos)return -1.0f;
+ std::size_t begin=percent;
+ while(begin>0&&(std::isdigit(static_cast<unsigned char>(output[begin-1]))||output[begin-1]=='.'))--begin;
+ if(begin==percent)return -1.0f;
+ try{return std::clamp(std::stof(output.substr(begin,percent-begin))/100.0f,0.0f,1.0f);}catch(...){return -1.0f;}
+}
 static void startPcsxReduxInstaller(const std::filesystem::path& destination,const std::string& url){
  {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);if(pcsxInstallerState.active)return;}
  if(pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
@@ -524,6 +542,7 @@ static void startPcsxReduxInstaller(const std::filesystem::path& destination,con
   std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
   if(pcsxInstallerState.active)return;
   pcsxInstallerState.active=true;pcsxInstallerState.complete=false;pcsxInstallerState.success=false;
+  pcsxInstallerState.progress=0.0f;
   pcsxInstallerState.status="Preparing download...";
  }
  pcsxInstallerState.worker=std::thread([destination,url](){
@@ -540,13 +559,33 @@ static void startPcsxReduxInstaller(const std::filesystem::path& destination,con
   std::string error;
   try{
    fs::create_directories(parent);
-   std::error_code ec;fs::remove_all(staging,ec);fs::remove_all(backup,ec);fs::remove(archive,ec);
-   setPcsxInstallerStatus("Downloading PCSX-Redux...");
-   const std::string downloadCommand="curl -fL --retry 2 --connect-timeout 30 --output "+pcsxShellQuote(archive.string())+" "+pcsxShellQuote(url);
-   if(runPcsxInstallerCommand(downloadCommand)!=0)throw std::runtime_error("Download failed. Check your connection and try again.");
+   std::error_code ec;
+   if(!findPcsxReduxExecutable(destination).empty()){
+    setPcsxInstallerProgress(1.0f,"PCSX-Redux is already installed. No download was needed.");
+    std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
+    pcsxInstallerState.active=false;pcsxInstallerState.complete=true;pcsxInstallerState.success=true;
+    return;
+   }
+   fs::remove_all(staging,ec);fs::remove_all(backup,ec);fs::remove(archive,ec);
+   const fs::path progressFile=parent/"pcsx-redux-download-progress.txt";
+   fs::remove(progressFile,ec);
+   setPcsxInstallerProgress(0.0f,"Downloading PCSX-Redux...");
+   const std::string downloadCommand="curl -fL --progress-bar --stderr "+pcsxShellQuote(progressFile.string())+" --retry 2 --connect-timeout 30 --output "+pcsxShellQuote(archive.string())+" "+pcsxShellQuote(url);
+   std::atomic<bool> downloadFinished{false};
+   int downloadResult=-1;
+   std::thread downloadThread([&](){downloadResult=runPcsxInstallerCommand(downloadCommand);downloadFinished.store(true);});
+   while(!downloadFinished.load()){
+    const float downloadProgress=readPcsxCurlProgress(progressFile);
+    if(downloadProgress>=0.0f)setPcsxInstallerProgress(downloadProgress*0.80f,"Downloading PCSX-Redux... "+std::to_string(static_cast<int>(downloadProgress*100.0f))+"%");
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+   }
+   downloadThread.join();
+   fs::remove(progressFile,ec);
+   if(downloadResult!=0)throw std::runtime_error("Download failed. Check your connection and try again.");
    downloaded=true;
+   setPcsxInstallerProgress(0.82f,"Download complete. Preparing extraction...");
    fs::create_directories(staging);
-   setPcsxInstallerStatus("Extracting emulator...");
+   setPcsxInstallerProgress(0.84f,"Extracting emulator...");
 #ifdef _WIN32
    const std::string ps="Expand-Archive -LiteralPath '"+pcsxPowerShellLiteral(archive.string())+"' -DestinationPath '"+pcsxPowerShellLiteral(staging.string())+"' -Force";
    const std::string extractCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "+pcsxShellQuote(ps);
@@ -566,6 +605,7 @@ static void startPcsxReduxInstaller(const std::filesystem::path& destination,con
    if(std::system(extractCommand.c_str())!=0)throw std::runtime_error("Could not extract the PCSX-Redux ZIP archive. Ensure the unzip utility is installed.");
 #endif
    extracted=true;
+   setPcsxInstallerProgress(0.94f,"Extraction complete. Validating emulator...");
 #ifndef _WIN32
    for(fs::recursive_directory_iterator it(staging,ec),end;!ec&&it!=end;it.increment(ec)){
     if(it->is_regular_file(ec)&&lowercase(it->path().filename().string())=="pcsx-redux")
@@ -573,13 +613,13 @@ static void startPcsxReduxInstaller(const std::filesystem::path& destination,con
    }
 #endif
    if(findPcsxReduxExecutable(staging).empty())throw std::runtime_error("The downloaded package did not contain the expected PCSX-Redux executable.");
-   setPcsxInstallerStatus("Installing emulator files...");
+   setPcsxInstallerProgress(0.97f,"Installing emulator files...");
    if(fs::exists(destination))fs::rename(destination,backup);
    fs::rename(staging,destination);
    fs::remove_all(backup,ec);
    fs::remove(archive,ec);
    if(ec||fs::exists(archive))throw std::runtime_error("PCSX-Redux was installed, but the downloaded archive could not be deleted.");
-   setPcsxInstallerStatus("PCSX-Redux installed. The downloaded archive has been removed.");
+   setPcsxInstallerProgress(1.0f,"PCSX-Redux installed. The downloaded archive has been removed.");
   }catch(const std::exception& e){
    error=e.what();
    std::error_code ec;
@@ -1144,24 +1184,21 @@ void EditorUI::draw(){
    ImGui::TextWrapped("CrashEdit-VC will download the pinned PCSX-Redux build for this platform, extract it into the emu/pcsx-redux folder, and remove the archive after a successful install.");
    ImGui::Separator();
    const char* url=pcsxReduxDownloadPage();
-   bool active=false,complete=false,success=false;std::string installerStatus;
-   {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);active=pcsxInstallerState.active;complete=pcsxInstallerState.complete;success=pcsxInstallerState.success;installerStatus=pcsxInstallerState.status;}
+   bool active=false,complete=false,success=false;float installerProgress=0.0f;std::string installerStatus;
+   {std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);active=pcsxInstallerState.active;complete=pcsxInstallerState.complete;success=pcsxInstallerState.success;installerProgress=pcsxInstallerState.progress;installerStatus=pcsxInstallerState.status;}
    if(!active&&pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
+   const auto root=pcsxInstallRoot(std::filesystem::u8path(pcsxExecutablePath_));
+   const auto installedExecutable=findPcsxReduxExecutable(root);
+   if(!installedExecutable.empty())std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",installedExecutable.string().c_str());
    if(!url)ImGui::TextWrapped("No pinned PCSX-Redux build is available for this platform/architecture.");
-   else{
+   else if(!installedExecutable.empty()){
+    ImGui::TextWrapped("PCSX-Redux is already installed. CrashEdit-VC will use the existing copy; no download is needed.");
+   }else{
     if(active)ImGui::TextDisabled("Please keep CrashEdit-VC open while installation finishes.");
-    if(ImGui::Button(active?"Installing...":(complete&&!success?"Retry download":"Download and install"),ImVec2(210.0f,0.0f))&&!active){
-     const auto root=pcsxInstallRoot(std::filesystem::u8path(pcsxExecutablePath_));
+    if(ImGui::Button(active?"Installing...":(complete&&!success?"Retry download":"Download and install"),ImVec2(210.0f,0.0f))&&!active)
      startPcsxReduxInstaller(root,url);
-    }
-    if(complete&&success){
-     const auto root=pcsxInstallRoot(std::filesystem::u8path(pcsxExecutablePath_));
-     const auto executable=findPcsxReduxExecutable(root);
-     if(!executable.empty())std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",executable.string().c_str());
-    }
    }
-   if(active){ImGui::Spacing();ImGui::ProgressBar(-1.0f,ImVec2(-FLT_MIN,0.0f),"Working...");}
-   else if(complete&&success){ImGui::Spacing();ImGui::ProgressBar(1.0f,ImVec2(-FLT_MIN,0.0f),"Complete");}
+   if(active||(complete&&success)){ImGui::Spacing();char progressLabel[32]{};std::snprintf(progressLabel,sizeof(progressLabel),"%d%%",static_cast<int>(installerProgress*100.0f));ImGui::ProgressBar(installerProgress,ImVec2(-FLT_MIN,0.0f),progressLabel);}
    ImGui::Spacing();ImGui::TextWrapped("%s",installerStatus.c_str());
   }
   ImGui::End();
