@@ -265,3 +265,38 @@ Keep implementation incremental and confined to the Play/emulator feature.
 - Do not claim a successful game boot until tested with a real, user-provided executable and matching data.
 
 **Current decision:** PCSX-Redux is a viable first backend candidate. Its existing shared-memory display, controller input, Lua bindings and Web API appear sufficient to begin a prototype without forking it. The first implementation milestone should be a standalone shared-display proof of concept, followed by a minimal Play view in CrashEdit-VC.
+
+
+## 10. Revised Play boot design: direct PS-X EXE + temporary host directory
+
+The proposed first runtime workflow is now:
+
+1. The user places a legally obtained Crash 2 PS-X executable beside the CrashEdit-VC application (or in a clearly documented game-runtime folder).
+2. The user opens an NSF/NSD in CrashEdit-VC and presses **Play**.
+3. CrashEdit-VC creates/recreates an isolated `temp/disc/` directory under the application data/root directory.
+4. It stages a copy of the selected NSF and NSD there, along with any required companion files discovered by inspection/testing.
+5. PCSX-Redux is launched directly against the staged PS-X EXE. An ISO/BIN/CUE is not a prerequisite for this direct-executable boot path.
+6. The Crash-specific boot-level debugger script selects the staged level data once the game has initialized.
+
+### Important distinction: direct EXE boot versus game data access
+
+PCSX-Redux direct PS-X EXE loading bypasses the need to build a disc image merely to start the executable. It does **not** by itself guarantee that the game can read arbitrary files from a host directory. The proposed `temp/disc/` is a host-side staging directory, not automatically a PS1 filesystem.
+
+PCSX-Redux's PC-drive facility (CLI options reported as `-pcdrv` and `-pcdrvbase`) may expose a host directory to the emulated system, but its exact guest interface and compatibility with Crash 2's loader must be verified. Do not assume Crash 2 can read NSF/NSD through it without evidence. If it cannot, the game-specific loader path or another supported data injection mechanism must be established before claiming the staged files are usable.
+
+### Safety and implementation requirements
+
+- Never modify the user's original PS-X EXE, NSF or NSD.
+- Recreate only the dedicated temporary staging directory; never recursively delete a user-selected directory.
+- Copy files rather than moving them. Preserve filenames and pair the NSF/NSD using the editor's actual loaded paths.
+- Validate the selected game executable and required NSF/NSD before launching.
+- Keep NTSC and PAL executable selection explicit; do not silently mix region-specific addresses or boot scripts.
+- Do not invent the expected NSF/NSD filenames, directory hierarchy, or companion-file set. Determine them from the Crash 2 loader and sample data.
+- Pass paths to PCSX-Redux using safely quoted/constructed process arguments; do not build a shell command string from user-controlled paths.
+- A failed staging or launch operation must leave the original source files untouched and report which step failed.
+- Keep generated staging data isolated under `temp/disc/`; make cleanup predictable and limited to that generated directory.
+
+### Revised first implementation milestone
+
+Implement the safe staging and direct-EXE launch plumbing first, while keeping the emulator's docked display and shared-memory rendering as separate work. Verify the actual PCSX-Redux direct-EXE CLI option against the installed build. Then test whether Crash 2 can access the staged level data through PC-drive or its native loader. Until that is proven, label the workflow as an executable boot/staging prototype rather than a working level boot.
+
