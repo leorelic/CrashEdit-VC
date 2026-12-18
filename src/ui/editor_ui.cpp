@@ -1323,7 +1323,7 @@ void EditorUI::draw(){
     const std::string label=installed?(std::string("✓ ")+std::string(name).substr(9)):name;
     if(installed){ImGui::PushStyleColor(ImGuiCol_Button,installedColor);ImGui::PushStyleColor(ImGuiCol_ButtonHovered,installedColor);ImGui::PushStyleColor(ImGuiCol_ButtonActive,installedColor);}
     if(!available||installed||busy)ImGui::BeginDisabled();
-    if(ImGui::Button(label.c_str(),ImVec2(-FLT_MIN,34.0f))&&action)action();
+    if(ImGui::Button(label.c_str(),ImVec2(-FLT_MIN,34.0f)))action();
     if(!available||installed||busy)ImGui::EndDisabled();
     if(installed)ImGui::PopStyleColor(3);
    };
