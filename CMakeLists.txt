@@ -88,7 +88,7 @@ if(CRASHEDIT_BUILD_APP)
     target_include_directories(CrashEdit PRIVATE src third_party/ImGuiColorTextEdit)
     target_link_libraries(CrashEdit PRIVATE crashedit_imgui glfw OpenGL::GL)
     if(WIN32)
-        target_link_libraries(CrashEdit PRIVATE comdlg32)
+        target_link_libraries(CrashEdit PRIVATE comdlg32 shell32)
     endif()
 
     if(MSVC)
