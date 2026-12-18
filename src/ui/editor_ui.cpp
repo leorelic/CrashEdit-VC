@@ -492,6 +492,7 @@ static std::string pcsxPowerShellLiteral(const std::string& value){
  for(char c:value){result+=c;if(c=='\'')result+='\'';}
  return result;
 }
+static std::filesystem::path findPcsxReduxExecutable(const std::filesystem::path& root);
 static void setPcsxInstallerStatus(const std::string& status){
  std::lock_guard<std::mutex> lock(pcsxInstallerState.mutex);
  pcsxInstallerState.status=status;
