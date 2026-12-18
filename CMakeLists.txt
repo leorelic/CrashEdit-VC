@@ -70,6 +70,7 @@ if(CRASHEDIT_BUILD_APP)
     add_executable(CrashEdit ${CRASHEDIT_EXECUTABLE_TYPE}
         src/main.cpp
         src/app/application.cpp
+        src/emu/pcsx_redux.cpp
         src/core/workspace.cpp
         src/core/diagnostics.cpp
         src/core/file_save.cpp
