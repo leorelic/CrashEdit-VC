@@ -786,11 +786,18 @@ EditorUI::EditorUI(Workspace& w,const std::filesystem::path& temporaryDirectory)
  historyLogPath_=temporaryDirectory_/"cevc-temp-history.txt";
  historySnapshotDirectory_=historyLogPath_.parent_path()/"cevc-temp-history-snapshots";
  const auto emulatorDirectory=applicationDirectory_/"emu"/"pcsx-redux";
+ // Resolve the actual emulator binary during startup. The Windows package's
+ // pcsx-redux.exe is a wrapper; pcsx-redux.main is the process that owns the
+ // shared-display mapping. Previously this resolution happened only while
+ // Extra Tools Installer was open, making Play depend on that window.
+ auto emulatorExecutable=findPcsxReduxExecutable(emulatorDirectory);
+ if(emulatorExecutable.empty()){
 #ifdef _WIN32
- const auto emulatorExecutable=emulatorDirectory/"pcsx-redux.exe";
+  emulatorExecutable=emulatorDirectory/"pcsx-redux.exe";
 #else
- const auto emulatorExecutable=emulatorDirectory/"pcsx-redux";
+  emulatorExecutable=emulatorDirectory/"pcsx-redux";
 #endif
+ }
  std::snprintf(pcsxExecutablePath_,sizeof(pcsxExecutablePath_),"%s",emulatorExecutable.string().c_str());
 }
 EditorUI::~EditorUI(){
