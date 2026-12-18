@@ -1926,7 +1926,7 @@ void EditorUI::drawPcsxReduxWindow(){
    if(preparePlayEnvironment(cueFile,discDirectory,error)){
     if(pcsxRedux_.launch(std::filesystem::u8path(pcsxExecutablePath_),cueFile,discDirectory/"CrashEdit-BootLevel.lua",error)){
      pcsxSessionActive_=true;pcsxFrameAvailable_=false;pcsxTextureFrame_=0;
-     pcsxStatus_="Crash 2 PAL boot-level byte written by the startup Lua script. Waiting for the shared display.";
+     pcsxStatus_="PCSX-Redux fast boot enabled. Applying Crash 2 PAL boot-level selection; waiting for the shared display.";
     }else{pcsxStatus_=error;cleanupPlayEnvironment();}
    }else pcsxStatus_=error;
   }
