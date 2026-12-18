@@ -1700,7 +1700,7 @@ void EditorUI::drawPcsxReduxWindow(){
  if(running){
   if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
    pcsxFrameAvailable_=pcsxDisplayInfo_.enabled;
-   if(pcsxFrameAvailable_&&pcsxDisplayInfo_.frame!=pcsxTextureFrame_&&!pcsxDisplayInfo_.depth24){
+   if(pcsxFrameAvailable_&&(!pcsxTexture_||pcsxDisplayInfo_.frame!=pcsxTextureFrame_)&&!pcsxDisplayInfo_.depth24){
     const int x=pcsxDisplayInfo_.x,y=pcsxDisplayInfo_.y;
     const int width=pcsxDisplayInfo_.width,height=pcsxDisplayInfo_.height;
     if(x>=0&&y>=0&&width>0&&height>0&&x+width<=1024&&y+height<=512){
