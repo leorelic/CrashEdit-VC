@@ -1174,7 +1174,6 @@ void EditorUI::draw(){
   }
  }
  drawViewport();
- drawPcsxReduxWindow();
  drawBottom();
  if(showAnimationWorkspace)drawAnimationViewer();
  if(showAnimationWorkspace&&animationFaceEditing_)drawFaceEditor();
@@ -1313,6 +1312,9 @@ void EditorUI::draw(){
   ImGui::End();
  }
  if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("Third-party tool credits: PCSX-Redux (GPL-2.0; installed separately) and mkpsxiso by Lameguy64 and contributors (GPL-2.0; downloaded separately).");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
+ // Submit Play after the other docked editor windows so its requested focus
+ // and active tab are not overwritten later in this frame.
+ drawPcsxReduxWindow();
  if(pcsxInstallerWindowOpen){
   ImGui::SetNextWindowSize(ImVec2(420.0f,190.0f),ImGuiCond_FirstUseEver);
   if(ImGui::Begin("Extra Tools Installer",&pcsxInstallerWindowOpen)){
