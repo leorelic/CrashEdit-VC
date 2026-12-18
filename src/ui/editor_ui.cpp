@@ -477,7 +477,7 @@ struct PcsxInstallerState {
  std::thread worker;
  bool active=false,complete=false,success=false;
  float progress=0.0f;
- std::string status="Ready to download PCSX-Redux.";
+ std::string status="Ready. Choose a tool to download and install.";
 };
 static PcsxInstallerState pcsxInstallerState;
 static std::string pcsxShellQuote(const std::string& value){
@@ -1307,7 +1307,7 @@ void EditorUI::draw(){
  if(about_){ImGui::OpenPopup("About CrashEdit");about_=false;}if(ImGui::BeginPopupModal("About CrashEdit",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){ImGui::Text("CrashEdit — cross-platform rewrite");ImGui::Text("C++20 / Dear ImGui / GLFW / OpenGL");ImGui::Separator();ImGui::TextWrapped("Third-party tool credits: PCSX-Redux (GPL-2.0; installed separately) and mkpsxiso by Lameguy64 and contributors (GPL-2.0; downloaded separately).");if(ImGui::Button("Close"))ImGui::CloseCurrentPopup();ImGui::EndPopup();}
  if(pcsxInstallerWindowOpen){
   ImGui::SetNextWindowSize(ImVec2(420.0f,190.0f),ImGuiCond_FirstUseEver);
-  if(ImGui::Begin("Download Emulator/debugger",&pcsxInstallerWindowOpen)){
+  if(ImGui::Begin("Extra Tools Installer",&pcsxInstallerWindowOpen)){
    const char* pcsxUrl=pcsxReduxDownloadPage();
    const char* mkUrl=mkpsxisoDownloadUrl();
    const auto pcsxRoot=pcsxInstallRoot(std::filesystem::u8path(pcsxExecutablePath_));
@@ -1320,12 +1320,20 @@ void EditorUI::draw(){
    if(!active&&pcsxInstallerState.worker.joinable())pcsxInstallerState.worker.join();
    const ImVec4 installedColor(0.20f,0.72f,0.34f,1.0f);
    auto drawToolButton=[&](const char* name,bool installed,bool available,bool busy,auto&& action){
-    const std::string label=installed?(std::string("✓ ")+std::string(name).substr(9)):name;
+    const std::string label=installed?std::string(name).substr(9):name;
     if(installed){ImGui::PushStyleColor(ImGuiCol_Button,installedColor);ImGui::PushStyleColor(ImGuiCol_ButtonHovered,installedColor);ImGui::PushStyleColor(ImGuiCol_ButtonActive,installedColor);}
     if(!available||installed||busy)ImGui::BeginDisabled();
-    if(ImGui::Button(label.c_str(),ImVec2(-FLT_MIN,34.0f)))action();
+    const bool clicked=ImGui::Button(label.c_str(),ImVec2(-FLT_MIN,34.0f));
     if(!available||installed||busy)ImGui::EndDisabled();
-    if(installed)ImGui::PopStyleColor(3);
+    if(installed){
+     const ImVec2 minimum=ImGui::GetItemRectMin(),maximum=ImGui::GetItemRectMax();
+     const ImVec2 check(minimum.x+13.0f,(minimum.y+maximum.y)*0.5f);
+     ImDrawList* drawList=ImGui::GetWindowDrawList();
+     drawList->AddLine(ImVec2(check.x,check.y),ImVec2(check.x+4.0f,check.y+4.0f),IM_COL32(235,255,239,255),2.5f);
+     drawList->AddLine(ImVec2(check.x+4.0f,check.y+4.0f),ImVec2(check.x+11.0f,check.y-5.0f),IM_COL32(235,255,239,255),2.5f);
+     ImGui::PopStyleColor(3);
+    }
+    if(clicked)action();
    };
    drawToolButton("Download PCSX-Redux",!pcsxInstalled.empty(),pcsxUrl!=nullptr,active,[&](){if(pcsxUrl)startPcsxReduxInstaller(pcsxRoot,pcsxUrl);});
    ImGui::Spacing();
