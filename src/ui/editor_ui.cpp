@@ -592,7 +592,7 @@ static std::filesystem::path findPcsxReduxExecutable(const std::filesystem::path
 static std::filesystem::path pcsxInstallRoot(const std::filesystem::path& executable){
  std::error_code ec;
  auto path=executable;
- if(std::filesystem::is_regular_file(path,ec))path=path.parent_path();
+ if(std::filesystem::is_regular_file(path,ec)||(!std::filesystem::exists(path,ec)&&path.filename()=="pcsx-redux"))path=path.parent_path();
  while(!path.empty()&&path.filename()!="pcsx-redux"&&path.has_parent_path())path=path.parent_path();
  return path.filename()=="pcsx-redux"?path:executable.parent_path();
 }
