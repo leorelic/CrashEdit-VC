@@ -85,6 +85,67 @@ PcsxRedux::~PcsxRedux() {
     stop();
 }
 
+bool PcsxRedux::buildDiscImage(const std::filesystem::path& builder,
+                                const std::filesystem::path& projectFile,
+                                std::string& error) {
+    error.clear();
+    if (!std::filesystem::is_regular_file(builder)) {
+        error = "mkpsxiso was not found in emu/mkpsxiso: " + builder.string() +
+                ". Use Help > Download Emulator/debugger to get the matching release.";
+        return false;
+    }
+    if (!std::filesystem::is_regular_file(projectFile)) {
+        error = "Temporary disc project was not created: " + projectFile.string();
+        return false;
+    }
+#ifdef _WIN32
+    const std::wstring tool = builder.wstring();
+    const std::wstring project = projectFile.wstring();
+    std::wstring commandLine = L"\"" + tool + L"\" -y -q \"" + project + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    const std::wstring workingDirectory = projectFile.parent_path().wstring();
+    if (!CreateProcessW(builder.wstring().c_str(), commandLine.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, workingDirectory.c_str(), &startup, &process)) {
+        error = "Could not start mkpsxiso (Windows error " + std::to_string(GetLastError()) + ").";
+        return false;
+    }
+    CloseHandle(process.hThread);
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(process.hProcess, &exitCode);
+    CloseHandle(process.hProcess);
+    if (exitCode != 0) {
+        error = "mkpsxiso failed with exit code " + std::to_string(exitCode) + ".";
+        return false;
+    }
+#else
+    const std::string tool = builder.string();
+    const std::string project = projectFile.filename().string();
+    const pid_t child = fork();
+    if (child < 0) {
+        error = "Could not start mkpsxiso process.";
+        return false;
+    }
+    if (child == 0) {
+        if (chdir(projectFile.parent_path().c_str()) != 0) _exit(126);
+        char* const arguments[] = {
+            const_cast<char*>(tool.c_str()), const_cast<char*>("-y"),
+            const_cast<char*>("-q"), const_cast<char*>(project.c_str()), nullptr
+        };
+        execv(tool.c_str(), arguments);
+        _exit(127);
+    }
+    int status = 0;
+    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        error = "mkpsxiso failed while generating the temporary BIN/CUE image.";
+        return false;
+    }
+#endif
+    return true;
+}
+
 bool PcsxRedux::launch(const std::filesystem::path& executable,
                         const std::filesystem::path& cueFile,
                         std::string& error) {
