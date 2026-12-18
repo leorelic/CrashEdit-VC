@@ -1879,13 +1879,12 @@ void EditorUI::drawPcsxReduxWindow(){
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  if(!pcsxWindowOpen_)return;
  if(pcsxPlayRequested_){
-  // Keep Play as an in-app floating window. Docking it into the viewport's
-  // current node made visibility depend on the surrounding dock layout.
-  const ImGuiViewport* viewport=ImGui::GetMainViewport();
-  const ImVec2 center(viewport->WorkPos.x+viewport->WorkSize.x*0.5f,
-                      viewport->WorkPos.y+viewport->WorkSize.y*0.5f);
-  ImGui::SetNextWindowPos(center,ImGuiCond_Always,ImVec2(0.5f,0.5f));
-  ImGui::SetNextWindowSize(ImVec2(760.0f,520.0f),ImGuiCond_Always);
+  // Put Play in the same dock node as the 3D Zone Editor, matching the
+  // original workspace layout and selecting it when Play is requested.
+  if(ImGuiWindow* viewportWindow=ImGui::FindWindowByName("3D Zone Editor")){
+   if(viewportWindow->DockNode)
+    ImGui::SetNextWindowDockID(viewportWindow->DockNode->ID,ImGuiCond_Always);
+  }
   ImGui::SetNextWindowCollapsed(false,ImGuiCond_Always);
   ImGui::SetNextWindowFocus();
  }
@@ -1905,7 +1904,7 @@ void EditorUI::drawPcsxReduxWindow(){
   }
  }
  ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
- if(!ImGui::Begin("Play",&pcsxWindowOpen_,ImGuiWindowFlags_NoDocking)){ImGui::End();return;}
+ if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();return;}
  const bool running=pcsxRedux_.isRunning();
  if(running){
   if(pcsxRedux_.readDisplayFrame(pcsxDisplayInfo_,pcsxVram_)){
