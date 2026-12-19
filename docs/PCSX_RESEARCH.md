@@ -198,7 +198,7 @@ A source fork is not currently necessary. Revisit it only if experiments establi
 
 ## 8. Implementation roadmap and current status
 
-**Playtest foundation checkpoint:** [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) (`cpp-port-foundation`, 2026-12-18). The user has tested the build and confirmed that the Play button now works as intended: PCSX-Redux is launched and its display appears in CrashEdit-VC's docked Play window without requiring the Extra Tools Installer window to be open. This is a foundation milestone, not completion of the planned debugger or live-edit workflow.
+**Current user-tested Playtest milestone:** [`1db5d1a`](https://github.com/leorelic/CrashEdit-VC/commit/1db5d1aacba32096afc5d3b23389e277035d835e) (`cpp-port-foundation`, 2026-12-19). The selected Crash 2 PAL level now boots successfully, with its level byte patched into the staged PS-X executable before launch; PCSX-Redux runs with Dynarec and the OpenGL GPU renderer. The earlier [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) remains the Play launch/display foundation checkpoint. Aspect-ratio correction, user-configurable keyboard/gamepad mapping, debugger communication and broader platform validation remain open.
 
 ### Phase 0 — verify the environment
 
@@ -213,7 +213,7 @@ A source fork is not currently necessary. Revisit it only if experiments establi
 - [x] Launch PCSX-Redux as a separate process with shared display enabled.
 - [x] Read the shared display from CrashEdit-VC and present the emulator output in the application.
 - [x] Keep frame polling and texture updates independent of whether the Play dock tab is currently visible/active.
-- [ ] Validate controller input transfer through the shared-memory protocol.
+- [ ] Validate controller input transfer through the shared-memory protocol and expose it through configurable keyboard/gamepad bindings.
 - [ ] Validate display modes beyond the currently tested Crash 2 output, including 24-bit and interlaced modes.
 - [ ] Complete standalone protocol/ABI tests and stale mapping/crash recovery tests.
 
@@ -231,20 +231,22 @@ A source fork is not currently necessary. Revisit it only if experiments establi
 - [ ] Add trustworthy checksum/signature verification where the publishers provide verifiable metadata.
 - [ ] Finish installer upgrade/retry/failure-path testing on Windows, Linux and macOS.
 - [ ] Validate the complete Playtest workflow on Linux and macOS, not just application compilation.
-- [ ] Add controller input from the CrashEdit-VC Play view.
+- [ ] Add configurable keyboard and gamepad input mapping in the Play view, including persistence and conflict handling.
 - [ ] Add user-facing emulator configuration/settings and robust recovery for unexpected process or shared-memory failures.
 
-**Foundation acceptance boundary:** the Playtest foundation is considered implemented at checkpoint `807d8e9` because the user confirmed that Play launches PCSX-Redux and displays it in the docked in-app Play surface without opening Extra Tools Installer. This does **not** establish that the selected Crash 2 level has booted successfully, that all regions/executables are supported, or that every supported OS has passed runtime testing.
+**Launch/display acceptance boundary:** checkpoint `807d8e9` establishes that Play launches PCSX-Redux and displays it in the docked in-app Play surface without opening Extra Tools Installer. The newer user-tested checkpoint `1db5d1a` additionally establishes successful boot into the selected Crash 2 PAL level with Dynarec and OpenGL GPU enabled. Neither checkpoint establishes correct 4:3 presentation, configurable keyboard/gamepad mapping, debugger communication, live editing, NTSC support, or runtime compatibility on every OS.
 
 ### Phase 3 — Crash 2 boot and level selection
 
-- [ ] Validate the required regional PS-X executable and any BIOS/boot requirements using user-supplied game files.
-- [ ] Confirm the generated BIN/CUE filesystem layout against Crash 2's actual loader expectations.
-- [ ] Reproduce the original CrashEdit-RE NSD patching step using the selected NSF, on the staged copy only.
-- [ ] Adapt the original boot-level selection behavior to PCSX-Redux's Lua/debugger facilities.
-- [ ] Select and boot a known Crash 2 level reliably from the currently opened NSF/NSD.
-- [ ] Verify NTSC and PAL paths independently; keep region-specific addresses and scripts separate.
-- [ ] Record the exact tested executable, region, NSF/NSD sample and observed in-game result.
+- [x] Validate the tested Crash 2 PAL executable/boot path with user-supplied game files.
+- [x] Generate and boot the temporary BIN/CUE image with the selected Crash 2 PAL level data.
+- [x] Select and boot the requested Crash 2 PAL level reliably from the currently opened NSF/NSD.
+- [x] Patch the boot-level byte into the staged PS-X executable before boot, avoiding interpreter-only breakpoints.
+- [x] Run the tested Playtest configuration with Dynarec and the OpenGL GPU renderer.
+- [ ] Verify NTSC and PAL paths independently; NTSC remains untested.
+- [ ] Record additional tested executables, regions and NSF/NSD samples as coverage expands.
+
+**User-confirmed 2026-12-19:** the current build still boots the selected Crash 2 PAL level after switching to Dynarec and enabling `-openglgpu`. Checkpoint: [`1db5d1a`](https://github.com/leorelic/CrashEdit-VC/commit/1db5d1aacba32096afc5d3b23389e277035d835e).
 
 ### Phase 4 — debugger communication and read-only inspection
 
@@ -272,7 +274,7 @@ A source fork is not currently necessary. Revisit it only if experiments establi
 - Do not claim Windows/Linux/macOS support until each platform's actual build and shared-memory behavior has been tested.
 - Do not claim a successful game boot until tested with a real, user-provided executable and matching data.
 
-**Current decision:** PCSX-Redux remains the selected separate-process backend. The docked in-app display and Play/Stop launch foundation are now user-confirmed at checkpoint `807d8e9`. The next priority is not further window-placement experimentation: it is proving the actual Crash 2 boot path (including staged NSD patching and boot-level selection), then adding verified debugger communication and read-only runtime inspection.
+**Current decision:** PCSX-Redux remains the selected separate-process backend. The docked in-app display foundation is user-confirmed at `807d8e9`; successful Crash 2 PAL level boot with Dynarec and OpenGL is user-confirmed at `1db5d1a`. The immediate UI priorities are correcting the PS1 display's aspect ratio and implementing configurable keyboard/gamepad mappings. Verified debugger communication and read-only runtime inspection follow.
 
 
 ## 10. Revised Play boot design: direct PS-X EXE + temporary host directory
@@ -412,3 +414,20 @@ The working Playtest path at this checkpoint includes the temporary game-data st
 
 **What it does not yet prove:** successful boot into the selected Crash 2 level; correct NSD index/hash/entity-count patching; boot-level selection through an adapted debugger script; controller input; debugger/Web API integration; safe live memory editing; or runtime compatibility on every OS. Keep these as explicit follow-up milestones. Do not infer a successful level boot merely from PCSX-Redux launching or showing its display.
 
+
+
+## 15. User-tested Crash 2 PAL boot with Dynarec and OpenGL — 2026-12-19
+
+**User-confirmed checkpoint:** [`1db5d1a`](https://github.com/leorelic/CrashEdit-VC/commit/1db5d1aacba32096afc5d3b23389e277035d835e) on `cpp-port-foundation`.
+
+The user confirmed that the selected Crash 2 PAL level continues to boot after the Playtest launcher was changed to use Dynarec and PCSX-Redux's OpenGL GPU renderer. The boot-level byte is patched into the staged PS-X executable before the emulator starts, removing the need for the interpreter-only execution breakpoint used during diagnosis.
+
+**Proven in the tested build:** selected Crash 2 PAL level boot, Dynarec CPU execution, OpenGL GPU renderer, and the existing docked shared-display Play window.
+
+**Next Playtest priorities:**
+- Correct PS1 display aspect ratio/pixel-aspect presentation in the embedded Play viewport.
+- Add configurable keyboard-to-PS1-pad bindings.
+- Add configurable gamepad-to-PS1-pad bindings, including device selection and persisted mappings.
+- Validate the shared-memory input protocol and focus/capture/release behavior.
+
+NTSC boot, other display modes, debugger communication, and Linux/macOS runtime validation remain unverified.
