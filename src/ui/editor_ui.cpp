@@ -2003,10 +2003,6 @@ void EditorUI::sendPcsxCommand(const std::string& command){
 void EditorUI::stopPlaySession(){
  pcsxRedux_.stop();
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
- if(!pcsxCommandAckFile_.empty()){
-  std::ifstream ack(pcsxCommandAckFile_,std::ios::binary);
-  if(ack){std::string result((std::istreambuf_iterator<char>(ack)),std::istreambuf_iterator<char>());ack.close();std::error_code ackError;std::filesystem::remove(pcsxCommandAckFile_,ackError);if(!result.empty())pcsxStatus_="PCSX-Redux: "+result;}
- }
  pcsxSessionActive_=false;
  pcsxFrameAvailable_=false;
  pcsxCommandFile_.clear();
@@ -2016,6 +2012,10 @@ void EditorUI::stopPlaySession(){
 
 void EditorUI::drawPcsxReduxWindow(){
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
+ if(!pcsxCommandAckFile_.empty()){
+  std::ifstream ack(pcsxCommandAckFile_,std::ios::binary);
+  if(ack){std::string result((std::istreambuf_iterator<char>(ack)),std::istreambuf_iterator<char>());ack.close();std::error_code ackError;std::filesystem::remove(pcsxCommandAckFile_,ackError);if(!result.empty())pcsxStatus_="PCSX-Redux: "+result;}
+ }
  if(pcsxPlayRequested_){
   // Keep the Play surface docked beside the 3D Zone Editor.
   if(ImGuiWindow* viewportWindow=ImGui::FindWindowByName("3D Zone Editor")){
