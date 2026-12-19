@@ -2023,12 +2023,18 @@ void EditorUI::drawPcsxReduxWindow(){
  if(pcsxFrameAvailable_&&pcsxDisplayInfo_.depth24){
   ImGui::TextDisabled("The current game output is 24-bit. This first display renderer currently supports 15-bit output only.");
  }else if(pcsxFrameAvailable_&&pcsxTexture_&&pcsxTextureWidth_>0&&pcsxTextureHeight_>0){
-  ImVec2 available=ImGui::GetContentRegionAvail();
-  const float scale=std::min(available.x/static_cast<float>(pcsxTextureWidth_),
-                             available.y/static_cast<float>(pcsxTextureHeight_));
-  if(scale>0.0f){
-   const ImVec2 size(static_cast<float>(pcsxTextureWidth_)*scale,static_cast<float>(pcsxTextureHeight_)*scale);
-   ImGui::SetCursorPosX(ImGui::GetCursorPosX()+std::max(0.0f,(available.x-size.x)*0.5f));
+  // Crash 2's standard game presentation is 4:3. The raw PS1 VRAM
+  // display rectangle can be 2:1 (e.g. 512x256), so fitting by raw pixel
+  // dimensions stretches the game horizontally. Present it in a 4:3 viewport.
+  constexpr float kPlayDisplayAspect=4.0f/3.0f;
+  const ImVec2 available=ImGui::GetContentRegionAvail();
+  const float width=std::min(available.x,available.y*kPlayDisplayAspect);
+  const float height=width/kPlayDisplayAspect;
+  if(width>0.0f&&height>0.0f){
+   const ImVec2 size(width,height);
+   const ImVec2 cursor=ImGui::GetCursorPos();
+   ImGui::SetCursorPos(ImVec2(cursor.x+std::max(0.0f,(available.x-width)*0.5f),
+                              cursor.y+std::max(0.0f,(available.y-height)*0.5f)));
    ImGui::Image((ImTextureID)(intptr_t)pcsxTexture_,size);
   }
  }else{
