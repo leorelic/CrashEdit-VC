@@ -2159,7 +2159,7 @@ void EditorUI::drawPcsxReduxWindow(){
      if(!glfwJoystickIsGamepad(joystick))continue;
      const char* name=glfwGetGamepadName(joystick);
      const char* guid=glfwGetJoystickGUID(joystick);
-     std::string label="Controller: ";label+=name?name:"Gamepad";label+="##";label+=guid?guid:std::to_string(joystick);
+     std::string label="Controller: ";label+=name?name:"Gamepad";label+="##";label+=(guid?std::string(guid):std::to_string(joystick));
      if(ImGui::Button(label.c_str())){
       constexpr int gamepadPreset[16]={GLFW_GAMEPAD_BUTTON_BACK,GLFW_GAMEPAD_BUTTON_LEFT_THUMB,GLFW_GAMEPAD_BUTTON_RIGHT_THUMB,GLFW_GAMEPAD_BUTTON_START,GLFW_GAMEPAD_BUTTON_DPAD_UP,GLFW_GAMEPAD_BUTTON_DPAD_RIGHT,GLFW_GAMEPAD_BUTTON_DPAD_DOWN,GLFW_GAMEPAD_BUTTON_DPAD_LEFT,-2,-3,GLFW_GAMEPAD_BUTTON_LEFT_BUMPER,GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER,GLFW_GAMEPAD_BUTTON_Y,GLFW_GAMEPAD_BUTTON_B,GLFW_GAMEPAD_BUTTON_A,GLFW_GAMEPAD_BUTTON_X};
       for(std::size_t i=0;i<editorPreferences.padBindings.size();++i)editorPreferences.padBindings[i]={2,gamepadPreset[i],guid?guid:""};
@@ -2184,7 +2184,7 @@ void EditorUI::drawPcsxReduxWindow(){
      else if(binding.code==-3)std::snprintf(label,sizeof(label),"Controller: R Trigger");
      else std::snprintf(label,sizeof(label),"Controller: Button %d",binding.code);
     }else std::snprintf(label,sizeof(label),"Unbound");
-    if(ImGui::Button(label,sizeof(label)))padCaptureIndex_=i;
+    if(ImGui::Button(label))padCaptureIndex_=i;
     ImGui::SameLine();
     if(ImGui::SmallButton("Clear"))editorPreferences.padBindings[static_cast<std::size_t>(i)]={};
     ImGui::PopID();
