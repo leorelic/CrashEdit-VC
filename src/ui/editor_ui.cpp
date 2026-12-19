@@ -2056,6 +2056,7 @@ void EditorUI::drawPcsxReduxWindow(){
 
  if(running){
   std::uint16_t buttons=0xffffU;
+  if(!padBindingsWindowOpen_){
   for(std::size_t i=0;i<editorPreferences.padKeys.size();++i){
    const int key=editorPreferences.padKeys[i];
    if(key>ImGuiKey_None&&key<ImGuiKey_COUNT&&ImGui::IsKeyDown(static_cast<ImGuiKey>(key)))
@@ -2079,6 +2080,8 @@ void EditorUI::drawPcsxReduxWindow(){
    }
    break;
   }
+  }
+  pcsxRedux_.setHostInputEnabled(true);
   pcsxRedux_.setPad(0,buttons);
  }
  if(!pcsxWindowOpen_&&!padBindingsWindowOpen_)return;
