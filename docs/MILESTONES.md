@@ -350,3 +350,18 @@ The user tested the build and confirmed that the Play button now works as intend
 - The foundation includes temporary Crash 2 staging/BIN-CUE generation, PCSX-Redux launch, in-app shared-display presentation, and Play/Stop lifecycle handling.
 
 This is the **Playtest foundation checkpoint**, not completion of Playtest as a whole. It does not yet claim that the selected Crash 2 level boots correctly, that the original NSD patching and boot-level injection are reproduced, or that controller input, debugger communication, live editing, and all-platform runtime validation are complete. See [PCSX-Redux / Play Tab Research](PCSX_RESEARCH.md), especially sections 8 and 14, for the current roadmap and remaining acceptance criteria.
+
+
+## Crash 2 PAL Playtest with Dynarec and OpenGL — 2026-12-19
+
+**User-confirmed.**
+
+**Checkpoint:** [`1db5d1a`](https://github.com/leorelic/CrashEdit-VC/commit/1db5d1aacba32096afc5d3b23389e277035d835e) on `cpp-port-foundation`.
+
+The user confirmed that the selected Crash 2 PAL level still boots successfully after switching PCSX-Redux from Interpreter to Dynarec and enabling the OpenGL GPU renderer. Level selection is now patched into the staged PS-X executable before boot, so the interpreter-only execution breakpoint is no longer required.
+
+This milestone builds on the original docked Play launch/display foundation at [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f).
+
+**Confirmed:** Crash 2 PAL level `0x0E` boots in the tested setup; Dynarec and OpenGL GPU are enabled; the game remains displayed in the docked Play window.
+
+**Next:** correct the embedded PS1 aspect ratio, add configurable keyboard/gamepad mappings, and validate controller transfer/focus behavior. NTSC and other-platform runtime coverage remain open.
