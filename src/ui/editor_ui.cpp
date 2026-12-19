@@ -2066,32 +2066,40 @@ void EditorUI::drawPcsxReduxWindow(){
   }
  }
 
+ // While the emulator is active, keyboard navigation belongs to the game.
+ ImGuiIO& io=ImGui::GetIO();
+ if(running&&!pcsxInputFocusActive_){
+  pcsxKeyboardNavWasEnabled_=(io.ConfigFlags&ImGuiConfigFlags_NavEnableKeyboard)!=0;
+  pcsxInputFocusActive_=true;
+ }
+ if(running)io.ConfigFlags&=~ImGuiConfigFlags_NavEnableKeyboard;
+ else if(pcsxInputFocusActive_){
+  if(pcsxKeyboardNavWasEnabled_)io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
+  pcsxInputFocusActive_=false;
+ }
  if(running){
   std::uint16_t buttons=0xffffU;
   if(!padBindingsWindowOpen_){
-  for(std::size_t i=0;i<editorPreferences.padKeys.size();++i){
-   const int key=editorPreferences.padKeys[i];
-   if(key>ImGuiKey_None&&key<ImGuiKey_COUNT&&ImGui::IsKeyDown(static_cast<ImGuiKey>(key)))
-    buttons=static_cast<std::uint16_t>(buttons&~(1U<<i));
-  }
-  for(int joystick=GLFW_JOYSTICK_1;joystick<=GLFW_JOYSTICK_LAST;++joystick){
-   if(!glfwJoystickIsGamepad(joystick))continue;
-   GLFWgamepadstate state{};
-   if(!glfwGetGamepadState(joystick,&state))continue;
-   for(std::size_t i=0;i<editorPreferences.padButtons.size();++i){
-    const int binding=editorPreferences.padButtons[i];
+   for(std::size_t i=0;i<editorPreferences.padBindings.size();++i){
+    const auto& binding=editorPreferences.padBindings[i];
     bool pressed=false;
-    if(binding>=0&&binding<=GLFW_GAMEPAD_BUTTON_LAST)pressed=state.buttons[binding]==GLFW_PRESS;
-    else if(binding==-2)pressed=state.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER]>-0.5f;
-    else if(binding==-3)pressed=state.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER]>-0.5f;
-    if(i==4U&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]<-0.5f)pressed=true;
-    if(i==5U&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_X]>0.5f)pressed=true;
-    if(i==6U&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]>0.5f)pressed=true;
-    if(i==7U&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_X]<-0.5f)pressed=true;
+    if(binding.device==1&&binding.code>ImGuiKey_None&&binding.code<ImGuiKey_COUNT){
+     pressed=ImGui::IsKeyDown(static_cast<ImGuiKey>(binding.code));
+    }else if(binding.device==2){
+     for(int joystick=GLFW_JOYSTICK_1;joystick<=GLFW_JOYSTICK_LAST;++joystick){
+      if(!glfwJoystickIsGamepad(joystick))continue;
+      const char* guid=glfwGetJoystickGUID(joystick);
+      if(!binding.gamepadGuid.empty()&&(!guid||binding.gamepadGuid!=guid))continue;
+      GLFWgamepadstate state{};
+      if(!glfwGetGamepadState(joystick,&state))continue;
+      if(binding.code>=0&&binding.code<=GLFW_GAMEPAD_BUTTON_LAST)pressed=state.buttons[binding.code]==GLFW_PRESS;
+      else if(binding.code==-2)pressed=state.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER]>-0.5f;
+      else if(binding.code==-3)pressed=state.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER]>-0.5f;
+      break;
+     }
+    }
     if(pressed)buttons=static_cast<std::uint16_t>(buttons&~(1U<<i));
    }
-   break;
-  }
   }
   pcsxRedux_.setHostInputEnabled(true);
   pcsxRedux_.setPad(0,buttons);
@@ -2135,42 +2143,84 @@ void EditorUI::drawPcsxReduxWindow(){
  }
  ImGui::End();}}
  if(padBindingsWindowOpen_){
-  ImGui::SetNextWindowSize(ImVec2(520,540),ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(480,520),ImGuiCond_FirstUseEver);
   if(ImGui::Begin("Pad bindings",&padBindingsWindowOpen_)){
    ImGui::TextUnformatted("PlayStation controller — Port 1");
-   ImGui::TextDisabled("Keyboard and the first connected standard gamepad can be used together.");
-   if(ImGui::Button("Auto mapping")){editorPreferences.padButtons={{GLFW_GAMEPAD_BUTTON_BACK,GLFW_GAMEPAD_BUTTON_LEFT_THUMB,GLFW_GAMEPAD_BUTTON_RIGHT_THUMB,GLFW_GAMEPAD_BUTTON_START,GLFW_GAMEPAD_BUTTON_DPAD_UP,GLFW_GAMEPAD_BUTTON_DPAD_RIGHT,GLFW_GAMEPAD_BUTTON_DPAD_DOWN,GLFW_GAMEPAD_BUTTON_DPAD_LEFT,-2,-3,GLFW_GAMEPAD_BUTTON_LEFT_BUMPER,GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER,GLFW_GAMEPAD_BUTTON_Y,GLFW_GAMEPAD_BUTTON_B,GLFW_GAMEPAD_BUTTON_A,GLFW_GAMEPAD_BUTTON_X}};}
-   ImGui::SameLine();ImGui::TextDisabled("Standard SDL/GLFW gamepad layout");
+   ImGui::TextDisabled("Each control has one binding. You can mix keyboard and controller inputs.");
+   if(ImGui::Button("Auto mapping"))ImGui::OpenPopup("Choose input device");
+   if(ImGui::BeginPopupModal("Choose input device",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
+    ImGui::TextUnformatted("Choose a device for the default preset:");
+    constexpr int keyboardPreset[16]={ImGuiKey_Backspace,ImGuiKey_LeftShift,ImGuiKey_RightShift,ImGuiKey_Enter,ImGuiKey_UpArrow,ImGuiKey_RightArrow,ImGuiKey_DownArrow,ImGuiKey_LeftArrow,ImGuiKey_Q,ImGuiKey_E,ImGuiKey_A,ImGuiKey_D,ImGuiKey_W,ImGuiKey_S,ImGuiKey_X,ImGuiKey_Z};
+    if(ImGui::Button("Keyboard")){
+     for(std::size_t i=0;i<editorPreferences.padBindings.size();++i)editorPreferences.padBindings[i]={1,keyboardPreset[i],{}};
+     ImGui::CloseCurrentPopup();
+    }
+    for(int joystick=GLFW_JOYSTICK_1;joystick<=GLFW_JOYSTICK_LAST;++joystick){
+     if(!glfwJoystickIsGamepad(joystick))continue;
+     const char* name=glfwGetGamepadName(joystick);
+     const char* guid=glfwGetJoystickGUID(joystick);
+     std::string label="Controller: ";label+=name?name:"Gamepad";label+="##";label+=guid?guid:std::to_string(joystick);
+     if(ImGui::Button(label.c_str())){
+      constexpr int gamepadPreset[16]={GLFW_GAMEPAD_BUTTON_BACK,GLFW_GAMEPAD_BUTTON_LEFT_THUMB,GLFW_GAMEPAD_BUTTON_RIGHT_THUMB,GLFW_GAMEPAD_BUTTON_START,GLFW_GAMEPAD_BUTTON_DPAD_UP,GLFW_GAMEPAD_BUTTON_DPAD_RIGHT,GLFW_GAMEPAD_BUTTON_DPAD_DOWN,GLFW_GAMEPAD_BUTTON_DPAD_LEFT,-2,-3,GLFW_GAMEPAD_BUTTON_LEFT_BUMPER,GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER,GLFW_GAMEPAD_BUTTON_Y,GLFW_GAMEPAD_BUTTON_B,GLFW_GAMEPAD_BUTTON_A,GLFW_GAMEPAD_BUTTON_X};
+      for(std::size_t i=0;i<editorPreferences.padBindings.size();++i)editorPreferences.padBindings[i]={2,gamepadPreset[i],guid?guid:""};
+      ImGui::CloseCurrentPopup();
+     }
+    }
+    if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+   }
+   ImGui::Separator();
    static const char* names[]={"Select","L3","R3","Start","Up","Right","Down","Left","L2","R2","L1","R1","Triangle","Circle","Cross","Square"};
    for(int i=0;i<16;++i){
     ImGui::PushID(i);
     ImGui::Text("%s",names[i]);ImGui::SameLine(120.0f);
-    const int key=editorPreferences.padKeys[static_cast<std::size_t>(i)];
-    const char* keyName=key>ImGuiKey_None&&key<ImGuiKey_COUNT?ImGui::GetKeyName(static_cast<ImGuiKey>(key)):"Unbound";
-    if(ImGui::Button(keyName)){padCaptureIndex_=i;}
+    const auto& binding=editorPreferences.padBindings[static_cast<std::size_t>(i)];
+    char label[96]{};
+    if(binding.device==1){
+     const char* keyName=binding.code>ImGuiKey_None&&binding.code<ImGuiKey_COUNT?ImGui::GetKeyName(static_cast<ImGuiKey>(binding.code)):"Unbound";
+     std::snprintf(label,sizeof(label),"Keyboard: %s",keyName?keyName:"Key");
+    }else if(binding.device==2){
+     if(binding.code==-2)std::snprintf(label,sizeof(label),"Controller: L Trigger");
+     else if(binding.code==-3)std::snprintf(label,sizeof(label),"Controller: R Trigger");
+     else std::snprintf(label,sizeof(label),"Controller: Button %d",binding.code);
+    }else std::snprintf(label,sizeof(label),"Unbound");
+    if(ImGui::Button(label,sizeof(label)))padCaptureIndex_=i;
     ImGui::SameLine();
-    const int gamepad=editorPreferences.padButtons[static_cast<std::size_t>(i)];
-    char gamepadName[32];
-    if(gamepad==-2)std::snprintf(gamepadName,sizeof(gamepadName),"L Trigger");
-    else if(gamepad==-3)std::snprintf(gamepadName,sizeof(gamepadName),"R Trigger");
-    else if(gamepad>=0)std::snprintf(gamepadName,sizeof(gamepadName),"Button %d",gamepad);
-    else std::snprintf(gamepadName,sizeof(gamepadName),"Unbound");
-    if(ImGui::Button(gamepadName)){padCaptureIndex_=16+i;}
+    if(ImGui::SmallButton("Clear"))editorPreferences.padBindings[static_cast<std::size_t>(i)]={};
     ImGui::PopID();
    }
    if(padCaptureIndex_>=0){
     ImGui::Separator();
-    ImGui::TextColored(ImVec4(1.0f,0.8f,0.2f,1.0f),"Press a key or gamepad button to bind; Escape cancels.");
+    ImGui::TextColored(ImVec4(1.0f,0.8f,0.2f,1.0f),"Press any keyboard key or controller button. Escape cancels.");
     if(ImGui::IsKeyPressed(ImGuiKey_Escape)){padCaptureIndex_=-1;}
-    else if(padCaptureIndex_<16){
+    else{
+     bool captured=false;
      for(int key=ImGuiKey_NamedKey_BEGIN;key<ImGuiKey_NamedKey_END;++key){
-      if(key!=ImGuiKey_Escape&&ImGui::IsKeyPressed(static_cast<ImGuiKey>(key))){editorPreferences.padKeys[static_cast<std::size_t>(padCaptureIndex_)]=key;padCaptureIndex_=-1;break;}
+      if(key!=ImGuiKey_Escape&&ImGui::IsKeyPressed(static_cast<ImGuiKey>(key))){
+       editorPreferences.padBindings[static_cast<std::size_t>(padCaptureIndex_)]={1,key,{}};
+       padCaptureIndex_=-1;captured=true;break;
+      }
      }
-    }else{
-     for(int joystick=GLFW_JOYSTICK_1;joystick<=GLFW_JOYSTICK_LAST&&padCaptureIndex_>=16;++joystick){
-      if(!glfwJoystickIsGamepad(joystick))continue;GLFWgamepadstate state{};if(!glfwGetGamepadState(joystick,&state))continue;
-      for(int button=0;button<=GLFW_GAMEPAD_BUTTON_LAST;++button)if(state.buttons[button]==GLFW_PRESS){editorPreferences.padButtons[static_cast<std::size_t>(padCaptureIndex_-16)]=button;padCaptureIndex_=-1;break;}
-      break;
+     if(!captured){
+      for(int joystick=GLFW_JOYSTICK_1;joystick<=GLFW_JOYSTICK_LAST&&padCaptureIndex_>=0;++joystick){
+       if(!glfwJoystickIsGamepad(joystick))continue;
+       GLFWgamepadstate state{};
+       if(!glfwGetGamepadState(joystick,&state))continue;
+       const char* guid=glfwGetJoystickGUID(joystick);
+       for(int button=0;button<=GLFW_GAMEPAD_BUTTON_LAST;++button){
+        if(state.buttons[button]==GLFW_PRESS){
+         editorPreferences.padBindings[static_cast<std::size_t>(padCaptureIndex_)]={2,button,guid?guid:""};
+         padCaptureIndex_=-1;captured=true;break;
+        }
+       }
+       if(!captured&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER]>0.5f){
+        editorPreferences.padBindings[static_cast<std::size_t>(padCaptureIndex_)]={2,-2,guid?guid:""};padCaptureIndex_=-1;captured=true;
+       }
+       if(!captured&&state.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER]>0.5f){
+        editorPreferences.padBindings[static_cast<std::size_t>(padCaptureIndex_)]={2,-3,guid?guid:""};padCaptureIndex_=-1;captured=true;
+       }
+       break;
+      }
      }
     }
    }
