@@ -1896,7 +1896,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" end end)\n"
         <<"end\n"
         <<"pcall(findVolumeTargets, PCSX.settings, 'PCSX.settings', {})\n"
-        <<"local function setVolume(level) local applied = 0; for _, item in ipairs(volumeTargets) do local ok = pcall(function() item.parent[item.key] = math.floor(item.original * level + 0.5) end); if ok then applied = applied + 1 end end; return applied end\n"
+        <<"local function setVolume(level) local applied = 0; for _, item in ipairs(volumeTargets) do local ok = pcall(function() item.parent[item.key] = item.original * level end); if ok then applied = applied + 1 end end; return applied end\n"
         <<"local function pollControl()\n"
         <<" local file = io.open(controlPath, 'r')\n"
         <<" if file then local command = file:read('*l'); file:close(); os.remove(controlPath)\n"
@@ -2069,7 +2069,7 @@ void EditorUI::drawPcsxReduxWindow(){
      pcsxTextureWidth_=width;pcsxTextureHeight_=height;pcsxTextureFrame_=pcsxDisplayInfo_.frame;
     }
    }
-   pcsxStatus_="Connected to PCSX-Redux shared display.";
+   if(pcsxStatus_.rfind("PCSX-Redux:",0)!=0)pcsxStatus_="Connected to PCSX-Redux shared display.";
   }else if(!pcsxFrameAvailable_){
    pcsxStatus_="PCSX-Redux is running, but no shared-display frame has arrived. Check Console / Diagnostics for emulator output.";
   }
