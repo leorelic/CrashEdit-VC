@@ -1983,6 +1983,7 @@ void EditorUI::stopPlaySession(){
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  pcsxSessionActive_=false;
  pcsxFrameAvailable_=false;
+ pcsxCommandFile_.clear();
  cleanupPlayEnvironment();
 }
 
@@ -2053,7 +2054,7 @@ void EditorUI::drawPcsxReduxWindow(){
   }
  }
 
- if(!pcsxWindowOpen_)return;
+ if(!pcsxWindowOpen_&&!padBindingsWindowOpen_)return;
  ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
  if(pcsxWindowOpen_){if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();}else{
  if(running){
