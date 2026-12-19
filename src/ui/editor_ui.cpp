@@ -1994,11 +1994,13 @@ void EditorUI::cleanupPlayEnvironment(){
  if(std::filesystem::exists(discDirectory,ec))std::filesystem::remove_all(discDirectory,ec);
 }
 void EditorUI::sendPcsxCommand(const std::string& command){
- if(pcsxCommandFile_.empty()||!pcsxRedux_.isRunning())return;
+ if(pcsxCommandFile_.empty()||!pcsxRedux_.isRunning()){pcsxStatus_="Could not send PCSX-Redux command: emulator is not running.";return;}
  const auto temporary=pcsxCommandFile_.string()+".tmp";
- {std::ofstream output(temporary,std::ios::binary|std::ios::trunc);if(!output)return;output<<command<<"\n";if(!output.good())return;}
+ {std::ofstream output(temporary,std::ios::binary|std::ios::trunc);if(!output){pcsxStatus_="Could not create PCSX-Redux control command file.";return;}output<<command<<"\\n";if(!output.good()){pcsxStatus_="Could not write PCSX-Redux control command file.";return;}}
  std::error_code ec;std::filesystem::rename(temporary,pcsxCommandFile_,ec);
  if(ec){std::filesystem::remove(pcsxCommandFile_,ec);ec.clear();std::filesystem::rename(temporary,pcsxCommandFile_,ec);}
+ if(ec){pcsxStatus_="Could not queue PCSX-Redux command: "+ec.message();return;}
+ pcsxStatus_="Command queued for PCSX-Redux: "+command;
 }
 void EditorUI::stopPlaySession(){
  pcsxRedux_.stop();
