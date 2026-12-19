@@ -2054,6 +2054,33 @@ void EditorUI::drawPcsxReduxWindow(){
   }
  }
 
+ if(running){
+  std::uint16_t buttons=0xffffU;
+  for(std::size_t i=0;i<editorPreferences.padKeys.size();++i){
+   const int key=editorPreferences.padKeys[i];
+   if(key>ImGuiKey_None&&key<ImGuiKey_COUNT&&ImGui::IsKeyDown(static_cast<ImGuiKey>(key)))
+    buttons=static_cast<std::uint16_t>(buttons&~(1U<<i));
+  }
+  for(int joystick=GLFW_JOYSTICK_1;joystick<=GLFW_JOYSTICK_LAST;++joystick){
+   if(!glfwJoystickIsGamepad(joystick))continue;
+   GLFWgamepadstate state{};
+   if(!glfwGetGamepadState(joystick,&state))continue;
+   for(std::size_t i=0;i<editorPreferences.padButtons.size();++i){
+    const int binding=editorPreferences.padButtons[i];
+    bool pressed=false;
+    if(binding>=0&&binding<=GLFW_GAMEPAD_BUTTON_LAST)pressed=state.buttons[binding]==GLFW_PRESS;
+    else if(binding==-2)pressed=state.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER]>-0.5f;
+    else if(binding==-3)pressed=state.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER]>-0.5f;
+    if(i==4U&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]<-0.5f)pressed=true;
+    if(i==5U&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_X]>0.5f)pressed=true;
+    if(i==6U&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]>0.5f)pressed=true;
+    if(i==7U&&state.axes[GLFW_GAMEPAD_AXIS_LEFT_X]<-0.5f)pressed=true;
+    if(pressed)buttons=static_cast<std::uint16_t>(buttons&~(1U<<i));
+   }
+   break;
+  }
+  pcsxRedux_.setPad(0,buttons);
+ }
  if(!pcsxWindowOpen_&&!padBindingsWindowOpen_)return;
  ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
  if(pcsxWindowOpen_){if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();}else{
