@@ -1881,7 +1881,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"print('[CrashEdit-VC] Crash 2 level byte patched before boot: 0x"
         <<std::uppercase<<std::hex<<std::setw(2)<<std::setfill('0')<<bootLevel<<" at RAM 0x800117E4')\n"
         <<"local controlPath = \""<<luaControlPath<<"\"\n"
-        <<"local ackPath = controlPath .. \".ack\"\\n"
+        <<"local ackPath = controlPath .. \".ack\"\n"
         <<"local volumeTargets = {}\n"
         <<"local function findVolumeTargets(node, path, seen)\n"
         <<" local kind = type(node); if (kind ~= 'table' and kind ~= 'userdata') or seen[node] then return end\n"
