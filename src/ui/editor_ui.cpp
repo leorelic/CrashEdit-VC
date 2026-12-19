@@ -245,6 +245,11 @@ static const char* zoneEntityVisualNameForEntity(const Crash::NsfEntity& entity)
 static void usePremultipliedAnimationImageBlend(const ImDrawList*,const ImDrawCmd*){GL::BlendFunc(1U,0x0303U);}
 struct RendererDiagnostics { double sceneBuildMs=0.0,gpuSubmitCpuMs=0.0; std::size_t gpuDrawCalls=0,gpuUploadBytes=0,cachedTextureCount=0,cachedTextureBytes=0; };
 static RendererDiagnostics rendererDiagnostics;
+struct PadBinding {
+ int device=1; // 0=unbound, 1=keyboard, 2=gamepad
+ int code=0;
+ std::string gamepadGuid;
+};
 struct EditorPreferences {
  int uiScaling=100;
  bool useModernFont=false,softwareRendering=false,depthBufferEnabled=true,rendererDiagnosticsVisible=false;
@@ -252,9 +257,12 @@ struct EditorPreferences {
  bool traditionalGoolInspection=false,palRegion=false,animationRefreshRateMode=false;
  int dockLayoutVersion=0;
  int sceneMoveSpeed=100,animationMoveSpeed=100;
- std::array<int,16> padKeys{{ImGuiKey_Backspace,ImGuiKey_C,ImGuiKey_V,ImGuiKey_Enter,ImGuiKey_UpArrow,ImGuiKey_RightArrow,ImGuiKey_DownArrow,ImGuiKey_LeftArrow,ImGuiKey_Z,ImGuiKey_X,ImGuiKey_A,ImGuiKey_S,ImGuiKey_I,ImGuiKey_L,ImGuiKey_K,ImGuiKey_J}};
- std::array<int,16> padButtons{{GLFW_GAMEPAD_BUTTON_BACK,GLFW_GAMEPAD_BUTTON_LEFT_THUMB,GLFW_GAMEPAD_BUTTON_RIGHT_THUMB,GLFW_GAMEPAD_BUTTON_START,GLFW_GAMEPAD_BUTTON_DPAD_UP,GLFW_GAMEPAD_BUTTON_DPAD_RIGHT,GLFW_GAMEPAD_BUTTON_DPAD_DOWN,GLFW_GAMEPAD_BUTTON_DPAD_LEFT,-2,-3,GLFW_GAMEPAD_BUTTON_LEFT_BUMPER,GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER,GLFW_GAMEPAD_BUTTON_Y,GLFW_GAMEPAD_BUTTON_B,GLFW_GAMEPAD_BUTTON_A,GLFW_GAMEPAD_BUTTON_X}};
+ std::array<PadBinding,16> padBindings{};
  std::string lastNsfPath;
+ EditorPreferences(){
+  constexpr int keys[16]={ImGuiKey_Backspace,ImGuiKey_LeftShift,ImGuiKey_RightShift,ImGuiKey_Enter,ImGuiKey_UpArrow,ImGuiKey_RightArrow,ImGuiKey_DownArrow,ImGuiKey_LeftArrow,ImGuiKey_Q,ImGuiKey_E,ImGuiKey_A,ImGuiKey_D,ImGuiKey_W,ImGuiKey_S,ImGuiKey_X,ImGuiKey_Z};
+  for(std::size_t i=0;i<padBindings.size();++i)padBindings[i]={1,keys[i],{}};
+ }
 };
 static EditorPreferences editorPreferences;
 
@@ -354,14 +362,18 @@ static void readEditorSettingsLine(ImGuiContext*,ImGuiSettingsHandler*,void*,con
  else if(std::sscanf(line,"DockLayoutVersion=%d",&value)==1)editorPreferences.dockLayoutVersion=value;
  else if(std::strncmp(line,"LastNSF=",8)==0)editorPreferences.lastNsfPath=line+8;
  int index=0,mapping=0;
- if(std::sscanf(line,"PadKey%d=%d",&index,&mapping)==2&&index>=0&&index<16)editorPreferences.padKeys[static_cast<std::size_t>(index)]=mapping;
- else if(std::sscanf(line,"PadButton%d=%d",&index,&mapping)==2&&index>=0&&index<16)editorPreferences.padButtons[static_cast<std::size_t>(index)]=mapping;
+ if(std::sscanf(line,"PadDevice%d=%d",&index,&mapping)==2&&index>=0&&index<16)editorPreferences.padBindings[static_cast<std::size_t>(index)].device=mapping;
+ else if(std::sscanf(line,"PadCode%d=%d",&index,&mapping)==2&&index>=0&&index<16)editorPreferences.padBindings[static_cast<std::size_t>(index)].code=mapping;
+ else if(std::sscanf(line,"PadGuid%d=",&index)==1&&index>=0&&index<16){const char* equals=std::strchr(line,'=');if(equals)editorPreferences.padBindings[static_cast<std::size_t>(index)].gamepadGuid=equals+1;}
 }
 static void writeEditorSettings(ImGuiContext*,ImGuiSettingsHandler* handler,ImGuiTextBuffer* buffer){
  const auto& p=*static_cast<EditorPreferences*>(handler->UserData);
  buffer->appendf("[CrashEdit][Preferences]\nUIScaling=%d\nUseModernFont=%d\nSoftwareRendering=%d\nDepthBufferEnabled=%d\nShowRendererDiagnostics=%d\nSceneMoveSpeed=%d\nAnimationMoveSpeed=%d\nShowProperties=%d\nShowConsole=%d\nCreateBakBackup=%d\nCreateDatedBackup=%d\nTraditionalGoolInspection=%d\nPALRegion=%d\nAnimationPlaybackMode=%d\nDockLayoutVersion=%d\nLastNSF=%s\n",
  p.uiScaling,p.useModernFont?1:0,p.softwareRendering?1:0,p.depthBufferEnabled?1:0,p.rendererDiagnosticsVisible?1:0,p.sceneMoveSpeed,p.animationMoveSpeed,p.showProperties?1:0,p.showConsole?1:0,p.createBakBackup?1:0,p.createDatedBackup?1:0,p.traditionalGoolInspection?1:0,p.palRegion?1:0,p.animationRefreshRateMode?1:0,p.dockLayoutVersion,p.lastNsfPath.c_str());
- for(std::size_t i=0;i<p.padKeys.size();++i)buffer->appendf("PadKey%zu=%d\nPadButton%zu=%d\n",i,p.padKeys[i],i,p.padButtons[i]);
+ for(std::size_t i=0;i<p.padBindings.size();++i){
+  const auto& binding=p.padBindings[i];
+  buffer->appendf("PadDevice%zu=%d\nPadCode%zu=%d\nPadGuid%zu=%s\n",i,binding.device,i,binding.code,i,binding.gamepadGuid.c_str());
+ }
  buffer->append("\n");
 }
 static void registerEditorSettingsHandler(){
