@@ -2071,7 +2071,7 @@ void EditorUI::drawPcsxReduxWindow(){
      pcsxTextureWidth_=width;pcsxTextureHeight_=height;pcsxTextureFrame_=pcsxDisplayInfo_.frame;
     }
    }
-   if(pcsxStatus_.rfind("PCSX-Redux:",0)!=0)pcsxStatus_="Connected to PCSX-Redux shared display.";
+   if(pcsxStatus_.rfind("PCSX-Redux:",0)!=0&&pcsxStatus_.rfind("Command queued",0)!=0&&pcsxStatus_.rfind("Could not",0)!=0)pcsxStatus_="Connected to PCSX-Redux shared display.";
   }else if(!pcsxFrameAvailable_){
    pcsxStatus_="PCSX-Redux is running, but no shared-display frame has arrived. Check Console / Diagnostics for emulator output.";
   }
