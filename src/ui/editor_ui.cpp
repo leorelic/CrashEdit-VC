@@ -2085,8 +2085,6 @@ void EditorUI::drawPcsxReduxWindow(){
  ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
  if(pcsxWindowOpen_){if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();}else{
  if(running){
-  if(ImGui::Button("Stop")){stopPlaySession();pcsxStatus_="PCSX-Redux stopped; temporary disc files deleted.";}
-  ImGui::SameLine();
   if(ImGui::Button("Pad bindings"))padBindingsWindowOpen_=true;
   ImGui::SameLine();
   ImGui::SetNextItemWidth(150.0f);
