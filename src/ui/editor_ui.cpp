@@ -1881,6 +1881,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"print('[CrashEdit-VC] Crash 2 level byte patched before boot: 0x"
         <<std::uppercase<<std::hex<<std::setw(2)<<std::setfill('0')<<bootLevel<<" at RAM 0x800117E4')\n"
         <<"local controlPath = \""<<luaControlPath<<"\"\n"
+        <<"local ackPath = controlPath .. \".ack\"\\n"
         <<"local volumeTargets = {}\n"
         <<"local function findVolumeTargets(node, path, seen)\n"
         <<" local kind = type(node); if (kind ~= 'table' and kind ~= 'userdata') or seen[node] then return end\n"
@@ -1904,8 +1905,9 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"    if command == 'pause' then PCSX.pauseEmulator()\n"
         <<"    elseif command == 'resume' then PCSX.resumeEmulator()\n"
         <<"    elseif command == 'reset' then PCSX.hardResetEmulator()\n"
-        <<"    elseif command:match('^volume=') then local value = tonumber(command:sub(8)); if value then local count = setVolume(math.max(0, math.min(1, value))); print('[CrashEdit-VC] Applied audio volume to '..count..' setting(s).') end end\n"
+        <<"    elseif command:match('^volume=') then local value = tonumber(command:sub(8)); if value then local count = setVolume(math.max(0, math.min(1, value))); assert(count > 0, 'No writable PCSX audio output volume setting was found'); print('[CrashEdit-VC] Applied audio volume to '..count..' setting(s).') end end\n"
         <<"   end)\n"
+        <<"   local ack = io.open(ackPath, 'w'); if ack then ack:write(command..'\\n'..tostring(ok)..'\\n'..tostring(message or '')..'\\n'); ack:close() end\n"
         <<"   if not ok then printError('[CrashEdit-VC] Control command failed: '..tostring(message)) end\n"
         <<"  end\n"
         <<" end\n"
@@ -2001,9 +2003,14 @@ void EditorUI::sendPcsxCommand(const std::string& command){
 void EditorUI::stopPlaySession(){
  pcsxRedux_.stop();
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
+ if(!pcsxCommandAckFile_.empty()){
+  std::ifstream ack(pcsxCommandAckFile_,std::ios::binary);
+  if(ack){std::string result((std::istreambuf_iterator<char>(ack)),std::istreambuf_iterator<char>());ack.close();std::error_code ackError;std::filesystem::remove(pcsxCommandAckFile_,ackError);if(!result.empty())pcsxStatus_="PCSX-Redux: "+result;}
+ }
  pcsxSessionActive_=false;
  pcsxFrameAvailable_=false;
  pcsxCommandFile_.clear();
+ pcsxCommandAckFile_.clear();
  cleanupPlayEnvironment();
 }
 
@@ -2025,7 +2032,7 @@ void EditorUI::drawPcsxReduxWindow(){
    std::string error;
    if(preparePlayEnvironment(cueFile,discDirectory,error)){
     if(pcsxRedux_.launch(std::filesystem::u8path(pcsxExecutablePath_),cueFile,discDirectory/"CrashEdit-BootLevel.lua",error)){
-     pcsxSessionActive_=true;pcsxFrameAvailable_=false;pcsxTextureFrame_=0;pcsxCommandFile_=discDirectory/"CrashEdit-Control.txt";pcsxPaused_=false;
+     pcsxSessionActive_=true;pcsxFrameAvailable_=false;pcsxTextureFrame_=0;pcsxCommandFile_=discDirectory/"CrashEdit-Control.txt";pcsxCommandAckFile_=discDirectory/"CrashEdit-Control.txt.ack";pcsxPaused_=false;
      pcsxStatus_="PCSX-Redux fast boot enabled. Applying Crash 2 PAL boot-level selection; waiting for the shared display.";
     }else{pcsxStatus_=error;cleanupPlayEnvironment();}
    }else pcsxStatus_=error;
