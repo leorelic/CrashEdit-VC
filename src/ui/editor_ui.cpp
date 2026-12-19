@@ -13,6 +13,7 @@
 #include <imgui_internal.h>
 #include <map>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <cstdlib>
@@ -1837,6 +1838,9 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
   static_cast<std::uint64_t>(bootLevelAddress-loadAddress);
  if(patchOffset>static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max()))
   return fail("Crash 2 boot-level patch offset is out of range.");
+ const auto executableSize=std::filesystem::file_size(stagedExecutable,ec);
+ if(ec||patchOffset>=executableSize)
+  return fail("Crash 2 boot-level patch offset exceeds the staged executable file.");
  {
   std::fstream executable(stagedExecutable,std::ios::binary|std::ios::in|std::ios::out);
   if(!executable)return fail("Could not open the staged Crash 2 executable for level patching.");
