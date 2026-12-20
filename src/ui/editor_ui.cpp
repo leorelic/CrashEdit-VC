@@ -2148,7 +2148,11 @@ void EditorUI::drawPcsxReduxWindow(){
   ImGui::SetNextItemWidth(150.0f);
   if(ImGui::SliderFloat("Audio",&pcsxAudioVolume_,0.0f,100.0f,"%.0f%%",ImGuiSliderFlags_AlwaysClamp))sendPcsxCommand("volume="+std::to_string(pcsxAudioVolume_/100.0f));
   ImGui::SameLine();
-  if(ImGui::Button(pcsxPaused_?"Resume":"Pause"))sendPcsxCommand(pcsxPaused_?"resume":"pause");
+  if(ImGui::Button(pcsxPaused_?"Resume":"Pause")){
+   const bool resume=pcsxPaused_;
+   pcsxPaused_=!pcsxPaused_;
+   sendPcsxCommand(resume?"resume":"pause");
+  }
   ImGui::SameLine();
   if(ImGui::Button("Reset"))sendPcsxCommand("reset");
  }else{
