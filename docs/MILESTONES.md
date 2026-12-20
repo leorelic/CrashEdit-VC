@@ -365,3 +365,19 @@ This milestone builds on the original docked Play launch/display foundation at [
 **Confirmed:** Crash 2 PAL level `0x0E` boots in the tested setup; Dynarec and OpenGL GPU are enabled; the game remains displayed in the docked Play window.
 
 **Next:** correct the embedded PS1 aspect ratio, add configurable keyboard/gamepad mappings, and validate controller transfer/focus behavior. NTSC and other-platform runtime coverage remain open.
+
+
+## Major milestone — complete Playtest controls and input workflow (2026-12-20)
+
+**User-confirmed working as intended.** [Major milestone commit `1177c99`](https://github.com/leorelic/CrashEdit-VC/commit/1177c990f9542b2f2baad1e00896a0a5cd9b819c), building on the docked Play foundation (`807d8e9`) and Crash 2 PAL Dynarec/OpenGL boot (`1db5d1a`).
+
+The tested Playtest workflow now includes:
+
+- Correct 4:3 presentation inside the docked Play window.
+- Per-control PS1 pad bindings with one selected device (keyboard or gamepad) per control, allowing mixed-device layouts.
+- Auto-mapping after selecting the keyboard or a detected standardized gamepad.
+- Gameplay keyboard focus that prevents gameplay keys from navigating ImGui UI elements.
+- Working Pause/Resume, including the button changing to Resume while paused and back to Pause when resumed.
+- Working Reset and audio volume controls.
+
+The user explicitly confirmed the workflow now works as intended and designated `1177c99` the major Playtesting milestone. Remaining Playtest work: debugger communication, read-only runtime inspection, safe live-edit experiments, NTSC validation and broader cross-platform runtime testing.
