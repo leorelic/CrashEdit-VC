@@ -2310,7 +2310,7 @@ if(!gameInspectorOpen_){
    showValue("boxcounter","BOXCOUNTER");showValue("boxes","BOXCOUNT (hex)",false,true);showValue("levelboxes","Level box total");showValue("gems","Collected gems");
    ImGui::Separator();ImGui::TextUnformatted("Player");showValue("player","Player object pointer",false,true);showValue("player_x","Position X",true);showValue("player_y","Position Y",true);showValue("player_z","Position Z",true);
    ImGui::Separator();const auto countIt=pcsxInspectorValues_.find("chunk_count");ImGui::Text("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
-   if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[6];for(auto& field:f)std::getline(row,field,',');ImGui::Text("Slot %02d | page %s | state %s | rw %s | req %s | CID %s | type %s | ID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str(),f[6].c_str());}}
+   if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[7];for(auto& field:f)std::getline(row,field,',');ImGui::Text("Slot %02d | page %s | state %s | rw %s | req %s | CID %s | type %s | ID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str(),f[6].c_str());}}
   }
   ImGui::EndChild();
  }
