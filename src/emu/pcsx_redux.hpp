@@ -38,10 +38,14 @@ public:
     // PS1 pad bits are active-low. A value of 0xffff means every button is released.
     bool setPad(int port, std::uint16_t buttons);
     void setHostInputEnabled(bool enabled);
+    // Reads the latest live, in-memory Inspector payload published by the emulator Lua runtime.
+    bool readInspectorData(std::string& payload);
 
 private:
     bool attachDisplay();
     void detachDisplay();
+    bool createInspectorMapping();
+    void detachInspectorMapping();
 
     std::uint32_t processId_ = 0;
     std::filesystem::path outputLogPath_;
@@ -57,6 +61,14 @@ private:
 #endif
     void* mappedMemory_ = nullptr;
     std::size_t mappedSize_ = 0;
+#ifdef _WIN32
+    void* inspectorMappingHandle_ = nullptr;
+#else
+    int inspectorSharedMemoryFd_ = -1;
+#endif
+    void* inspectorMappedMemory_ = nullptr;
+    std::size_t inspectorMappedSize_ = 0;
+    std::uint32_t inspectorSequence_ = 0;
 };
 
 } // namespace CrashEdit
