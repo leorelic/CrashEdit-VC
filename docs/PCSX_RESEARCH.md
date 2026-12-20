@@ -198,7 +198,7 @@ A source fork is not currently necessary. Revisit it only if experiments establi
 
 ## 8. Implementation roadmap and current status
 
-**Current user-tested Playtest milestone:** [`1db5d1a`](https://github.com/leorelic/CrashEdit-VC/commit/1db5d1aacba32096afc5d3b23389e277035d835e) (`cpp-port-foundation`, 2026-12-19). The selected Crash 2 PAL level now boots successfully, with its level byte patched into the staged PS-X executable before launch; PCSX-Redux runs with Dynarec and the OpenGL GPU renderer. The earlier [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) remains the Play launch/display foundation checkpoint. Aspect-ratio correction, user-configurable keyboard/gamepad mapping, debugger communication and broader platform validation remain open.
+**Current major user-confirmed Playtest milestone:** [`1177c99`](https://github.com/leorelic/CrashEdit-VC/commit/1177c990f9542b2f2baad1e00896a0a5cd9b819c) (`cpp-port-foundation`, 2026-12-20). The full tested Playtest workflow now includes successful Crash 2 PAL level boot with Dynarec/OpenGL, correct 4:3 presentation, configurable per-control keyboard/gamepad bindings (one selected device per PS1 control), keyboard/gamepad auto-mapping with device selection, gameplay keyboard focus that prevents ImGui navigation interference, working Pause/Resume, Reset and audio volume controls. The earlier [`807d8e9`](https://github.com/leorelic/CrashEdit-VC/commit/807d8e9748077f1932ba9912cdea0ee13dfaec4f) remains the docked Play launch/display foundation checkpoint, and [`1db5d1a`](https://github.com/leorelic/CrashEdit-VC/commit/1db5d1aacba32096afc5d3b23389e277035d835e) records the Dynarec/OpenGL Crash 2 PAL boot milestone. Remaining work includes debugger communication, live editing, NTSC validation and broader platform runtime testing.
 
 ### Phase 0 — verify the environment
 
@@ -213,7 +213,7 @@ A source fork is not currently necessary. Revisit it only if experiments establi
 - [x] Launch PCSX-Redux as a separate process with shared display enabled.
 - [x] Read the shared display from CrashEdit-VC and present the emulator output in the application.
 - [x] Keep frame polling and texture updates independent of whether the Play dock tab is currently visible/active.
-- [ ] Validate controller input transfer through the shared-memory protocol and expose it through configurable keyboard/gamepad bindings.
+- [x] Validate controller input transfer and expose configurable per-control keyboard/gamepad bindings; each PS1 control has one selected device binding, with keyboard/gamepad auto-mapping and device selection.
 - [ ] Validate display modes beyond the currently tested Crash 2 output, including 24-bit and interlaced modes.
 - [ ] Complete standalone protocol/ABI tests and stale mapping/crash recovery tests.
 
@@ -231,10 +231,11 @@ A source fork is not currently necessary. Revisit it only if experiments establi
 - [ ] Add trustworthy checksum/signature verification where the publishers provide verifiable metadata.
 - [ ] Finish installer upgrade/retry/failure-path testing on Windows, Linux and macOS.
 - [ ] Validate the complete Playtest workflow on Linux and macOS, not just application compilation.
-- [ ] Add configurable keyboard and gamepad input mapping in the Play view, including persistence and conflict handling.
-- [ ] Add user-facing emulator configuration/settings and robust recovery for unexpected process or shared-memory failures.
+- [x] Add configurable keyboard and gamepad input mapping in the Play view, including persisted per-control device/code bindings and device-specific auto-mapping. (User-confirmed at `1177c99`.)
+- [x] Add Play toolbar controls for Pause/Resume, Reset and audio volume. (User-confirmed at `1177c99`.)
+- [ ] Add robust recovery for unexpected process or shared-memory failures.
 
-**Launch/display acceptance boundary:** checkpoint `807d8e9` establishes that Play launches PCSX-Redux and displays it in the docked in-app Play surface without opening Extra Tools Installer. The newer user-tested checkpoint `1db5d1a` additionally establishes successful boot into the selected Crash 2 PAL level with Dynarec and OpenGL GPU enabled. Neither checkpoint establishes correct 4:3 presentation, configurable keyboard/gamepad mapping, debugger communication, live editing, NTSC support, or runtime compatibility on every OS.
+**Playtest acceptance boundary:** `1177c99` is the user-confirmed major milestone for the currently tested Windows/Crash 2 PAL workflow: docked in-app display, successful PAL level boot with Dynarec/OpenGL, correct 4:3 presentation, configurable per-control keyboard/gamepad bindings and auto-mapping, gameplay keyboard focus, Pause/Resume, Reset and audio volume. This does not establish debugger communication, live editing, NTSC support, or runtime compatibility on every OS.
 
 ### Phase 3 — Crash 2 boot and level selection
 
@@ -431,3 +432,24 @@ The user confirmed that the selected Crash 2 PAL level continues to boot after t
 - Validate the shared-memory input protocol and focus/capture/release behavior.
 
 NTSC boot, other display modes, debugger communication, and Linux/macOS runtime validation remain unverified.
+
+
+## Major milestone — complete Playtest controls and input workflow (2026-12-20)
+
+**User-confirmed working as intended.**
+
+**Major milestone:** [`1177c99`](https://github.com/leorelic/CrashEdit-VC/commit/1177c990f9542b2f2baad1e00896a0a5cd9b819c) on `cpp-port-foundation`.
+
+This milestone completes the current Playtest foundation/control pass. Building on the docked Play window (`807d8e9`) and successful Crash 2 PAL Dynarec/OpenGL boot (`1db5d1a`), the user confirmed the complete tested workflow:
+
+- Correct 4:3 game presentation in the docked Play window.
+- Per-control PS1 pad bindings: each control has one selected binding, keyboard or gamepad, allowing a mixed setup without simultaneous duplicate keyboard/gamepad mappings for the same control.
+- Auto-mapping with a device-selection step for keyboard or a detected standardized gamepad.
+- Gameplay keyboard focus so gameplay keys do not navigate ImGui UI elements.
+- Working Pause/Resume state and button label transition.
+- Working Reset control.
+- Working audio volume slider.
+
+**Status:** major Playtest milestone, explicitly user-confirmed. This records the tested workflow; it does not claim complete debugger communication, live level editing, NTSC coverage, or cross-platform emulator runtime validation.
+
+**Next Playtest phase:** implement and validate debugger-backed read-only runtime inspection, then proceed cautiously toward live-edit experiments after memory and resource lifecycle behavior are understood.
