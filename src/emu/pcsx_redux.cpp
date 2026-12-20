@@ -482,7 +482,7 @@ bool PcsxRedux::readInspectorData(std::string& payload) {
     for (int attempt = 0; attempt < 4; ++attempt) {
         const std::uint32_t before = atomicLoad(block->sequence);
         if (before == 0U || (before & 1U) != 0U || before == inspectorSequence_) return false;
-        const void* terminator = std::memchr(block->payload, '\\0', kInspectorPayloadBytes);
+        const void* terminator = std::memchr(block->payload, '\0', kInspectorPayloadBytes);
         if (!terminator) return false;
         const auto length = static_cast<const char*>(terminator) - block->payload;
         std::string next(block->payload, static_cast<std::size_t>(length));
