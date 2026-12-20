@@ -2399,7 +2399,7 @@ if(!gameInspectorOpen_){
        else if(std::strcmp(type,"byte percent")==0)ImGui::Text("%3d) %s: %d%%",index,name,(static_cast<long long>(signedRaw)*100)/255);
        else if(std::strcmp(type,"angle")==0)ImGui::Text("%3d) %s: %gdeg",index,name,static_cast<double>(signedRaw)/4096.0*360.0);
        else if(std::strcmp(type,"time")==0)ImGui::Text("%3d) %s: %u (%.2f sec)",index,name,raw,static_cast<double>(raw)/30.0);
-       else if(std::strcmp(type,"level")==0){const unsigned level=(raw>>8)&0x3F;ImGui::Text("%3d) %s: level%c (%02X)",index,name,level<64?levelCharset[level]:'?',level);}
+       else if(std::strcmp(type,"level")==0){const unsigned level=raw>>8;ImGui::Text("%3d) %s: level%c (%02X)",index,name,level<64?levelCharset[level]:'?',level);}
        else ImGui::Text("%3d) %s: %d",index,name,signedRaw);
       }
       ImGui::EndTabItem();
