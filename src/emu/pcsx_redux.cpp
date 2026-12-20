@@ -456,7 +456,7 @@ bool PcsxRedux::createInspectorMapping() {
 #endif
     inspectorMappedMemory_ = memory;
     inspectorMappedSize_ = kInspectorMappingBytes;
-    std::memset(memory, 0, kInspectorMappingBytes);
+    // Newly-created pagefile/shm mappings are zero-initialized by the OS.
     return true;
 }
 
