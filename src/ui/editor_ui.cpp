@@ -2349,7 +2349,6 @@ if(!gameInspectorOpen_){
     ImGui::Text("Game time: %02lld:%02lld:%02lld",hours,minutes,seconds);
     ImGui::TextDisabled("%lld ticks",ticks);
    }else ImGui::TextDisabled("Game time: —");
-   showValue("level","Current level ID");
    ImGui::TextDisabled("Crash 2 %s · live RAM · read-only",editorPreferences.palRegion?"PAL":"NTSC");
    ImGui::Separator();
    if(ImGui::BeginTabBar("GameInspectorSections")){
@@ -2392,6 +2391,8 @@ if(!gameInspectorOpen_){
        if(meta==knownGlobals.end()){ImGui::Text("%3d) GLOBAL_%d: %X",index,index,raw);continue;}
        const char* name=meta->second.name;
        const char* type=meta->second.type;
+       // Preserve verified Crash 2 runtime conversions that differ from HDBG metadata.
+       if(index==62||index==148)type="number"; // BOXCOUNT and LEVELBOXCOUNT are 8.8 counts.
        if(std::strcmp(type,"number")==0)ImGui::Text("%3d) %s: %g",index,name,static_cast<double>(signedRaw)/256.0);
        else if(std::strcmp(type,"gool int")==0)ImGui::Text("%3d) %s: %d",index,name,signedRaw>>8);
        else if(std::strcmp(type,"gool hex")==0)ImGui::Text("%3d) %s: %X",index,name,raw>>8);
