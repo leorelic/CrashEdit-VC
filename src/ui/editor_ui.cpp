@@ -1969,6 +1969,10 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" inspectorPayload = inspectorFfi.cast('char*', inspectorMap + 4)\n"
         <<" return true\n"
         <<"end\n"
+        <<"local ramPrevious = ffi.new('uint32_t[?]', 0x80000)\n"
+        <<"local ramPreviousReady = false\n"
+        <<"local ramSample = 0\n"
+        <<"local ramPending = {}\n"
         <<"local function sampleInspector()\n"
         <<" if not connectInspectorChannel() then return end\n"
         <<" local ok, payload = pcall(function()\n"
@@ -2049,6 +2053,36 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   end\n"
         <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
+        <<"  -- Scan all 2 MiB of PS1 main RAM as aligned 32-bit words. Keep a rolling event queue so payload limits never silently discard changed addresses.\n"
+        <<"  ramSample = ramSample + 1\n"
+        <<"  local ramWords = ffi.cast('uint32_t*', ram)\n"
+        <<"  if not ramPreviousReady then\n"
+        <<"   for word = 0, 0x7FFFF do ramPrevious[word] = ramWords[word] end\n"
+        <<"   ramPreviousReady = true\n"
+        <<"  else\n"
+        <<"   for word = 0, 0x7FFFF do\n"
+        <<"    local current = tonumber(ramWords[word])\n"
+        <<"    local previous = tonumber(ramPrevious[word])\n"
+        <<"    if current ~= previous then\n"
+        <<"     local pending = ramPending[word]\n"
+        <<"     if pending then pending.new = current; pending.sample = ramSample\n"
+        <<"     else ramPending[word] = {old = previous, new = current, sample = ramSample} end\n"
+        <<"     ramPrevious[word] = current\n"
+        <<"    end\n"
+        <<"   end\n"
+        <<"  end\n"
+        <<"  local pendingCount = 0\n"
+        <<"  for _ in pairs(ramPending) do pendingCount = pendingCount + 1 end\n"
+        <<"  values[#values+1] = 'ram_sample='..ramSample\n"
+        <<"  values[#values+1] = 'ram_pending='..pendingCount\n"
+        <<"  local reported = 0\n"
+        <<"  for word, change in pairs(ramPending) do\n"
+        <<"   if reported >= 900 then break end\n"
+        <<"   values[#values+1] = 'ram'..reported..'='..change.sample..','..(word * 4)..','..change.old..','..change.new\n"
+        <<"   ramPending[word] = nil\n"
+        <<"   reported = reported + 1\n"
+        <<"  end\n"
+        <<"  values[#values+1] = 'ram_reported='..reported\n"
         <<"  return table.concat(values, '\\n')..'\\n'\n"
         <<" end)\n"
         <<" if not ok then printError('[CrashEdit-VC] Inspector RAM read failed: '..tostring(payload)); return end\n"
@@ -2341,9 +2375,13 @@ if(!gameInspectorOpen_){
   static std::map<int,bool> globalChanged;
   static bool globalTracking=false;
   static bool previousInspectorRunning=false;
+  static std::map<std::uint32_t,std::pair<std::uint32_t,std::uint32_t>> ramChangedWords;
+  static bool ramTracking=false;
+  static std::uint64_t ramBaselineSample=0;
+  static std::size_t ramDroppedWords=0;
   const int monitoredGlobalCount=editorPreferences.palRegion?152:150;
   const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
-  if(!running&&previousInspectorRunning){globalBaseline.clear();globalChanged.clear();globalTracking=false;}
+  if(!running&&previousInspectorRunning){globalBaseline.clear();globalChanged.clear();globalTracking=false;ramChangedWords.clear();ramTracking=false;ramBaselineSample=0;ramDroppedWords=0;}
   previousInspectorRunning=running;
   if(!running)ImGui::TextWrapped("Start a Play session to inspect live game data.");
   else if(pcsxInspectorValues_.empty())ImGui::TextWrapped("Waiting for live PCSX-Redux RAM data...");
@@ -2396,6 +2434,23 @@ if(!gameInspectorOpen_){
      else if(baselineIt->second!=raw)globalChanged[index]=true;
     }
    }
+   if(ramTracking){
+    const auto sampleIt=pcsxInspectorValues_.find("ram_sample");
+    const std::uint64_t currentSample=sampleIt==pcsxInspectorValues_.end()?0:std::strtoull(sampleIt->second.c_str(),nullptr,10);
+    for(int eventIndex=0;eventIndex<900;++eventIndex){
+     const auto eventIt=pcsxInspectorValues_.find("ram"+std::to_string(eventIndex));
+     if(eventIt==pcsxInspectorValues_.end())continue;
+     std::uint64_t eventSample=0;std::uint32_t address=0,oldValue=0,newValue=0;
+     char comma1=0,comma2=0,comma3=0;
+     std::istringstream event(eventIt->second);
+     if(!(event>>eventSample>>comma1>>address>>comma2>>oldValue>>comma3>>newValue)||comma1!=','||comma2!=','||comma3!=',')continue;
+     if(eventSample<=ramBaselineSample)continue;
+     if(ramChangedWords.find(address)==ramChangedWords.end()&&ramChangedWords.size()>=20000){++ramDroppedWords;continue;}
+     auto& change=ramChangedWords[address];
+     if(change.first==0&&change.second==0)change.first=oldValue;
+     change.second=newValue;
+    }
+   }
    if(ImGui::BeginTabBar("GameInspectorSections")){
     if(ImGui::BeginTabItem("Global Monitor")){
       ImGui::TextWrapped("Choose a baseline at any point. Globals that change afterward stay highlighted green.");
@@ -2430,6 +2485,41 @@ if(!gameInspectorOpen_){
        ImGui::EndTable();
       }
       ImGui::EndTabItem();
+    }
+    if(ImGui::BeginTabItem("RAM Monitoring")){
+     ImGui::TextWrapped("Scans all 2 MiB of PS1 main RAM as 32-bit words. Changed addresses remain listed after they change, just like the Global Monitor.");
+     ImGui::TextDisabled("Address labels use the PS1 KSEG0 alias (0x80000000 + RAM offset). Each row represents a 4-byte word.");
+     if(ImGui::Button(ramTracking?"Reset RAM baseline now":"Start RAM monitoring from current values")){
+      ramChangedWords.clear();ramDroppedWords=0;
+      const auto sampleIt=pcsxInspectorValues_.find("ram_sample");
+      ramBaselineSample=sampleIt==pcsxInspectorValues_.end()?0:std::strtoull(sampleIt->second.c_str(),nullptr,10);
+      ramTracking=true;
+     }
+     ImGui::SameLine();ImGui::TextDisabled(ramTracking?"Monitoring changes since baseline":"Not monitoring — values remain unlisted");
+     const auto pendingIt=pcsxInspectorValues_.find("ram_pending");
+     const auto reportedIt=pcsxInspectorValues_.find("ram_reported");
+     const std::uint64_t pending=pendingIt==pcsxInspectorValues_.end()?0:std::strtoull(pendingIt->second.c_str(),nullptr,10);
+     const std::uint64_t reported=reportedIt==pcsxInspectorValues_.end()?0:std::strtoull(reportedIt->second.c_str(),nullptr,10);
+     ImGui::Text("Changed words retained: %zu · pending events: %llu · events in latest update: %llu",ramChangedWords.size(),static_cast<unsigned long long>(pending),static_cast<unsigned long long>(reported));
+     if(ramDroppedWords)ImGui::TextColored(ImVec4(1.0f,0.65f,0.2f,1.0f),"Display storage limit reached; %zu additional unique addresses were not retained.",ramDroppedWords);
+     if(!ramTracking)ImGui::TextDisabled("Start monitoring to collect changes. The scanner establishes its initial RAM snapshot automatically.");
+     else if(ramChangedWords.empty())ImGui::TextDisabled("No RAM words have changed since the selected baseline.");
+     if(ImGui::BeginTable("RamChangeMonitor",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_ScrollY,ImVec2(0,0))){
+      ImGui::TableSetupColumn("PS1 address");ImGui::TableSetupColumn("RAM section");ImGui::TableSetupColumn("Previous value");ImGui::TableSetupColumn("Current value");ImGui::TableHeadersRow();
+      ImGuiListClipper clipper;clipper.Begin(static_cast<int>(ramChangedWords.size()));
+      while(clipper.Step()){
+       auto it=ramChangedWords.begin();std::advance(it,clipper.DisplayStart);
+       for(int row=clipper.DisplayStart;row<clipper.DisplayEnd;++row,++it){
+        const std::uint32_t address=it->first;
+        ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("0x%08X",0x80000000U+address);
+        ImGui::TableSetColumnIndex(1);const std::uint32_t section=address&0xFFFF0000U;ImGui::Text("0x%05X–0x%05X",section,section+0xFFFFU);
+        ImGui::TableSetColumnIndex(2);ImGui::Text("%08X",it->second.first);
+        ImGui::TableSetColumnIndex(3);ImGui::TextColored(changedGlobalColor,"%08X",it->second.second);
+       }
+      }
+      ImGui::EndTable();
+     }
+     ImGui::EndTabItem();
     }
     if(ImGui::BeginTabItem("Globals")){
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
