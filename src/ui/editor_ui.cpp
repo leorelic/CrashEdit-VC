@@ -2052,7 +2052,7 @@ void EditorUI::drawPcsxReduxWindow(){
    std::string error;
    if(preparePlayEnvironment(cueFile,discDirectory,error)){
     if(pcsxRedux_.launch(std::filesystem::u8path(pcsxExecutablePath_),cueFile,discDirectory/"CrashEdit-BootLevel.lua",error)){
-     pcsxSessionActive_=true;pcsxFrameAvailable_=false;pcsxTextureFrame_=0;pcsxCommandFile_=discDirectory/"CrashEdit-Control.txt";pcsxCommandAckFile_=discDirectory/"CrashEdit-Control.txt.ack";pcsxPaused_=false;
+     pcsxSessionActive_=true;pcsxFrameAvailable_=false;pcsxTextureFrame_=0;pcsxCommandFile_=discDirectory/"CrashEdit-Control.txt";pcsxCommandAckFile_=discDirectory/"CrashEdit-Control.txt.ack";pcsxInspectorTelemetryFile_=discDirectory/"CrashEdit-Control.txt.inspector";pcsxInspectorValues_.clear();pcsxPaused_=false;
      pcsxStatus_="PCSX-Redux fast boot enabled. Applying Crash 2 PAL boot-level selection; waiting for the shared display.";
     }else{pcsxStatus_=error;cleanupPlayEnvironment();}
    }else pcsxStatus_=error;
@@ -2144,6 +2144,8 @@ void EditorUI::drawPcsxReduxWindow(){
  if(pcsxWindowOpen_){if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();}else{
  if(running){
   if(ImGui::Button("Pad bindings"))padBindingsWindowOpen_=true;
+  ImGui::SameLine();
+  ImGui::Checkbox("Game Inspector",&gameInspectorOpen_);
   ImGui::SameLine();
   ImGui::SetNextItemWidth(150.0f);
   if(ImGui::SliderFloat("Audio",&pcsxAudioVolume_,0.0f,100.0f,"%.0f%%",ImGuiSliderFlags_AlwaysClamp))sendPcsxCommand("volume="+std::to_string(pcsxAudioVolume_/100.0f));
