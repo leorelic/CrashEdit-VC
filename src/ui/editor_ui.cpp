@@ -2517,8 +2517,8 @@ if(!gameInspectorOpen_){
       ImGui::EndTabItem();
     }
     if(ImGui::BeginTabItem("RAM Monitoring")){
-     ImGui::TextWrapped("Scans PS1 main RAM for changes outside memory already shown by the Inspector. Globals, player/object fields, object-list pointers, and loaded-chunk metadata are filtered out.");
-     ImGui::TextDisabled("Only unknown 4-byte words are listed. Addresses use the PS1 KSEG0 alias (0x80000000 + RAM offset).");
+     ImGui::TextWrapped("Scans only the 64 KiB PS1 RAM section containing the Crash 2 globals, excluding fields already shown by the Inspector.");
+     ImGui::TextDisabled("Range: 0x80060000–0x8006FFFF. Only unknown 4-byte words are listed.");
      if(ImGui::Button(ramTracking?"Reset RAM baseline now":"Start RAM monitoring from current values")){
       ramChangedWords.clear();ramDroppedWords=0;
       const auto sampleIt=pcsxInspectorValues_.find("ram_sample");
