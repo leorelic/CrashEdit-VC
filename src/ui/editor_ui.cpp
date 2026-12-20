@@ -2375,6 +2375,25 @@ if(!gameInspectorOpen_){
     {145,{"SECTION","hex"}},{146,{"SECTIONDEATHCOUNT","number"}},{148,{"LEVELBOXCOUNT","int"}},
     {151,{"LANGUAGE","hex"}}
    };
+   // Global change tracking is updated independently of the selected Inspector subtab.
+   static std::map<int,std::uint32_t> globalBaseline;
+   static std::map<int,bool> globalChanged;
+   static bool globalTracking=false;
+   const int monitoredGlobalCount=editorPreferences.palRegion?152:150;
+   if(!running||pcsxInspectorValues_.empty()){globalBaseline.clear();globalChanged.clear();globalTracking=false;}
+   if(globalTracking&&running){
+    for(int index=0;index<monitoredGlobalCount;++index){
+     const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+     if(valueIt==pcsxInspectorValues_.end())continue;
+     char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
+     if(parsed==valueIt->second.c_str())continue;
+     const auto raw=static_cast<std::uint32_t>(parsedValue);
+     const auto baselineIt=globalBaseline.find(index);
+     if(baselineIt==globalBaseline.end())globalBaseline.emplace(index,raw);
+     else if(baselineIt->second!=raw)globalChanged[index]=true;
+    }
+   }
+   const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
    if(ImGui::BeginTabBar("GameInspectorSections")){
     if(ImGui::BeginTabItem("Global Monitor")){
       ImGui::TextWrapped("Choose a baseline at any point. Globals that change afterward stay highlighted green.");
@@ -2412,25 +2431,6 @@ if(!gameInspectorOpen_){
     }
     if(ImGui::BeginTabItem("Globals")){
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
-      // Track only after the user explicitly establishes a baseline.
-      static std::map<int,std::uint32_t> globalBaseline;
-      static std::map<int,bool> globalChanged;
-      static bool globalTracking=false;
-      const int monitoredGlobalCount=editorPreferences.palRegion?152:150;
-      if(!running||pcsxInspectorValues_.empty()){globalBaseline.clear();globalChanged.clear();globalTracking=false;}
-      if(globalTracking&&running){
-       for(int index=0;index<monitoredGlobalCount;++index){
-        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
-        if(valueIt==pcsxInspectorValues_.end())continue;
-        char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
-        if(parsed==valueIt->second.c_str())continue;
-        const auto raw=static_cast<std::uint32_t>(parsedValue);
-        const auto baselineIt=globalBaseline.find(index);
-        if(baselineIt==globalBaseline.end())globalBaseline.emplace(index,raw);
-        else if(baselineIt->second!=raw)globalChanged[index]=true;
-       }
-      }
-      const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
       // Provisional semantic groups: names suggest intent, but behavior still needs runtime verification.
       static const char* globalCategoryNames[]={"Player & Survival","Collectibles & Progression","Level & World","Checkpoints & Saves","Camera & Movement","Audio & Presentation","Timing & Game State","Bonus Stages","Unknown / Debug"};
       static const std::map<int,int> globalCategories={
