@@ -1984,11 +1984,16 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"  values[#values+1] = 'levelboxes='..globalSigned(148)\n"
         <<"  values[#values+1] = 'gems='..globalSigned(97)\n"
         <<"  local player = readU32(playerPointerAddress)\n"
-        <<"  if player >= 0x80000000 and player < 0x80800000 and player % 4 == 0 then\n"
-        <<"   values[#values+1] = 'player='..player\n"
-        <<"   values[#values+1] = 'player_x='..readS32(player + 0x60)\n"
-        <<"   values[#values+1] = 'player_y='..readS32(player + 0x64)\n"
-        <<"   values[#values+1] = 'player_z='..readS32(player + 0x68)\n"
+        <<"  values[#values+1] = 'player='..player\n"
+        <<"  -- Crash 2 PAL player object uses objprocoff=0x40; fields 8,9,10 are XYZ.\n"
+        <<"  if player >= 0x80000000 and player < 0x80200000 and player % 4 == 0 then\n"
+        <<"   values[#values+1] = 'player_x='..readS32(player + 0x40 + 8 * 4)\n"
+        <<"   values[#values+1] = 'player_y='..readS32(player + 0x40 + 9 * 4)\n"
+        <<"   values[#values+1] = 'player_z='..readS32(player + 0x40 + 10 * 4)\n"
+        <<"  else\n"
+        <<"   values[#values+1] = 'player_x=unavailable'\n"
+        <<"   values[#values+1] = 'player_y=unavailable'\n"
+        <<"   values[#values+1] = 'player_z=unavailable'\n"
         <<"  end\n"
         <<"  -- Match script.lua print_chunk_info(): 44-byte slots and signed state at +4.\n"
         <<"  local count = readU32(pageSystem + 40)\n"
@@ -2003,11 +2008,11 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   local pageCid = readU32(entry + 20)\n"
         <<"   -- The HDBG chunk-load hook resolves EIDs through the slot's chunk pointer.\n"
         <<"   local chunkPtr = readU32(entry)\n"
-        <<"   local chunkType, chunkId = -1, '-'\n"
-        <<"   if chunkPtr >= 0x80000000 and chunkPtr < 0x80800000 and chunkPtr % 4 == 0 then\n"
+        <<"   local chunkType, chunkId = -1, 'unavailable'\n"
+        <<"   if chunkPtr >= 0x80000000 and chunkPtr < 0x80200000 and chunkPtr % 4 == 0 then\n"
         <<"    chunkType = readU16(chunkPtr + 2)\n"
         <<"    local rawId = readU32(chunkPtr + 4)\n"
-        <<"    if chunkType == 1 then chunkId = eidToName(rawId) else chunkId = tostring(rawId) end\n"
+        <<"    if chunkType == 1 then chunkId = eidToName(rawId) else chunkId = string.format('%08X', rawId) end\n"
         <<"   end\n"
         <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
@@ -2310,7 +2315,7 @@ if(!gameInspectorOpen_){
    showValue("boxcounter","BOXCOUNTER");showValue("boxes","Boxes broken (BOXCOUNT)");showValue("levelboxes","Level box total");showValue("gems","Collected gems");
    ImGui::Separator();ImGui::TextUnformatted("Player");showValue("player","Player object pointer",false,true);showValue("player_x","Position X",true);showValue("player_y","Position Y",true);showValue("player_z","Position Z",true);
    ImGui::Separator();const auto countIt=pcsxInspectorValues_.find("chunk_count");ImGui::Text("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
-   if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[7];for(auto& field:f)std::getline(row,field,',');ImGui::Text("Slot %02d | page %s | state %s | rw %s | req %s | CID %s | type %s | ID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str(),f[6].c_str());}}
+   if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[7];for(auto& field:f)std::getline(row,field,',');ImGui::Text("Slot %02d | page %s | state %s | rw %s | req %s | CID %s | type %s | EID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str(),f[6].c_str());}}
   }
   ImGui::EndChild();
  }
