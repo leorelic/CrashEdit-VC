@@ -2351,74 +2351,86 @@ if(!gameInspectorOpen_){
    }else ImGui::TextDisabled("Game time: —");
    ImGui::TextDisabled("Crash 2 %s · live RAM · read-only",editorPreferences.palRegion?"PAL":"NTSC");
    ImGui::Separator();
+   struct GlobalDescription { const char* name; const char* type; };
+   static const std::map<int,GlobalDescription> knownGlobals={
+    {0,{"LEVEL","level"}},{2,{"SHAKEY","number"}},{4,{"GAMEFLAGS","hex"}},{5,{"RESPAWNCOUNT","number"}},
+    {6,{"FRUITDISPLAY","hex"}},{7,{"LIFEDISPLAY","hex"}},{9,{"PREVGAMEFLAGS","hex"}},{12,{"PAUSEMENU","hex"}},
+    {13,{"LIFEICONTRANSX","number"}},{14,{"PICKUPDISPLAY","hex"}},{15,{"GAMEDIR","angle"}},{16,{"DOCTOR","hex"}},
+    {17,{"GAMESTATE","hex"}},{18,{"GAMESCREEN","int"}},{19,{"SAVEDSCREEN","int"}},{20,{"CURRENTLEVEL","hex"}},
+    {22,{"BONUSDEATHTIME","int"}},{24,{"LIFECOUNT","number"}},{25,{"HEALTH","number"}},{26,{"FRUITCOUNT","number"}},
+    {29,{"BOXCOUNTER","int"}},{30,{"ZONEFLAGS","hex"}},{31,{"STARTLIVES","hex"}},{33,{"MONOSOUND","hex"}},
+    {34,{"SFXVOL","byte percent"}},{35,{"MUSVOL","byte percent"}},{36,{"CHECKPOINTCOUNT","hex"}},
+    {37,{"CAMTRANSX","hex"}},{38,{"CAMTRANSY","hex"}},{39,{"CAMTRANSZ","hex"}},{40,{"CAMROTX","angle"}},
+    {41,{"CAMROTY","angle"}},{42,{"CAMROTZ","angle"}},{43,{"FRAMETIME","int"}},{46,{"SAVEDGEMPOOL1","hex"}},
+    {47,{"SAVEDGEMPOOL2","hex"}},{48,{"GEMPOOL1","hex"}},{49,{"GEMPOOL2","hex"}},
+    {56,{"CRYSTALPOOL1","hex"}},{57,{"CRYSTALPOOL2","hex"}},{62,{"BOXCOUNT","hex"}},
+    {68,{"DEBUG","gool int"}},{69,{"CHECKPOINTID","hex"}},{70,{"PREVBOXCOUNT","hex"}},{71,{"PREVLEVEL","gool hex"}},
+    {76,{"DEMOTEXTOBJ","hex"}},{79,{"GAMETICK","time"}},{96,{"TIMER","time"}},{97,{"GEMCOUNT","int"}},
+    {98,{"KEYCOUNT","int"}},{99,{"SAVETYPE","int"}},{102,{"SPAWNTRANSX","hex"}},{103,{"SPAWNTRANSY","hex"}},
+    {104,{"SPAWNTRANSZ","hex"}},{106,{"FADECONTROL","hex"}},{107,{"FADEAMOUNT","hex"}},
+    {108,{"DEATHCOUNT","number"}},{119,{"CAMERAPROPS","hex"}},{124,{"ANALOGAMT","hex"}},
+    {125,{"ANALOGDIR","hex"}},{131,{"USEDSPAWNPOINT","int"}},{132,{"BONUSSTATE","hex"}},
+    {133,{"BONUSFRUITCOUNTER","hex"}},{134,{"BONUSLIFECOUNTER","hex"}},{135,{"BONUSBOXCOUNTER","int"}},
+    {136,{"SCENERYCOLOR","hex"}},{141,{"SAVEDCRYSTALPOOL1","hex"}},{142,{"SAVEDCRYSTALPOOL2","hex"}},
+    {145,{"SECTION","hex"}},{146,{"SECTIONDEATHCOUNT","number"}},{148,{"LEVELBOXCOUNT","int"}},
+    {151,{"LANGUAGE","hex"}}
+   };
    if(ImGui::BeginTabBar("GameInspectorSections")){
+    if(ImGui::BeginTabItem("Global Monitor")){
+      ImGui::TextWrapped("Choose a baseline at any point. Globals that change afterward stay highlighted green.");
+      if(ImGui::Button(globalTracking?"Reset baseline now":"Start tracking from current values")){
+       globalBaseline.clear();globalChanged.clear();
+       for(int index=0;index<monitoredGlobalCount;++index){
+        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+        if(valueIt==pcsxInspectorValues_.end())continue;
+        char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
+        if(parsed!=valueIt->second.c_str())globalBaseline[index]=static_cast<std::uint32_t>(parsedValue);
+       }
+       globalTracking=true;
+      }
+      ImGui::SameLine();ImGui::TextDisabled(globalTracking?"Tracking changes since baseline":"Not tracking — values remain white");
+      std::vector<int> monitorOrder;
+      for(int index=0;index<monitoredGlobalCount;++index)if(index!=29)monitorOrder.push_back(index);
+      std::stable_sort(monitorOrder.begin(),monitorOrder.end(),[&](int a,int b){return globalChanged[a]&&!globalChanged[b];});
+      if(ImGui::BeginTable("GlobalChangeMonitor",2,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Current raw value");ImGui::TableHeadersRow();
+       for(int index:monitorOrder){
+        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+        const auto meta=knownGlobals.find(index);const char* name=meta==knownGlobals.end()?"":meta->second.name;
+        ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);
+        if(name[0])ImGui::Text("%3d) %s",index,name);else ImGui::Text("%3d) GLOBAL_%d",index,index);
+        ImGui::TableSetColumnIndex(1);
+        if(valueIt==pcsxInspectorValues_.end()){ImGui::TextDisabled("—");continue;}
+        char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
+        if(parsed==valueIt->second.c_str()){ImGui::TextDisabled("%s",valueIt->second.c_str());continue;}
+        const auto raw=static_cast<std::uint32_t>(parsedValue);
+        if(globalTracking&&globalChanged[index])ImGui::TextColored(changedGlobalColor,"%08X  *",raw);else ImGui::Text("%08X",raw);
+       }
+       ImGui::EndTable();
+      }
+      ImGui::EndTabItem();
+    }
     if(ImGui::BeginTabItem("Globals")){
-      struct GlobalDescription { const char* name; const char* type; };
-      static const std::map<int,GlobalDescription> knownGlobals={
-       {0,{"LEVEL","level"}},{2,{"SHAKEY","number"}},{4,{"GAMEFLAGS","hex"}},{5,{"RESPAWNCOUNT","number"}},
-       {6,{"FRUITDISPLAY","hex"}},{7,{"LIFEDISPLAY","hex"}},{9,{"PREVGAMEFLAGS","hex"}},{12,{"PAUSEMENU","hex"}},
-       {13,{"LIFEICONTRANSX","number"}},{14,{"PICKUPDISPLAY","hex"}},{15,{"GAMEDIR","angle"}},{16,{"DOCTOR","hex"}},
-       {17,{"GAMESTATE","hex"}},{18,{"GAMESCREEN","int"}},{19,{"SAVEDSCREEN","int"}},{20,{"CURRENTLEVEL","hex"}},
-       {22,{"BONUSDEATHTIME","int"}},{24,{"LIFECOUNT","number"}},{25,{"HEALTH","number"}},{26,{"FRUITCOUNT","number"}},
-       {29,{"BOXCOUNTER","int"}},{30,{"ZONEFLAGS","hex"}},{31,{"STARTLIVES","hex"}},{33,{"MONOSOUND","hex"}},
-       {34,{"SFXVOL","byte percent"}},{35,{"MUSVOL","byte percent"}},{36,{"CHECKPOINTCOUNT","hex"}},
-       {37,{"CAMTRANSX","hex"}},{38,{"CAMTRANSY","hex"}},{39,{"CAMTRANSZ","hex"}},{40,{"CAMROTX","angle"}},
-       {41,{"CAMROTY","angle"}},{42,{"CAMROTZ","angle"}},{43,{"FRAMETIME","int"}},{46,{"SAVEDGEMPOOL1","hex"}},
-       {47,{"SAVEDGEMPOOL2","hex"}},{48,{"GEMPOOL1","hex"}},{49,{"GEMPOOL2","hex"}},
-       {56,{"CRYSTALPOOL1","hex"}},{57,{"CRYSTALPOOL2","hex"}},{62,{"BOXCOUNT","hex"}},
-       {68,{"DEBUG","gool int"}},{69,{"CHECKPOINTID","hex"}},{70,{"PREVBOXCOUNT","hex"}},{71,{"PREVLEVEL","gool hex"}},
-       {76,{"DEMOTEXTOBJ","hex"}},{79,{"GAMETICK","time"}},{96,{"TIMER","time"}},{97,{"GEMCOUNT","int"}},
-       {98,{"KEYCOUNT","int"}},{99,{"SAVETYPE","int"}},{102,{"SPAWNTRANSX","hex"}},{103,{"SPAWNTRANSY","hex"}},
-       {104,{"SPAWNTRANSZ","hex"}},{106,{"FADECONTROL","hex"}},{107,{"FADEAMOUNT","hex"}},
-       {108,{"DEATHCOUNT","number"}},{119,{"CAMERAPROPS","hex"}},{124,{"ANALOGAMT","hex"}},
-       {125,{"ANALOGDIR","hex"}},{131,{"USEDSPAWNPOINT","int"}},{132,{"BONUSSTATE","hex"}},
-       {133,{"BONUSFRUITCOUNTER","hex"}},{134,{"BONUSLIFECOUNTER","hex"}},{135,{"BONUSBOXCOUNTER","int"}},
-       {136,{"SCENERYCOLOR","hex"}},{141,{"SAVEDCRYSTALPOOL1","hex"}},{142,{"SAVEDCRYSTALPOOL2","hex"}},
-       {145,{"SECTION","hex"}},{146,{"SECTIONDEATHCOUNT","number"}},{148,{"LEVELBOXCOUNT","int"}},
-       {151,{"LANGUAGE","hex"}}
-      };
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
-      // Remember each global's initial live value and highlight it after any change.
-      static std::map<int,std::uint32_t> globalInitialValues;
+      // Track only after the user explicitly establishes a baseline.
+      static std::map<int,std::uint32_t> globalBaseline;
       static std::map<int,bool> globalChanged;
-      if(!running||pcsxInspectorValues_.empty()){globalInitialValues.clear();globalChanged.clear();}
-      else{
-       const int monitoredCount=editorPreferences.palRegion?152:150;
-       for(int index=0;index<monitoredCount;++index){
+      static bool globalTracking=false;
+      const int monitoredGlobalCount=editorPreferences.palRegion?152:150;
+      if(!running||pcsxInspectorValues_.empty()){globalBaseline.clear();globalChanged.clear();globalTracking=false;}
+      if(globalTracking&&running){
+       for(int index=0;index<monitoredGlobalCount;++index){
         const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
         if(valueIt==pcsxInspectorValues_.end())continue;
         char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
         if(parsed==valueIt->second.c_str())continue;
         const auto raw=static_cast<std::uint32_t>(parsedValue);
-        const auto initialIt=globalInitialValues.find(index);
-        if(initialIt==globalInitialValues.end())globalInitialValues.emplace(index,raw);
-        else if(initialIt->second!=raw)globalChanged[index]=true;
+        const auto baselineIt=globalBaseline.find(index);
+        if(baselineIt==globalBaseline.end())globalBaseline.emplace(index,raw);
+        else if(baselineIt->second!=raw)globalChanged[index]=true;
        }
       }
       const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
-      // Duplicate the global readout at the top so changes are easy to spot.
-      if(ImGui::CollapsingHeader("Global Change Monitor",ImGuiTreeNodeFlags_DefaultOpen)){
-       if(ImGui::BeginTable("GlobalChangeMonitor",2,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchProp)){
-        ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Current value");ImGui::TableHeadersRow();
-        const int monitorCount=editorPreferences.palRegion?152:150;
-        for(int index=0;index<monitorCount;++index){
-         if(index==29)continue;
-         const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
-         const auto meta=knownGlobals.find(index);
-         const char* name=meta==knownGlobals.end()?"":meta->second.name;
-         ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);
-         if(name[0])ImGui::Text("%3d) %s",index,name);else ImGui::Text("%3d) GLOBAL_%d",index,index);
-         ImGui::TableSetColumnIndex(1);
-         if(valueIt==pcsxInspectorValues_.end()){ImGui::TextDisabled("—");continue;}
-         char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
-         if(parsed==valueIt->second.c_str()){ImGui::TextDisabled("%s",valueIt->second.c_str());continue;}
-         const auto raw=static_cast<std::uint32_t>(parsedValue);
-         if(globalChanged[index])ImGui::TextColored(changedGlobalColor,"%08X  *",raw);else ImGui::Text("%08X",raw);
-        }
-        ImGui::EndTable();
-       }
-      }
-      ImGui::Separator();
       // Provisional semantic groups: names suggest intent, but behavior still needs runtime verification.
       static const char* globalCategoryNames[]={"Player & Survival","Collectibles & Progression","Level & World","Checkpoints & Saves","Camera & Movement","Audio & Presentation","Timing & Game State","Bonus Stages","Unknown / Debug"};
       static const std::map<int,int> globalCategories={
@@ -2434,11 +2446,15 @@ if(!gameInspectorOpen_){
       const int globalCount=editorPreferences.palRegion?152:150;
       for(int category=0;category<9;++category){
        if(!ImGui::CollapsingHeader(globalCategoryNames[category],ImGuiTreeNodeFlags_DefaultOpen))continue;
+       std::vector<int> categoryOrder;
        for(int index=0;index<globalCount;++index){
         if(index==29)continue;
         const auto categoryIt=globalCategories.find(index);
         const int assignedCategory=categoryIt==globalCategories.end()?8:categoryIt->second;
-        if(assignedCategory!=category)continue;
+        if(assignedCategory==category)categoryOrder.push_back(index);
+       }
+       std::stable_sort(categoryOrder.begin(),categoryOrder.end(),[&](int a,int b){return globalChanged[a]&&!globalChanged[b];});
+       for(int index:categoryOrder){
         const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
         if(valueIt==pcsxInspectorValues_.end()){ImGui::TextDisabled("%3d) —",index);continue;}
         char* parsed=nullptr;
