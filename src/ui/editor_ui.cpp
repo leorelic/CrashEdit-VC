@@ -2053,7 +2053,28 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   end\n"
         <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
-        <<"  -- Scan all 2 MiB of PS1 main RAM as aligned 32-bit words. Keep a rolling event queue so payload limits never silently discard changed addresses.\n"
+        <<"  -- Exclude RAM already represented by the Inspector so this tab focuses on unknown memory.\n"
+        <<"  local ignoredRamWords = {}\n"
+        <<"  local function ignoreRamRange(address, byteCount)\n"
+        <<"   if address < 0x80000000 or address >= 0x80200000 then return end\n"
+        <<"   local first = (address - 0x80000000) // 4\n"
+        <<"   local last = (address + byteCount - 1 - 0x80000000) // 4\n"
+        <<"   for word = first, last do if word >= 0 and word < 0x80000 then ignoredRamWords[word] = true end end\n"
+        <<"  end\n"
+        <<"  ignoreRamRange(globalBase, globalCount * 4)\n"
+        <<"  ignoreRamRange(playerPointerAddress, 4)\n"
+        <<"  ignoreRamRange(objectLists + 4, 8 * 8)\n"
+        <<"  local chunkSlots = readU32(pageSystem + 40)\n"
+        <<"  if chunkSlots <= 64 then ignoreRamRange(pageSystem, 44 + chunkSlots * 44) end\n"
+        <<"  for obj in pairs(visited) do\n"
+        <<"   ignoreRamRange(obj + objectGoolOffset, 4)\n"
+        <<"   ignoreRamRange(obj + 0x1C, 4)\n"
+        <<"   ignoreRamRange(obj + objectProcOffset + 2 * 4, 8)\n"
+        <<"   ignoreRamRange(obj + objectProcOffset + 29 * 4, 4)\n"
+        <<"   local gool = readU32(obj + objectGoolOffset)\n"
+        <<"   if gool >= 0x80000000 and gool < 0x80200000 and gool % 4 == 0 then ignoreRamRange(gool + 4, 4) end\n"
+        <<"  end\n"
+        <<"  -- Scan all 2 MiB of PS1 main RAM as aligned 32-bit words, retaining only changes outside known Inspector fields.\n"
         <<"  ramSample = ramSample + 1\n"
         <<"  local ramWords = ffi.cast('uint32_t*', ram)\n"
         <<"  if not ramPreviousReady then\n"
@@ -2063,7 +2084,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   for word = 0, 0x7FFFF do\n"
         <<"    local current = tonumber(ramWords[word])\n"
         <<"    local previous = tonumber(ramPrevious[word])\n"
-        <<"    if current ~= previous then\n"
+        <<"    if current ~= previous and not ignoredRamWords[word] then\n"
         <<"     local pending = ramPending[word]\n"
         <<"     if pending then pending.old = pending.new; pending.new = current; pending.sample = ramSample\n"
         <<"     else ramPending[word] = {old = previous, new = current, sample = ramSample} end\n"
@@ -2485,8 +2506,8 @@ if(!gameInspectorOpen_){
       ImGui::EndTabItem();
     }
     if(ImGui::BeginTabItem("RAM Monitoring")){
-     ImGui::TextWrapped("Scans all 2 MiB of PS1 main RAM as 32-bit words. Changed addresses remain listed after they change, just like the Global Monitor.");
-     ImGui::TextDisabled("Address labels use the PS1 KSEG0 alias (0x80000000 + RAM offset). Each row represents a 4-byte word.");
+     ImGui::TextWrapped("Scans PS1 main RAM for changes outside memory already shown by the Inspector. Globals, player/object fields, object-list pointers, and loaded-chunk metadata are filtered out.");
+     ImGui::TextDisabled("Only unknown 4-byte words are listed. Addresses use the PS1 KSEG0 alias (0x80000000 + RAM offset).");
      if(ImGui::Button(ramTracking?"Reset RAM baseline now":"Start RAM monitoring from current values")){
       ramChangedWords.clear();ramDroppedWords=0;
       const auto sampleIt=pcsxInspectorValues_.find("ram_sample");
