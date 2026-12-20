@@ -2389,13 +2389,13 @@ if(!gameInspectorOpen_){
      ImGui::TextWrapped("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
      if(countIt!=pcsxInspectorValues_.end()){
       const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);
-      if(ImGui::BeginTable("LoadedChunkSlots",7,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
-       ImGui::TableSetupColumn("Slot");ImGui::TableSetupColumn("Page");ImGui::TableSetupColumn("State");ImGui::TableSetupColumn("RW");ImGui::TableSetupColumn("Req");ImGui::TableSetupColumn("CID");ImGui::TableSetupColumn("Loaded EID");ImGui::TableHeadersRow();
+      if(ImGui::BeginTable("LoadedChunkSlots",8,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Slot");ImGui::TableSetupColumn("Page");ImGui::TableSetupColumn("State");ImGui::TableSetupColumn("RW");ImGui::TableSetupColumn("Req");ImGui::TableSetupColumn("CID");ImGui::TableSetupColumn("Type");ImGui::TableSetupColumn("Loaded EID");ImGui::TableHeadersRow();
        for(int index=0;index<count;++index){
         const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;
         std::stringstream row(it->second);std::string f[7];for(auto& field:f)std::getline(row,field,',');
         ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("%02d",index);
-        for(int col=1;col<7;++col){ImGui::TableSetColumnIndex(col);ImGui::TextWrapped("%s",f[col-1].c_str());}
+        for(int col=1;col<8;++col){ImGui::TableSetColumnIndex(col);ImGui::TextWrapped("%s",f[col-1].c_str());}
        }
        ImGui::EndTable();
       }
