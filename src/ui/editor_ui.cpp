@@ -1927,6 +1927,9 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"local globalBase = "<<(editorPreferences.palRegion?"0x8006CE08":"0x8006CB70")<<"\n"
         <<"local pageSystem = "<<(editorPreferences.palRegion?"0x80067820":"0x80067588")<<"\n"
         <<"local playerPointerAddress = "<<(editorPreferences.palRegion?"0x8006CDA8":"0x8006CB10")<<"\n"
+        <<"local objectLists = "<<(editorPreferences.palRegion?"0x8006CDB0":"0x8006CB18")<<"\n"
+        <<"local objectGoolOffset = 0x10\n"
+        <<"local objectProcOffset = 0x40\n"
         <<"local function eidToName(value)\n"
         <<" local charset = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!'\n"
         <<" local name = {}\n"
@@ -1985,6 +1988,31 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"  values[#values+1] = 'gems='..globalSigned(97)\n"
         <<"  local player = readU32(playerPointerAddress)\n"
         <<"  values[#values+1] = 'player='..player\n"
+        <<"  if player >= 0x80000000 and player < 0x80200000 and player % 4 == 0 then\n"
+        <<"   local gool = readU32(player + objectGoolOffset)\n"
+        <<"   local goolEid = gool >= 0x80000000 and gool < 0x80200000 and readU32(gool + 4) or 0\n"
+        <<"   values[#values+1] = 'player_eid='..eidToName(goolEid)\n"
+        <<"   values[#values+1] = 'player_state='..readU32(player + 0x1C)\n"
+        <<"   values[#values+1] = 'player_spawn='..readU32(player + objectProcOffset + 29 * 4)\n"
+        <<"  else values[#values+1] = 'player_eid=unavailable'; values[#values+1] = 'player_state=unavailable'; values[#values+1] = 'player_spawn=unavailable' end\n"
+        <<"  -- Mirror HDBG Game Objects traversal, bounded to avoid corrupt/cyclic lists.\n"
+        <<"  local objectCount, objectIndex, visited = 0, 0, {}\n"
+        <<"  local function walkObjects(obj, depth)\n"
+        <<"   if obj == 0 or depth > 32 or objectCount >= 97 or visited[obj] then return end\n"
+        <<"   if obj < 0x80000000 or obj >= 0x80200000 or obj % 4 ~= 0 then return end\n"
+        <<"   visited[obj] = true\n"
+        <<"   local gool = readU32(obj + objectGoolOffset)\n"
+        <<"   local eid = 'unavailable'\n"
+        <<"   if gool >= 0x80000000 and gool < 0x80200000 and gool % 4 == 0 then eid = eidToName(readU32(gool + 4)) end\n"
+        <<"   local spawn = readU32(obj + objectProcOffset + 29 * 4)\n"
+        <<"   local state = readU32(obj + 0x1C)\n"
+        <<"   values[#values+1] = 'object'..objectIndex..'='..obj..','..eid..','..spawn..','..state..','..(obj == player and '1' or '0')\n"
+        <<"   objectIndex = objectIndex + 1; objectCount = objectCount + 1\n"
+        <<"   walkObjects(readU32(obj + objectProcOffset + 3 * 4), depth + 1)\n"
+        <<"   walkObjects(readU32(obj + objectProcOffset + 2 * 4), depth + 1)\n"
+        <<"  end\n"
+        <<"  for listIndex = 0, 7 do walkObjects(readU32(objectLists + listIndex * 8 + 4), 0) end\n"
+        <<"  values[#values+1] = 'object_count='..objectCount\n"
         <<"  -- Crash 2 PAL player object uses objprocoff=0x40; fields 8,9,10 are XYZ.\n"
         <<"  if player >= 0x80000000 and player < 0x80200000 and player % 4 == 0 then\n"
         <<"   values[#values+1] = 'player_x='..readS32(player + 0x40 + 8 * 4)\n"
@@ -2316,8 +2344,8 @@ if(!gameInspectorOpen_){
    ImGui::TextUnformatted("Globals");
    showValue("lives","Lives",true);showValue("health","Aku Aku masks",true);showValue("fruit","Wumpa fruit",true);
    showValue("boxes","Boxes broken (BOXCOUNT)",true);showValue("levelboxes","Level box total");showValue("gems","Collected gems");
-   ImGui::Separator();ImGui::TextUnformatted("Player");showValue("player","Player object pointer",false,true);showValue("player_x","Position X",true);showValue("player_y","Position Y",true);showValue("player_z","Position Z",true);
-   ImGui::Separator();const auto countIt=pcsxInspectorValues_.find("chunk_count");ImGui::Text("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
+   ImGui::Separator();ImGui::TextUnformatted("Player");showValue("player","Player object pointer",false,true);showValue("player_eid","Player EID");showValue("player_state","Player state");showValue("player_spawn","Player spawn");showValue("player_x","Position X",true);showValue("player_y","Position Y",true);showValue("player_z","Position Z",true);
+   ImGui::Separator();ImGui::Text("Game Objects (%s)",pcsxInspectorValues_.count("object_count")?pcsxInspectorValues_["object_count"].c_str():"—");if(pcsxInspectorValues_.count("object_count")){const int objectCount=std::clamp(std::atoi(pcsxInspectorValues_["object_count"].c_str()),0,97);for(int oi=0;oi<objectCount;++oi){const auto objectIt=pcsxInspectorValues_.find("object"+std::to_string(oi));if(objectIt==pcsxInspectorValues_.end())continue;std::stringstream objectRow(objectIt->second);std::string fields[5];for(auto& field:fields)std::getline(objectRow,field,',');ImGui::Text("%sObj %s | %s-%s | state %s%s",fields[4]=="1"?"PLAYER · ":"",fields[0].c_str(),fields[1].c_str(),fields[2].c_str(),fields[3].c_str(),fields[4]=="1"?" -- PLAYER":"");}}ImGui::Separator();const auto countIt=pcsxInspectorValues_.find("chunk_count");ImGui::Text("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
    if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[10];for(auto& field:f)std::getline(row,field,',');ImGui::Text("Slot %02d | page %s | state %s | rw %s | req %s | CID %s | page EID %s | unk %s/%s | type %s | EID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str(),f[6].c_str(),f[7].c_str(),f[8].c_str(),f[9].c_str());}}
   }
   ImGui::EndChild();
