@@ -1923,6 +1923,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"local function readU32(address) return tonumber(ffi.cast('uint32_t*', ram + (address % 0x200000))[0]) end\n"
         <<"local function readS32(address) return tonumber(ffi.cast('int32_t*', ram + (address % 0x200000))[0]) end\n"
         <<"local function readU16(address) return tonumber(ffi.cast('uint16_t*', ram + (address % 0x200000))[0]) end\n"
+        <<"local function readS16(address) return tonumber(ffi.cast('int16_t*', ram + (address % 0x200000))[0]) end\n"
         <<"local globalBase = "<<(editorPreferences.palRegion?"0x8006CE08":"0x8006CB70")<<"\n"
         <<"local pageSystem = "<<(editorPreferences.palRegion?"0x80067820":"0x80067588")<<"\n"
         <<"local playerPointerAddress = "<<(editorPreferences.palRegion?"0x8006CDA8":"0x8006CB10")<<"\n"
@@ -1970,15 +1971,18 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" local ok, payload = pcall(function()\n"
         <<"  local values = {}\n"
         <<"  local function global(index) return readU32(globalBase + index * 4) end\n"
+        <<"  local function globalSigned(index) return readS32(globalBase + index * 4) end\n"
         <<"  values[#values+1] = 'tick='..global(79)\n"
         <<"  values[#values+1] = 'level='..global(20)\n"
-        <<"  values[#values+1] = 'lives='..global(24)\n"
-        <<"  values[#values+1] = 'health='..global(25)\n"
-        <<"  values[#values+1] = 'fruit='..global(26)\n"
-        <<"  values[#values+1] = 'boxcounter='..global(29)\n"
+        <<"  -- Crash 2 script.lua: LIFECOUNT, HEALTH and FRUITCOUNT are signed 8.8 values.\n"
+        <<"  values[#values+1] = 'lives='..globalSigned(24)\n"
+        <<"  values[#values+1] = 'health='..globalSigned(25)\n"
+        <<"  values[#values+1] = 'fruit='..globalSigned(26)\n"
+        <<"  -- BOXCOUNTER is an integer; BOXCOUNT is explicitly a hex global in script.lua.\n"
+        <<"  values[#values+1] = 'boxcounter='..globalSigned(29)\n"
         <<"  values[#values+1] = 'boxes='..global(62)\n"
-        <<"  values[#values+1] = 'levelboxes='..global(148)\n"
-        <<"  values[#values+1] = 'gems='..global(97)\n"
+        <<"  values[#values+1] = 'levelboxes='..globalSigned(148)\n"
+        <<"  values[#values+1] = 'gems='..globalSigned(97)\n"
         <<"  local player = readU32(playerPointerAddress)\n"
         <<"  if player >= 0x80000000 and player < 0x80800000 and player % 4 == 0 then\n"
         <<"   values[#values+1] = 'player='..player\n"
@@ -1986,18 +1990,26 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   values[#values+1] = 'player_y='..readS32(player + 0x64)\n"
         <<"   values[#values+1] = 'player_z='..readS32(player + 0x68)\n"
         <<"  end\n"
+        <<"  -- Match script.lua print_chunk_info(): 44-byte slots and signed state at +4.\n"
         <<"  local count = readU32(pageSystem + 40)\n"
         <<"  if count > 64 then count = 0 end\n"
         <<"  values[#values+1] = 'chunk_count='..count\n"
         <<"  for index = 0, count - 1 do\n"
         <<"   local entry = pageSystem + 44 + index * 44\n"
-        <<"   local pageIndex = readU16(entry + 8)\n"
-        <<"   local pageState = readU16(entry + 4)\n"
+        <<"   local pageIndex = readS16(entry + 8)\n"
+        <<"   local pageState = readS16(entry + 4)\n"
         <<"   local pageRw = readU16(entry + 6)\n"
         <<"   local pageReq = readU16(entry + 10)\n"
         <<"   local pageCid = readU32(entry + 20)\n"
-        <<"   local pageEid = readU32(entry + 24)\n"
-        <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X',pageState)..','..pageRw..','..pageReq..','..pageCid..','..eidToName(pageEid)\n"
+        <<"   -- The HDBG chunk-load hook resolves EIDs through the slot's chunk pointer.\n"
+        <<"   local chunkPtr = readU32(entry)\n"
+        <<"   local chunkType, chunkId = -1, '-'\n"
+        <<"   if chunkPtr >= 0x80000000 and chunkPtr < 0x80800000 and chunkPtr % 4 == 0 then\n"
+        <<"    chunkType = readU16(chunkPtr + 2)\n"
+        <<"    local rawId = readU32(chunkPtr + 4)\n"
+        <<"    if chunkType == 1 then chunkId = eidToName(rawId) else chunkId = tostring(rawId) end\n"
+        <<"   end\n"
+        <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
         <<"  return table.concat(values, '\\n')..'\\n'\n"
         <<" end)\n"
@@ -2295,10 +2307,10 @@ if(!gameInspectorOpen_){
    showValue("tick","Game tick");showValue("level","Current level ID",false,true);ImGui::Separator();
    ImGui::TextUnformatted("Globals");
    showValue("lives","Lives",true);showValue("health","Aku Aku masks",true);showValue("fruit","Wumpa fruit",true);
-   showValue("boxcounter","BOXCOUNTER (raw)",false,true);showValue("boxes","BOXCOUNT (raw)",false,true);showValue("levelboxes","Level box total");showValue("gems","Collected gems");
+   showValue("boxcounter","BOXCOUNTER");showValue("boxes","BOXCOUNT (hex)",false,true);showValue("levelboxes","Level box total");showValue("gems","Collected gems");
    ImGui::Separator();ImGui::TextUnformatted("Player");showValue("player","Player object pointer",false,true);showValue("player_x","Position X",true);showValue("player_y","Position Y",true);showValue("player_z","Position Z",true);
    ImGui::Separator();const auto countIt=pcsxInspectorValues_.find("chunk_count");ImGui::Text("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
-   if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[6];for(auto& field:f)std::getline(row,field,',');ImGui::Text("Slot %02d | page %s | state 0x%s | rw %s | req %s | Chunk ID %s | EID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str());}}
+   if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[6];for(auto& field:f)std::getline(row,field,',');ImGui::Text("Slot %02d | page %s | state %s | rw %s | req %s | CID %s | type %s | ID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str(),f[6].c_str());}}
   }
   ImGui::EndChild();
  }
