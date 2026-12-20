@@ -1889,6 +1889,8 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" spuSettings.Mute = level <= 0.0001\n"
         <<" return true\n"
         <<"end\n"
+        <<"local ramWatchAddress = "<<(editorPreferences.palRegion?"0x8006D068":"0x8006CDC8")<<"\n"
+        <<"local ramWatchCount = 1\n"
         <<"local function pollControl()\n"
         <<" local file = io.open(controlPath, 'r')\n"
         <<" if file then\n"
@@ -1902,6 +1904,14 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"     local value = tonumber(command:sub(8)); assert(value, 'Invalid volume value')\n"
         <<"     assert(setVolume(value), 'PCSX SPU volume setting could not be updated')\n"
         <<"     print('[CrashEdit-VC] Applied PCSX SPU volume: '..tostring(spuSettings.Volume)..', muted='..tostring(spuSettings.Mute))\n"
+        <<"    elseif command:match('^ramwatch=') then\n"
+        <<"     local addressText, countText = command:match('^ramwatch=([%x]+),(%d+)$')\n"
+        <<"     local address, count = tonumber(addressText, 16), tonumber(countText)\n"
+        <<"     assert(address and count and count >= 1 and count <= 100, 'Invalid RAM watch range')\n"
+        <<"     assert(address >= 0x80000000 and address <= 0x801FFFFC and address % 4 == 0, 'RAM watch address must be an aligned PS1 KSEG0 address')\n"
+        <<"     assert(address + (count - 1) * 4 <= 0x801FFFFC, 'RAM watch range exceeds PS1 main RAM')\n"
+        <<"     ramWatchAddress, ramWatchCount = address, count\n"
+        <<"     print(string.format('[CrashEdit-VC] Watching %d RAM address(es) from 0x%08X', count, address))\n"
         <<"    else error('Unknown control command: '..tostring(command)) end\n"
         <<"   end)\n"
         <<"   local ackTempPath = ackPath .. '.tmp'\n"
@@ -1969,10 +1979,6 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" inspectorPayload = inspectorFfi.cast('char*', inspectorMap + 4)\n"
         <<" return true\n"
         <<"end\n"
-        <<"local ramPrevious = ffi.new('uint32_t[?]', 0x80000)\n"
-        <<"local ramPreviousReady = false\n"
-        <<"local ramSample = 0\n"
-        <<"local ramPending = {}\n"
         <<"local function sampleInspector()\n"
         <<" if not connectInspectorChannel() then return end\n"
         <<" local ok, payload = pcall(function()\n"
@@ -2053,69 +2059,12 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   end\n"
         <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
-        <<"  -- Exclude RAM already represented by the Inspector so this tab focuses on unknown memory.\n"
-        <<"  local ignoredRamWords = {}\n"
-        <<"  local function ignoreRamRange(address, byteCount)\n"
-        <<"   if address < 0x80000000 or address >= 0x80200000 then return end\n"
-        <<"   local first = math.floor((address - 0x80000000) / 4)\n"
-        <<"   local last = math.floor((address + byteCount - 1 - 0x80000000) / 4)\n"
-        <<"   for word = first, last do if word >= 0 and word < 0x80000 then ignoredRamWords[word] = true end end\n"
-        <<"  end\n"
-        <<"  ignoreRamRange(globalBase, globalCount * 4)\n"
-        <<"  ignoreRamRange(playerPointerAddress, 4)\n"
-        <<"  ignoreRamRange(objectLists + 4, 8 * 8)\n"
-        <<"  local chunkSlots = readU32(pageSystem + 40)\n"
-        <<"  if chunkSlots <= 64 then\n"
-        <<"   ignoreRamRange(pageSystem, 44 + chunkSlots * 44)\n"
-        <<"   for slot = 0, chunkSlots - 1 do\n"
-        <<"    local chunkPtr = readU32(pageSystem + 44 + slot * 44)\n"
-        <<"    if chunkPtr >= 0x80000000 and chunkPtr < 0x80200000 and chunkPtr % 4 == 0 then ignoreRamRange(chunkPtr + 2, 6) end\n"
-        <<"   end\n"
-        <<"  end\n"
-        <<"  for obj in pairs(visited) do\n"
-        <<"   ignoreRamRange(obj + objectGoolOffset, 4)\n"
-        <<"   ignoreRamRange(obj + 0x1C, 4)\n"
-        <<"   ignoreRamRange(obj + 0x60, 12)\n"
-        <<"   ignoreRamRange(obj + objectProcOffset + 2 * 4, 8)\n"
-        <<"   ignoreRamRange(obj + objectProcOffset + 29 * 4, 4)\n"
-        <<"   local gool = readU32(obj + objectGoolOffset)\n"
-        <<"   if gool >= 0x80000000 and gool < 0x80200000 and gool % 4 == 0 then ignoreRamRange(gool + 4, 4) end\n"
-        <<"  end\n"
-        <<"  -- Scan only the 64 KiB PS1 RAM section containing the Crash 2 globals.\n"
-        <<"  local scanFirstWord = math.floor((globalBase - 0x80000000) / 0x10000) * 0x4000\n"
-        <<"  local scanLastWord = scanFirstWord + 0x3FFF\n"
-        <<"  ramSample = ramSample + 1\n"
-        <<"  local ramWords = ffi.cast('uint32_t*', ram)\n"
-        <<"  if not ramPreviousReady then\n"
-        <<"   for word = scanFirstWord, scanLastWord do ramPrevious[word] = ramWords[word] end\n"
-        <<"   ramPreviousReady = true\n"
-        <<"  else\n"
-        <<"   for word = scanFirstWord, scanLastWord do\n"
-        <<"    local current = tonumber(ramWords[word])\n"
-        <<"    local previous = tonumber(ramPrevious[word])\n"
-        <<"    if current ~= previous then\n"
-        <<"     if not ignoredRamWords[word] then\n"
-        <<"      local pending = ramPending[word]\n"
-        <<"      if pending then pending.old = pending.new; pending.new = current; pending.sample = ramSample\n"
-        <<"      else ramPending[word] = {old = previous, new = current, sample = ramSample} end\n"
-        <<"     end\n"
-        <<"     ramPrevious[word] = current\n"
-        <<"    end\n"
-        <<"   end\n"
-        <<"  end\n"
-        <<"  local pendingCount = 0\n"
-        <<"  for _ in pairs(ramPending) do pendingCount = pendingCount + 1 end\n"
-        <<"  values[#values+1] = 'ram_sample='..ramSample\n"
-        <<"  values[#values+1] = 'ram_pending='..pendingCount\n"
-        <<"  local reported = 0\n"
-        <<"  for word, change in pairs(ramPending) do\n"
-        <<"   if reported >= 900 then break end\n"
-        <<"   values[#values+1] = 'ram'..reported..'='..change.sample..','..(word * 4)..','..change.old..','..change.new\n"
-        <<"   ramPending[word] = nil\n"
-        <<"   reported = reported + 1\n"
-        <<"  end\n"
-        <<"  values[#values+1] = 'ram_reported='..reported\n"
-        <<"  return table.concat(values, '\\n')..'\\n'\n"
+        <<"  -- Read only the explicitly selected manual watch range; never scan RAM in the background.\n"
+        <<"  values[#values+1] = 'ramwatch_address='..ramWatchAddress\n"
+        <<"  values[#values+1] = 'ramwatch_count='..ramWatchCount\n"
+        <<"  for index = 0, ramWatchCount - 1 do\n"
+        <<"   values[#values+1] = 'ramwatch_value'..index..'='..readU32(ramWatchAddress + index * 4)\n"
+        <<"  end\n"        <<"  return table.concat(values, '\\n')..'\\n'\n"
         <<" end)\n"
         <<" if not ok then printError('[CrashEdit-VC] Inspector RAM read failed: '..tostring(payload)); return end\n"
         <<" if #payload >= 65532 then printError('[CrashEdit-VC] Inspector payload exceeded shared-memory capacity'); return end\n"
@@ -2407,13 +2356,13 @@ if(!gameInspectorOpen_){
   static std::map<int,bool> globalChanged;
   static bool globalTracking=false;
   static bool previousInspectorRunning=false;
-  static std::map<std::uint32_t,std::pair<std::uint32_t,std::uint32_t>> ramChangedWords;
-  static bool ramTracking=false;
-  static std::uint64_t ramBaselineSample=0;
-  static std::size_t ramDroppedWords=0;
+  static std::map<std::uint32_t,std::uint32_t> interestingRamAddresses;
+  static char ramAddressInput[16]="";
+  static int ramRangeChoice=0;
+  static std::uint32_t activeRamAddress=0;
   const int monitoredGlobalCount=editorPreferences.palRegion?152:150;
   const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
-  if(!running&&previousInspectorRunning){globalBaseline.clear();globalChanged.clear();globalTracking=false;ramChangedWords.clear();ramTracking=false;ramBaselineSample=0;ramDroppedWords=0;}
+  if(!running&&previousInspectorRunning){globalBaseline.clear();globalChanged.clear();globalTracking=false;activeRamAddress=0;}
   previousInspectorRunning=running;
   if(!running)ImGui::TextWrapped("Start a Play session to inspect live game data.");
   else if(pcsxInspectorValues_.empty())ImGui::TextWrapped("Waiting for live PCSX-Redux RAM data...");
@@ -2466,21 +2415,6 @@ if(!gameInspectorOpen_){
      else if(baselineIt->second!=raw)globalChanged[index]=true;
     }
    }
-   if(ramTracking){
-    for(int eventIndex=0;eventIndex<900;++eventIndex){
-     const auto eventIt=pcsxInspectorValues_.find("ram"+std::to_string(eventIndex));
-     if(eventIt==pcsxInspectorValues_.end())continue;
-     std::uint64_t eventSample=0;std::uint32_t address=0,oldValue=0,newValue=0;
-     char comma1=0,comma2=0,comma3=0;
-     std::istringstream event(eventIt->second);
-     if(!(event>>eventSample>>comma1>>address>>comma2>>oldValue>>comma3>>newValue)||comma1!=','||comma2!=','||comma3!=',')continue;
-     if(eventSample<=ramBaselineSample)continue;
-     if(ramChangedWords.find(address)==ramChangedWords.end()&&ramChangedWords.size()>=20000){++ramDroppedWords;continue;}
-     auto& change=ramChangedWords[address];
-     if(change.first==0&&change.second==0)change.first=oldValue;
-     change.second=newValue;
-    }
-   }
    if(ImGui::BeginTabBar("GameInspectorSections")){
     if(ImGui::BeginTabItem("Global Monitor")){
       ImGui::TextWrapped("Choose a baseline at any point. Globals that change afterward stay highlighted green.");
@@ -2516,42 +2450,41 @@ if(!gameInspectorOpen_){
       }
       ImGui::EndTabItem();
     }
-    if(ImGui::BeginTabItem("RAM Monitoring")){
-     ImGui::TextWrapped("Scans only the 64 KiB PS1 RAM section containing the Crash 2 globals, excluding fields already shown by the Inspector.");
-     ImGui::TextDisabled("Range: 0x80060000–0x8006FFFF. Only unknown 4-byte words are listed.");
-     if(ImGui::Button(ramTracking?"Reset RAM baseline now":"Start RAM monitoring from current values")){
-      ramChangedWords.clear();ramDroppedWords=0;
-      const auto sampleIt=pcsxInspectorValues_.find("ram_sample");
-      ramBaselineSample=sampleIt==pcsxInspectorValues_.end()?0:std::strtoull(sampleIt->second.c_str(),nullptr,10);
-      ramTracking=true;
-     }
-     ImGui::SameLine();ImGui::TextDisabled(ramTracking?"Monitoring changes since baseline":"Not monitoring — values remain unlisted");
-     const auto pendingIt=pcsxInspectorValues_.find("ram_pending");
-     const auto reportedIt=pcsxInspectorValues_.find("ram_reported");
-     const std::uint64_t pending=pendingIt==pcsxInspectorValues_.end()?0:std::strtoull(pendingIt->second.c_str(),nullptr,10);
-     const std::uint64_t reported=reportedIt==pcsxInspectorValues_.end()?0:std::strtoull(reportedIt->second.c_str(),nullptr,10);
-     ImGui::Text("Changed words retained: %zu · pending events: %llu · events in latest update: %llu",ramChangedWords.size(),static_cast<unsigned long long>(pending),static_cast<unsigned long long>(reported));
-     if(ramDroppedWords)ImGui::TextColored(ImVec4(1.0f,0.65f,0.2f,1.0f),"Display storage limit reached; %zu additional unique addresses were not retained.",ramDroppedWords);
-     if(!ramTracking)ImGui::TextDisabled("Start monitoring to collect changes. The scanner establishes its initial RAM snapshot automatically.");
-     else if(ramChangedWords.empty())ImGui::TextDisabled("No RAM words have changed since the selected baseline.");
-     if(ImGui::BeginTable("RamChangeMonitor",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_ScrollY,ImVec2(0,ImGui::GetContentRegionAvail().y))){
-      ImGui::TableSetupColumn("PS1 address");ImGui::TableSetupColumn("RAM section");ImGui::TableSetupColumn("Previous value");ImGui::TableSetupColumn("Current value");ImGui::TableHeadersRow();
-      ImGuiListClipper clipper;clipper.Begin(static_cast<int>(ramChangedWords.size()));
-      while(clipper.Step()){
-       auto it=ramChangedWords.begin();std::advance(it,clipper.DisplayStart);
-       for(int row=clipper.DisplayStart;row<clipper.DisplayEnd;++row,++it){
-        const std::uint32_t address=it->first;
-        ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("0x%08X",0x80000000U+address);
-        ImGui::TableSetColumnIndex(1);const std::uint32_t section=address&0xFFFF0000U;ImGui::Text("0x%08X–0x%08X",0x80000000U+section,0x80000000U+section+0xFFFFU);
-        ImGui::TableSetColumnIndex(2);ImGui::Text("%08X",it->second.first);
-        ImGui::TableSetColumnIndex(3);ImGui::TextColored(changedGlobalColor,"%08X",it->second.second);
+     if(ImGui::BeginTabItem("RAM Monitoring")){
+      ImGui::TextWrapped("Monitor a manually selected range of PS1 RAM. Only these addresses are read; no background scanning is performed.");
+      ImGui::TextDisabled("Enter a 32-bit KSEG0 address in hexadecimal (without 0x). Values are live unsigned 32-bit words.");
+      if(ramAddressInput[0]=='\0')std::snprintf(ramAddressInput,sizeof(ramAddressInput),"%08X",editorPreferences.palRegion?0x8006D068U:0x8006CDC8U);
+      ImGui::SetNextItemWidth(150.0f);ImGui::InputText("Start address",ramAddressInput,sizeof(ramAddressInput),ImGuiInputTextFlags_CharsHexadecimal);
+      ImGui::SameLine();static const char* rangeLabels[]={"1 address","10 addresses","100 addresses"};
+      ImGui::SetNextItemWidth(125.0f);ImGui::Combo("Range",&ramRangeChoice,rangeLabels,3);
+      const int selectedCount=ramRangeChoice==0?1:(ramRangeChoice==1?10:100);
+      auto parseRamAddress=[&](std::uint32_t& address){char* end=nullptr;const unsigned long parsed=std::strtoul(ramAddressInput,&end,16);if(end==ramAddressInput||*end!='\0'||parsed<0x80000000UL||parsed>0x801FFFFCUL||(parsed&3UL)!=0)return false;address=static_cast<std::uint32_t>(parsed);return address+static_cast<std::uint32_t>(selectedCount-1)*4U<=0x801FFFFCU;};
+      auto watchRamRange=[&](std::uint32_t address,int count){activeRamAddress=address;std::snprintf(ramAddressInput,sizeof(ramAddressInput),"%08X",address);char text[16]{};std::snprintf(text,sizeof(text),"%08X",address);sendPcsxCommand("ramwatch="+std::string(text)+","+std::to_string(count));};
+      std::uint32_t requestedAddress=0;const bool validAddress=parseRamAddress(requestedAddress);
+      if(ImGui::Button("Watch range")){if(validAddress)watchRamRange(requestedAddress,selectedCount);else pcsxStatus_="Invalid RAM watch range. Use an aligned address within 0x80000000–0x801FFFFC.";}
+      ImGui::SameLine();
+      if(ImGui::Button("Previous range")){const std::uint32_t current=activeRamAddress?activeRamAddress:(validAddress?requestedAddress:0x80000000U);const std::uint32_t step=static_cast<std::uint32_t>(selectedCount)*4U;const std::uint32_t prev=current>=0x80000000U+step?current-step:0x80000000U;const std::uint32_t maxStart=0x801FFFFCU-static_cast<std::uint32_t>(selectedCount-1)*4U;watchRamRange(std::min(prev,maxStart),selectedCount);}
+      ImGui::SameLine();
+      if(ImGui::Button("Next range")){const std::uint32_t current=activeRamAddress?activeRamAddress:(validAddress?requestedAddress:0x80000000U);const std::uint32_t step=static_cast<std::uint32_t>(selectedCount)*4U;const std::uint32_t maxStart=0x801FFFFCU-static_cast<std::uint32_t>(selectedCount-1)*4U;watchRamRange(current>maxStart-step?maxStart:current+step,selectedCount);}
+      const auto watchedAddressIt=pcsxInspectorValues_.find("ramwatch_address"),watchedCountIt=pcsxInspectorValues_.find("ramwatch_count");
+      if(watchedAddressIt!=pcsxInspectorValues_.end()&&watchedCountIt!=pcsxInspectorValues_.end()){
+       const auto address=static_cast<std::uint32_t>(std::strtoul(watchedAddressIt->second.c_str(),nullptr,10));const int count=std::atoi(watchedCountIt->second.c_str());
+       ImGui::Text("Live range: 0x%08X · %d address(es)",address,count);
+       if(ImGui::BeginTable("RamWatchValues",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_ScrollY,ImVec2(0,ImGui::GetContentRegionAvail().y*0.58f))){
+        ImGui::TableSetupColumn("Address");ImGui::TableSetupColumn("Current value");ImGui::TableSetupColumn("Action");ImGui::TableHeadersRow();
+        for(int index=0;index<count&&index<100;++index){const std::uint32_t at=address+static_cast<std::uint32_t>(index)*4U;const auto valueIt=pcsxInspectorValues_.find("ramwatch_value"+std::to_string(index));ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("0x%08X",at);ImGui::TableSetColumnIndex(1);std::uint32_t value=0;bool have=false;if(valueIt!=pcsxInspectorValues_.end()){value=static_cast<std::uint32_t>(std::strtoul(valueIt->second.c_str(),nullptr,10));have=true;ImGui::Text("%08X",value);}else ImGui::TextDisabled("Waiting...");ImGui::TableSetColumnIndex(2);const auto marked=interestingRamAddresses.find(at);ImGui::PushID(static_cast<int>(at));if(have){if(marked==interestingRamAddresses.end()){if(ImGui::SmallButton("Mark interesting"))interestingRamAddresses[at]=value;}else if(ImGui::SmallButton("Update mark"))interestingRamAddresses[at]=value;}else ImGui::TextDisabled("—");ImGui::PopID();}
+        ImGui::EndTable();
        }
+      }else ImGui::TextDisabled("Waiting for the first live RAM watch response.");
+      ImGui::Separator();ImGui::Text("Marked addresses: %zu",interestingRamAddresses.size());
+      if(ImGui::BeginTable("InterestingRamAddresses",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_ScrollY,ImVec2(0,ImGui::GetContentRegionAvail().y))){
+       ImGui::TableSetupColumn("Address");ImGui::TableSetupColumn("Value when marked");ImGui::TableSetupColumn("Actions");ImGui::TableHeadersRow();
+       for(auto it=interestingRamAddresses.begin();it!=interestingRamAddresses.end();){const auto current=it++;ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("0x%08X",current->first);ImGui::TableSetColumnIndex(1);ImGui::Text("%08X",current->second);ImGui::TableSetColumnIndex(2);ImGui::PushID(static_cast<int>(current->first));if(ImGui::SmallButton("Watch"))watchRamRange(current->first,1);ImGui::SameLine();if(ImGui::SmallButton("Remove"))interestingRamAddresses.erase(current);ImGui::PopID();}
+       ImGui::EndTable();
       }
-      ImGui::EndTable();
+      ImGui::EndTabItem();
      }
-     ImGui::EndTabItem();
-    }
-    if(ImGui::BeginTabItem("Globals")){
+if(ImGui::BeginTabItem("Globals")){
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
       if(ImGui::CollapsingHeader("Changed Globals",ImGuiTreeNodeFlags_DefaultOpen)){
        std::vector<int> changedOrder;
