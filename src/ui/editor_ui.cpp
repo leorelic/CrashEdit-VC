@@ -2510,7 +2510,7 @@ if(!gameInspectorOpen_){
        for(int row=clipper.DisplayStart;row<clipper.DisplayEnd;++row,++it){
         const std::uint32_t address=it->first;
         ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("0x%08X",0x80000000U+address);
-        ImGui::TableSetColumnIndex(1);const std::uint32_t section=address&0xFFFF0000U;ImGui::Text("0x%05X–0x%05X",section,section+0xFFFFU);
+        ImGui::TableSetColumnIndex(1);const std::uint32_t section=address&0xFFFF0000U;ImGui::Text("0x%08X–0x%08X",0x80000000U+section,0x80000000U+section+0xFFFFU);
         ImGui::TableSetColumnIndex(2);ImGui::Text("%08X",it->second.first);
         ImGui::TableSetColumnIndex(3);ImGui::TextColored(changedGlobalColor,"%08X",it->second.second);
        }
