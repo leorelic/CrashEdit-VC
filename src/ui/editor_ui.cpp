@@ -1920,6 +1920,9 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" local ok, message = pcall(pollControl)\n"
         <<" if not ok then printError('[CrashEdit-VC] Control polling failed: '..tostring(message)) end\n"
         <<"end)\n"
+        <<"controlQuittingListener = PCSX.Events.createEventListener('Quitting', function()\n"
+        <<" controlTimer:stop(); controlTimer:close()\n"
+        <<"end)\n"
         <<"print('[CrashEdit-VC] Libuv control timer ready; PCSX SPU volume='..tostring(spuSettings.Volume)..', muted='..tostring(spuSettings.Mute))\n";
   if(!output.good())return fail("Could not finish writing the temporary Crash 2 boot-level Lua script.");
  }
