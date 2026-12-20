@@ -1919,7 +1919,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"  end\n"
         <<" end\n"
         <<"end\n"
-        <<"local controlListener = PCSX.Events.createEventListener('GPU::Vsync', function()\n"
+        <<"controlListener = PCSX.Events.createEventListener('GPU::Vsync', function()\n"
         <<" local ok, message = pcall(pollControl)\n"
         <<" if not ok then printError('[CrashEdit-VC] Control polling failed: '..tostring(message)) end\n"
         <<"end)\n"
