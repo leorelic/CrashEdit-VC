@@ -2378,23 +2378,45 @@ if(!gameInspectorOpen_){
        {151,{"LANGUAGE","hex"}}
       };
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
-      // Temporary raw-value diagnostics for counters whose runtime behavior is uncertain.
-      // These use the same live global samples as the normal Globals list and never write game RAM.
-      if(ImGui::BeginTable("CounterRawDiagnostics",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchProp)){
-       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Raw RAM");ImGui::TableSetupColumn("Signed");ImGui::TableSetupColumn("8.8 value");ImGui::TableHeadersRow();
-       const std::array<std::pair<int,const char*>,4> counterChecks={{{24,"LIFECOUNT"},{26,"FRUITCOUNT"},{6,"FRUITDISPLAY"},{133,"BONUSFRUITCOUNTER"}}};
-       for(const auto& check:counterChecks){
-        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(check.first));
-        ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("%d) %s",check.first,check.second);
-        if(valueIt==pcsxInspectorValues_.end()){for(int col=1;col<4;++col){ImGui::TableSetColumnIndex(col);ImGui::TextDisabled("—");}continue;}
-        char* parsed=nullptr;const auto rawUnsigned=std::strtoull(valueIt->second.c_str(),&parsed,10);
-        if(parsed==valueIt->second.c_str()){for(int col=1;col<4;++col){ImGui::TableSetColumnIndex(col);ImGui::TextDisabled("invalid");}continue;}
-        const auto raw=static_cast<std::uint32_t>(rawUnsigned);const auto signedRaw=static_cast<std::int32_t>(raw);
-        ImGui::TableSetColumnIndex(1);ImGui::Text("%08X",raw);
-        ImGui::TableSetColumnIndex(2);ImGui::Text("%d",signedRaw);
-        ImGui::TableSetColumnIndex(3);ImGui::Text("%.4f",static_cast<double>(signedRaw)/256.0);
+      // Remember each global's initial live value and highlight it after any change.
+      static std::map<int,std::uint32_t> globalInitialValues;
+      static std::map<int,bool> globalChanged;
+      if(!running||pcsxInspectorValues_.empty()){globalInitialValues.clear();globalChanged.clear();}
+      else{
+       const int monitoredCount=editorPreferences.palRegion?152:150;
+       for(int index=0;index<monitoredCount;++index){
+        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+        if(valueIt==pcsxInspectorValues_.end())continue;
+        char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
+        if(parsed==valueIt->second.c_str())continue;
+        const auto raw=static_cast<std::uint32_t>(parsedValue);
+        const auto initialIt=globalInitialValues.find(index);
+        if(initialIt==globalInitialValues.end())globalInitialValues.emplace(index,raw);
+        else if(initialIt->second!=raw)globalChanged[index]=true;
        }
-       ImGui::EndTable();
+      }
+      const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
+      // Duplicate the global readout at the top so changes are easy to spot.
+      if(ImGui::CollapsingHeader("Global Change Monitor",ImGuiTreeNodeFlags_DefaultOpen)){
+       if(ImGui::BeginTable("GlobalChangeMonitor",2,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchProp)){
+        ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Current value");ImGui::TableHeadersRow();
+        const int monitorCount=editorPreferences.palRegion?152:150;
+        for(int index=0;index<monitorCount;++index){
+         if(index==29)continue;
+         const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+         const auto meta=knownGlobals.find(index);
+         const char* name=meta==knownGlobals.end()?"":meta->second.name;
+         ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);
+         if(name[0])ImGui::Text("%3d) %s",index,name);else ImGui::Text("%3d) GLOBAL_%d",index,index);
+         ImGui::TableSetColumnIndex(1);
+         if(valueIt==pcsxInspectorValues_.end()){ImGui::TextDisabled("—");continue;}
+         char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
+         if(parsed==valueIt->second.c_str()){ImGui::TextDisabled("%s",valueIt->second.c_str());continue;}
+         const auto raw=static_cast<std::uint32_t>(parsedValue);
+         if(globalChanged[index])ImGui::TextColored(changedGlobalColor,"%08X  *",raw);else ImGui::Text("%08X",raw);
+        }
+        ImGui::EndTable();
+       }
       }
       ImGui::Separator();
       // Provisional semantic groups: names suggest intent, but behavior still needs runtime verification.
@@ -2430,6 +2452,8 @@ if(!gameInspectorOpen_){
         const char* type=meta->second.type;
         // Preserve verified Crash 2 runtime conversions that differ from HDBG metadata.
         if(index==62||index==148)type="number"; // BOXCOUNT and LEVELBOXCOUNT are 8.8 counts.
+        const bool changed=globalChanged[index];
+        if(changed)ImGui::PushStyleColor(ImGuiCol_Text,changedGlobalColor);
         if(std::strcmp(type,"number")==0)ImGui::Text("%3d) %s: %g",index,name,static_cast<double>(signedRaw)/256.0);
         else if(std::strcmp(type,"gool int")==0)ImGui::Text("%3d) %s: %d",index,name,signedRaw>>8);
         else if(std::strcmp(type,"gool hex")==0)ImGui::Text("%3d) %s: %X",index,name,raw>>8);
@@ -2439,6 +2463,7 @@ if(!gameInspectorOpen_){
         else if(std::strcmp(type,"time")==0)ImGui::Text("%3d) %s: %u (%.2f sec)",index,name,raw,static_cast<double>(raw)/30.0);
         else if(std::strcmp(type,"level")==0){const unsigned level=raw>>8;ImGui::Text("%3d) %s: level%c (%02X)",index,name,level<64?levelCharset[level]:'?',level);}
         else ImGui::Text("%3d) %s: %d",index,name,signedRaw);
+        if(changed)ImGui::PopStyleColor();
        }
       }
       ImGui::EndTabItem();
