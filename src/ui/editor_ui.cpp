@@ -2065,7 +2065,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"    local previous = tonumber(ramPrevious[word])\n"
         <<"    if current ~= previous then\n"
         <<"     local pending = ramPending[word]\n"
-        <<"     if pending then pending.new = current; pending.sample = ramSample\n"
+        <<"     if pending then pending.old = pending.new; pending.new = current; pending.sample = ramSample\n"
         <<"     else ramPending[word] = {old = previous, new = current, sample = ramSample} end\n"
         <<"     ramPrevious[word] = current\n"
         <<"    end\n"
@@ -2435,8 +2435,6 @@ if(!gameInspectorOpen_){
     }
    }
    if(ramTracking){
-    const auto sampleIt=pcsxInspectorValues_.find("ram_sample");
-    const std::uint64_t currentSample=sampleIt==pcsxInspectorValues_.end()?0:std::strtoull(sampleIt->second.c_str(),nullptr,10);
     for(int eventIndex=0;eventIndex<900;++eventIndex){
      const auto eventIt=pcsxInspectorValues_.find("ram"+std::to_string(eventIndex));
      if(eventIt==pcsxInspectorValues_.end())continue;
