@@ -1977,7 +1977,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"  local function globalSigned(index) return readS32(globalBase + index * 4) end\n"
         <<"  values[#values+1] = 'tick='..global(79)\n"
         <<"  -- Crash 2 LEVEL is the level character/index in the high byte; CURRENTLEVEL (20) is a runtime selector, not the display ID.\n"
-        <<"  values[#values+1] = 'level='..((global(0) >> 8) & 0xFF)\n"
+        <<"  values[#values+1] = 'level='..string.format('%02X', (global(0) >> 8) & 0xFF)\n"
         <<"  -- Match script.lua: Crash 2 number globals are signed 8.8 values.\n"
         <<"  values[#values+1] = 'lives='..globalSigned(24)\n"
         <<"  values[#values+1] = 'health='..globalSigned(25)\n"
@@ -2043,7 +2043,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   if chunkPtr >= 0x80000000 and chunkPtr < 0x80200000 and chunkPtr % 4 == 0 then\n"
         <<"    chunkType = readU16(chunkPtr + 2)\n"
         <<"    local rawId = readU32(chunkPtr + 4)\n"
-        <<"    if chunkType == 1 then chunkId = eidToName(rawId) else chunkId = string.format('%08X', rawId) end\n"
+        <<"    if chunkType == 1 then chunkId = eidToName(rawId) elseif pageEid ~= 0 then chunkId = eidToName(pageEid) else chunkId = string.format('%08X', rawId) end\n"
         <<"   end\n"
         <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
@@ -2339,21 +2339,18 @@ if(!gameInspectorOpen_){
   else if(pcsxInspectorValues_.empty())ImGui::TextWrapped("Waiting for live PCSX-Redux RAM data...");
   else{
    auto showValue=[&](const char* key,const char* label,bool fixed=false,bool hexadecimal=false){const auto it=pcsxInspectorValues_.find(key);if(it==pcsxInspectorValues_.end()){ImGui::TextDisabled("%s: —",label);return;}char* parsed=nullptr;const long long raw=std::strtoll(it->second.c_str(),&parsed,0);if(parsed==it->second.c_str()){ImGui::TextWrapped("%s: %s",label,it->second.c_str());return;}if(fixed)ImGui::TextWrapped("%s: %.2f",label,static_cast<double>(static_cast<std::int32_t>(raw))/256.0);else if(hexadecimal)ImGui::TextWrapped("%s: 0x%08llX",label,static_cast<unsigned long long>(raw));else ImGui::TextWrapped("%s: %lld",label,raw);};
+   const auto tickIt=pcsxInspectorValues_.find("tick");
+   if(tickIt!=pcsxInspectorValues_.end()){
+    const long long ticks=std::max(0LL,std::strtoll(tickIt->second.c_str(),nullptr,0));
+    const long long totalSeconds=ticks/30;
+    const long long hours=totalSeconds/3600,minutes=(totalSeconds/60)%60,seconds=totalSeconds%60;
+    ImGui::Text("Game time: %02lld:%02lld:%02lld",hours,minutes,seconds);
+    ImGui::TextDisabled("%lld ticks",ticks);
+   }else ImGui::TextDisabled("Game time: —");
+   showValue("level","Current level ID");
+   ImGui::TextDisabled("Crash 2 %s · live RAM · read-only",editorPreferences.palRegion?"PAL":"NTSC");
+   ImGui::Separator();
    if(ImGui::BeginTabBar("GameInspectorSections")){
-    if(ImGui::BeginTabItem("Overview")){
-     const auto tickIt=pcsxInspectorValues_.find("tick");
-     if(tickIt!=pcsxInspectorValues_.end()){
-      const long long ticks=std::max(0LL,std::strtoll(tickIt->second.c_str(),nullptr,0));
-      const long long totalSeconds=ticks/30;
-      const long long hours=totalSeconds/3600,minutes=(totalSeconds/60)%60,seconds=totalSeconds%60;
-      ImGui::Text("Game time: %02lld:%02lld:%02lld",hours,minutes,seconds);
-      ImGui::TextDisabled("%lld ticks",ticks);
-     }else ImGui::TextDisabled("Game time: —");
-     ImGui::Separator();
-     showValue("level","Current level ID",false,true);
-     ImGui::TextDisabled("Crash 2 %s · live RAM · read-only",editorPreferences.palRegion?"PAL":"NTSC");
-     ImGui::EndTabItem();
-    }
     if(ImGui::BeginTabItem("Globals")){
      showValue("lives","Lives",true);
      showValue("health","Aku Aku masks",true);
