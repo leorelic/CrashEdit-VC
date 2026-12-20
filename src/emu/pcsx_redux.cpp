@@ -248,6 +248,11 @@ bool PcsxRedux::launch(const std::filesystem::path& executable,
     processId_ = static_cast<std::uint32_t>(child);
 #endif
     detachDisplay();
+    if (!createInspectorMapping()) {
+        error = "Could not create the live Inspector shared-memory channel.";
+        stop();
+        return false;
+    }
     return true;
 }
 
@@ -283,6 +288,7 @@ std::vector<std::string> PcsxRedux::takeOutputLines() {
 
 void PcsxRedux::stop() {
     detachDisplay();
+    detachInspectorMapping();
 #ifdef _WIN32
     if (processHandle_) {
         const auto handle = static_cast<HANDLE>(processHandle_);
@@ -325,6 +331,7 @@ bool PcsxRedux::isRunning() {
     if (result == 0) return true;
     if (result == static_cast<pid_t>(processIdNative_) || (result < 0 && errno == ECHILD)) {
         detachDisplay();
+        detachInspectorMapping();
         processIdNative_ = -1;
         processId_ = 0;
     }
@@ -414,6 +421,75 @@ bool PcsxRedux::readDisplayFrame(PcsxReduxDisplayInfo& info, std::vector<std::ui
         const std::uint32_t after = atomicLoad(header->sequence);
         if (before == after && (after & 1U) == 0U) {
             info = snapshot;
+            return true;
+        }
+    }
+    return false;
+}
+
+
+bool PcsxRedux::createInspectorMapping() {
+    detachInspectorMapping();
+    if (processId_ == 0) return false;
+    const std::string name = inspectorMappingName(processId_);
+#ifdef _WIN32
+    HANDLE mapping = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                        static_cast<DWORD>(kInspectorMappingBytes), name.c_str());
+    if (!mapping || GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (mapping) CloseHandle(mapping);
+        return false;
+    }
+    void* memory = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, kInspectorMappingBytes);
+    if (!memory) { CloseHandle(mapping); return false; }
+    inspectorMappingHandle_ = mapping;
+#else
+    const std::string posixName = "/" + name;
+    const int fd = shm_open(posixName.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) return false;
+    if (ftruncate(fd, static_cast<off_t>(kInspectorMappingBytes)) != 0) {
+        close(fd); shm_unlink(posixName.c_str()); return false;
+    }
+    void* memory = mmap(nullptr, kInspectorMappingBytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (memory == MAP_FAILED) {
+        close(fd); shm_unlink(posixName.c_str()); return false;
+    }
+    inspectorSharedMemoryFd_ = fd;
+#endif
+    inspectorMappedMemory_ = memory;
+    inspectorMappedSize_ = kInspectorMappingBytes;
+    std::memset(memory, 0, kInspectorMappingBytes);
+    return true;
+}
+
+void PcsxRedux::detachInspectorMapping() {
+#ifdef _WIN32
+    if (inspectorMappedMemory_) UnmapViewOfFile(inspectorMappedMemory_);
+    if (inspectorMappingHandle_) CloseHandle(static_cast<HANDLE>(inspectorMappingHandle_));
+    inspectorMappingHandle_ = nullptr;
+#else
+    if (inspectorMappedMemory_) munmap(inspectorMappedMemory_, inspectorMappedSize_);
+    if (inspectorSharedMemoryFd_ >= 0) close(inspectorSharedMemoryFd_);
+    inspectorSharedMemoryFd_ = -1;
+    if (processId_ != 0) shm_unlink(("/" + inspectorMappingName(processId_)).c_str());
+#endif
+    inspectorMappedMemory_ = nullptr;
+    inspectorMappedSize_ = 0;
+    inspectorSequence_ = 0;
+}
+
+bool PcsxRedux::readInspectorData(std::string& payload) {
+    if (!inspectorMappedMemory_) return false;
+    auto* block = static_cast<InspectorSharedBlock*>(inspectorMappedMemory_);
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        const std::uint32_t before = atomicLoad(block->sequence);
+        if (before == 0U || (before & 1U) != 0U || before == inspectorSequence_) return false;
+        const auto length = std::char_traits<char>::length(block->payload);
+        if (length >= kInspectorPayloadBytes) return false;
+        std::string next(block->payload, length);
+        const std::uint32_t after = atomicLoad(block->sequence);
+        if (before == after && (after & 1U) == 0U) {
+            inspectorSequence_ = after;
+            payload = std::move(next);
             return true;
         }
     }
