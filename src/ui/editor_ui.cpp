@@ -2378,6 +2378,25 @@ if(!gameInspectorOpen_){
        {151,{"LANGUAGE","hex"}}
       };
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
+      // Temporary raw-value diagnostics for counters whose runtime behavior is uncertain.
+      // These use the same live global samples as the normal Globals list and never write game RAM.
+      if(ImGui::BeginTable("CounterRawDiagnostics",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Raw RAM");ImGui::TableSetupColumn("Signed");ImGui::TableSetupColumn("8.8 value");ImGui::TableHeadersRow();
+       const std::array<std::pair<int,const char*>,4> counterChecks={{{24,"LIFECOUNT"},{26,"FRUITCOUNT"},{6,"FRUITDISPLAY"},{133,"BONUSFRUITCOUNTER"}}};
+       for(const auto& check:counterChecks){
+        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(check.first));
+        ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("%d) %s",check.first,check.second);
+        if(valueIt==pcsxInspectorValues_.end()){for(int col=1;col<4;++col){ImGui::TableSetColumnIndex(col);ImGui::TextDisabled("—");}continue;}
+        char* parsed=nullptr;const auto rawUnsigned=std::strtoull(valueIt->second.c_str(),&parsed,10);
+        if(parsed==valueIt->second.c_str()){for(int col=1;col<4;++col){ImGui::TableSetColumnIndex(col);ImGui::TextDisabled("invalid");}continue;}
+        const auto raw=static_cast<std::uint32_t>(rawUnsigned);const auto signedRaw=static_cast<std::int32_t>(raw);
+        ImGui::TableSetColumnIndex(1);ImGui::Text("%08X",raw);
+        ImGui::TableSetColumnIndex(2);ImGui::Text("%d",signedRaw);
+        ImGui::TableSetColumnIndex(3);ImGui::Text("%.4f",static_cast<double>(signedRaw)/256.0);
+       }
+       ImGui::EndTable();
+      }
+      ImGui::Separator();
       // Provisional semantic groups: names suggest intent, but behavior still needs runtime verification.
       static const char* globalCategoryNames[]={"Player & Survival","Collectibles & Progression","Level & World","Checkpoints & Saves","Camera & Movement","Audio & Presentation","Timing & Game State","Bonus Stages","Unknown / Debug"};
       static const std::map<int,int> globalCategories={
