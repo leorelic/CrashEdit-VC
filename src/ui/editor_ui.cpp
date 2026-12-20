@@ -1976,7 +1976,8 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"  local function global(index) return readU32(globalBase + index * 4) end\n"
         <<"  local function globalSigned(index) return readS32(globalBase + index * 4) end\n"
         <<"  values[#values+1] = 'tick='..global(79)\n"
-        <<"  values[#values+1] = 'level='..global(20)\n"
+        <<"  -- Crash 2 LEVEL is the level character/index in the high byte; CURRENTLEVEL (20) is a runtime selector, not the display ID.\n"
+        <<"  values[#values+1] = 'level='..((global(0) >> 8) & 0xFF)\n"
         <<"  -- Match script.lua: Crash 2 number globals are signed 8.8 values.\n"
         <<"  values[#values+1] = 'lives='..globalSigned(24)\n"
         <<"  values[#values+1] = 'health='..globalSigned(25)\n"
@@ -1993,8 +1994,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   local goolEid = gool >= 0x80000000 and gool < 0x80200000 and readU32(gool + 4) or 0\n"
         <<"   values[#values+1] = 'player_eid='..eidToName(goolEid)\n"
         <<"   values[#values+1] = 'player_state='..readU32(player + 0x1C)\n"
-        <<"   values[#values+1] = 'player_spawn='..readU32(player + objectProcOffset + 29 * 4)\n"
-        <<"  else values[#values+1] = 'player_eid=unavailable'; values[#values+1] = 'player_state=unavailable'; values[#values+1] = 'player_spawn=unavailable' end\n"
+                <<"  else values[#values+1] = 'player_eid=unavailable'; values[#values+1] = 'player_state=unavailable' end\n"
         <<"  -- Mirror HDBG Game Objects traversal, bounded to avoid corrupt/cyclic lists.\n"
         <<"  local objectCount, objectIndex, visited = 0, 0, {}\n"
         <<"  local function walkObjects(obj, depth)\n"
@@ -2045,7 +2045,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"    local rawId = readU32(chunkPtr + 4)\n"
         <<"    if chunkType == 1 then chunkId = eidToName(rawId) else chunkId = string.format('%08X', rawId) end\n"
         <<"   end\n"
-        <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..pageEid..','..pageUnk3..','..pageUnk4..','..chunkType..','..chunkId\n"
+        <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
         <<"  return table.concat(values, '\\n')..'\\n'\n"
         <<" end)\n"
@@ -2335,18 +2335,75 @@ if(!gameInspectorOpen_){
   if(ImGui::IsItemHovered()||ImGui::IsItemActive())ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
   ImGui::SameLine(0.0f,0.0f);ImGui::BeginChild("GameInspectorPane",ImVec2(0,available.y),ImGuiChildFlags_Borders);
   ImGui::TextUnformatted("Game Inspector");ImGui::Separator();
-  if(!running)ImGui::TextDisabled("Start a Play session to inspect live game data.");
-  else if(pcsxInspectorValues_.empty())ImGui::TextDisabled("Waiting for live PCSX-Redux RAM data...");
+  if(!running)ImGui::TextWrapped("Start a Play session to inspect live game data.");
+  else if(pcsxInspectorValues_.empty())ImGui::TextWrapped("Waiting for live PCSX-Redux RAM data...");
   else{
-   auto showValue=[&](const char* key,const char* label,bool fixed=false,bool hexadecimal=false){const auto it=pcsxInspectorValues_.find(key);if(it==pcsxInspectorValues_.end()){ImGui::TextDisabled("%s: —",label);return;}char* parsed=nullptr;const long long raw=std::strtoll(it->second.c_str(),&parsed,0);if(parsed==it->second.c_str()){ImGui::Text("%s: %s",label,it->second.c_str());return;}if(fixed)ImGui::Text("%s: %.2f",label,static_cast<double>(static_cast<std::int32_t>(raw))/256.0);else if(hexadecimal)ImGui::Text("%s: 0x%08llX",label,static_cast<unsigned long long>(raw));else ImGui::Text("%s: %lld",label,raw);};
-   ImGui::TextDisabled("Crash 2 %s · read-only",editorPreferences.palRegion?"PAL":"NTSC");
-   showValue("tick","Game tick");showValue("level","Current level ID",false,true);ImGui::Separator();
-   ImGui::TextUnformatted("Globals");
-   showValue("lives","Lives",true);showValue("health","Aku Aku masks",true);showValue("fruit","Wumpa fruit",true);
-   showValue("boxes","Boxes broken (BOXCOUNT)",true);showValue("levelboxes","Level box total");showValue("gems","Collected gems");
-   ImGui::Separator();ImGui::TextUnformatted("Player");showValue("player","Player object pointer",false,true);showValue("player_eid","Player EID");showValue("player_state","Player state");showValue("player_spawn","Player spawn");showValue("player_x","Position X",true);showValue("player_y","Position Y",true);showValue("player_z","Position Z",true);
-   ImGui::Separator();ImGui::Text("Game Objects (%s)",pcsxInspectorValues_.count("object_count")?pcsxInspectorValues_["object_count"].c_str():"—");if(pcsxInspectorValues_.count("object_count")){const int objectCount=std::clamp(std::atoi(pcsxInspectorValues_["object_count"].c_str()),0,97);for(int oi=0;oi<objectCount;++oi){const auto objectIt=pcsxInspectorValues_.find("object"+std::to_string(oi));if(objectIt==pcsxInspectorValues_.end())continue;std::stringstream objectRow(objectIt->second);std::string fields[5];for(auto& field:fields)std::getline(objectRow,field,',');ImGui::Text("%sObj %s | %s-%s | state %s%s",fields[4]=="1"?"PLAYER · ":"",fields[0].c_str(),fields[1].c_str(),fields[2].c_str(),fields[3].c_str(),fields[4]=="1"?" -- PLAYER":"");}}ImGui::Separator();const auto countIt=pcsxInspectorValues_.find("chunk_count");ImGui::Text("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
-   if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[10];for(auto& field:f)std::getline(row,field,',');ImGui::Text("Slot %02d | page %s | state %s | rw %s | req %s | CID %s | page EID %s | unk %s/%s | type %s | EID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str(),f[6].c_str(),f[7].c_str(),f[8].c_str(),f[9].c_str());}}
+   auto showValue=[&](const char* key,const char* label,bool fixed=false,bool hexadecimal=false){const auto it=pcsxInspectorValues_.find(key);if(it==pcsxInspectorValues_.end()){ImGui::TextDisabled("%s: —",label);return;}char* parsed=nullptr;const long long raw=std::strtoll(it->second.c_str(),&parsed,0);if(parsed==it->second.c_str()){ImGui::TextWrapped("%s: %s",label,it->second.c_str());return;}if(fixed)ImGui::TextWrapped("%s: %.2f",label,static_cast<double>(static_cast<std::int32_t>(raw))/256.0);else if(hexadecimal)ImGui::TextWrapped("%s: 0x%08llX",label,static_cast<unsigned long long>(raw));else ImGui::TextWrapped("%s: %lld",label,raw);};
+   if(ImGui::BeginTabBar("GameInspectorSections")){
+    if(ImGui::BeginTabItem("Overview")){
+     const auto tickIt=pcsxInspectorValues_.find("tick");
+     if(tickIt!=pcsxInspectorValues_.end()){
+      const long long ticks=std::max(0LL,std::strtoll(tickIt->second.c_str(),nullptr,0));
+      const long long totalSeconds=ticks/30;
+      const long long hours=totalSeconds/3600,minutes=(totalSeconds/60)%60,seconds=totalSeconds%60;
+      ImGui::Text("Game time: %02lld:%02lld:%02lld",hours,minutes,seconds);
+      ImGui::TextDisabled("%lld ticks",ticks);
+     }else ImGui::TextDisabled("Game time: —");
+     ImGui::Separator();
+     showValue("level","Current level ID",false,true);
+     ImGui::TextDisabled("Crash 2 %s · live RAM · read-only",editorPreferences.palRegion?"PAL":"NTSC");
+     ImGui::EndTabItem();
+    }
+    if(ImGui::BeginTabItem("Globals")){
+     showValue("lives","Lives",true);
+     showValue("health","Aku Aku masks",true);
+     showValue("fruit","Wumpa fruit",true);
+     showValue("boxes","Boxes broken (BOXCOUNT)",true);
+     showValue("levelboxes","Level box total",true);
+     showValue("gems","Collected gems");
+     ImGui::EndTabItem();
+    }
+    if(ImGui::BeginTabItem("Player")){
+     showValue("player","Player object pointer",false,true);
+     showValue("player_eid","Player EID");
+     showValue("player_state","Player state");
+     showValue("player_x","Position X",true);
+     showValue("player_y","Position Y",true);
+     showValue("player_z","Position Z",true);
+     ImGui::EndTabItem();
+    }
+    if(ImGui::BeginTabItem("Game Objects")){
+     ImGui::TextWrapped("Game Objects (%s)",pcsxInspectorValues_.count("object_count")?pcsxInspectorValues_["object_count"].c_str():"—");
+     if(pcsxInspectorValues_.count("object_count")){
+      const int objectCount=std::clamp(std::atoi(pcsxInspectorValues_["object_count"].c_str()),0,97);
+      for(int oi=0;oi<objectCount;++oi){
+       const auto objectIt=pcsxInspectorValues_.find("object"+std::to_string(oi));if(objectIt==pcsxInspectorValues_.end())continue;
+       std::stringstream objectRow(objectIt->second);std::string fields[5];for(auto& field:fields)std::getline(objectRow,field,',');
+       ImGui::TextWrapped("%sObj %s | %s-%s | state %s%s",fields[4]=="1"?"PLAYER · ":"",fields[0].c_str(),fields[1].c_str(),fields[2].c_str(),fields[3].c_str(),fields[4]=="1"?" -- PLAYER":"");
+      }
+     }
+     ImGui::EndTabItem();
+    }
+    if(ImGui::BeginTabItem("Loaded Chunks")){
+     const auto countIt=pcsxInspectorValues_.find("chunk_count");
+     ImGui::TextWrapped("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
+     if(countIt!=pcsxInspectorValues_.end()){
+      const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);
+      if(ImGui::BeginTable("LoadedChunkSlots",7,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Slot");ImGui::TableSetupColumn("Page");ImGui::TableSetupColumn("State");ImGui::TableSetupColumn("RW");ImGui::TableSetupColumn("Req");ImGui::TableSetupColumn("CID");ImGui::TableSetupColumn("Loaded EID");ImGui::TableHeadersRow();
+       for(int index=0;index<count;++index){
+        const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;
+        std::stringstream row(it->second);std::string f[7];for(auto& field:f)std::getline(row,field,',');
+        ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("%02d",index);
+        for(int col=1;col<7;++col){ImGui::TableSetColumnIndex(col);ImGui::TextWrapped("%s",f[col-1].c_str());}
+       }
+       ImGui::EndTable();
+      }
+     }
+     ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
+   }
   }
   ImGui::EndChild();
  }
