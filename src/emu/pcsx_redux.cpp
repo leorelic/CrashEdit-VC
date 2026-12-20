@@ -30,7 +30,6 @@ constexpr std::uint32_t kSupportedSharedDisplayVersion = 2U;
 constexpr std::size_t kVramOffset = 4096U;
 constexpr std::size_t kVramBytes = 1024U * 512U * sizeof(std::uint16_t);
 constexpr std::size_t kSharedDisplayBytes = kVramOffset + kVramBytes;
-constexpr std::uint32_t kInspectorMagic = 0x49584543U; // "CEXI"
 constexpr std::size_t kInspectorPayloadBytes = 65532U;
 constexpr std::size_t kInspectorMappingBytes = sizeof(std::uint32_t) + kInspectorPayloadBytes;
 
@@ -483,9 +482,10 @@ bool PcsxRedux::readInspectorData(std::string& payload) {
     for (int attempt = 0; attempt < 4; ++attempt) {
         const std::uint32_t before = atomicLoad(block->sequence);
         if (before == 0U || (before & 1U) != 0U || before == inspectorSequence_) return false;
-        const auto length = std::char_traits<char>::length(block->payload);
-        if (length >= kInspectorPayloadBytes) return false;
-        std::string next(block->payload, length);
+        const void* terminator = std::memchr(block->payload, '\\0', kInspectorPayloadBytes);
+        if (!terminator) return false;
+        const auto length = static_cast<const char*>(terminator) - block->payload;
+        std::string next(block->payload, static_cast<std::size_t>(length));
         const std::uint32_t after = atomicLoad(block->sequence);
         if (before == after && (after & 1U) == 0U) {
             inspectorSequence_ = after;
