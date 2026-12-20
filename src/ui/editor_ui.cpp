@@ -2211,9 +2211,15 @@ void EditorUI::drawPcsxReduxWindow(){
  }else{ImGui::Checkbox("Game Inspector",&gameInspectorOpen_);ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");}
  ImGui::TextWrapped("%s",pcsxStatus_.c_str());ImGui::Separator();
  const ImVec2 available=ImGui::GetContentRegionAvail();
- const float inspectorWidth=gameInspectorOpen_?std::clamp(gameInspectorWidth_,240.0f,std::max(240.0f,available.x-246.0f)):0.0f;
- const float splitterWidth=gameInspectorOpen_?6.0f:0.0f;
- const float gameWidth=gameInspectorOpen_?std::max(1.0f,available.x-inspectorWidth-splitterWidth):available.x;
+if(!gameInspectorOpen_){
+ if(pcsxFrameAvailable_&&pcsxDisplayInfo_.depth24)ImGui::TextDisabled("The current game output is 24-bit. This first display renderer currently supports 15-bit output only.");
+ else if(pcsxFrameAvailable_&&pcsxTexture_&&pcsxTextureWidth_>0&&pcsxTextureHeight_>0){
+  constexpr float aspect=4.0f/3.0f;const float width=std::min(available.x,available.y*aspect);const float height=width/aspect;
+  if(width>0.0f&&height>0.0f){const ImVec2 size(width,height),cursor=ImGui::GetCursorPos();ImGui::SetCursorPos(ImVec2(cursor.x+std::max(0.0f,(available.x-width)*0.5f),cursor.y+std::max(0.0f,(available.y-height)*0.5f)));ImGui::Image((ImTextureID)(intptr_t)pcsxTexture_,size);}
+ }else ImGui::TextDisabled("Waiting for the game display...");
+}else{
+ const float inspectorWidth=std::clamp(gameInspectorWidth_,240.0f,std::max(240.0f,available.x-246.0f));
+ const float splitterWidth=6.0f;const float gameWidth=std::max(1.0f,available.x-inspectorWidth-splitterWidth);
  ImGui::BeginChild("PlayGameViewport",ImVec2(gameWidth,available.y),ImGuiChildFlags_None);
  if(pcsxFrameAvailable_&&pcsxDisplayInfo_.depth24)ImGui::TextDisabled("The current game output is 24-bit. This first display renderer currently supports 15-bit output only.");
  else if(pcsxFrameAvailable_&&pcsxTexture_&&pcsxTextureWidth_>0&&pcsxTextureHeight_>0){
@@ -2221,7 +2227,7 @@ void EditorUI::drawPcsxReduxWindow(){
   if(width>0.0f&&height>0.0f){const ImVec2 size(width,height),cursor=ImGui::GetCursorPos();ImGui::SetCursorPos(ImVec2(cursor.x+std::max(0.0f,(space.x-width)*0.5f),cursor.y+std::max(0.0f,(space.y-height)*0.5f)));ImGui::Image((ImTextureID)(intptr_t)pcsxTexture_,size);}
  }else ImGui::TextDisabled("Waiting for the game display...");
  ImGui::EndChild();
- if(gameInspectorOpen_){
+
   ImGui::SameLine(0.0f,0.0f);ImGui::InvisibleButton("##GameInspectorSplitter",ImVec2(splitterWidth,available.y));
   if(ImGui::IsItemActive())gameInspectorWidth_=std::clamp(gameInspectorWidth_-ImGui::GetIO().MouseDelta.x,240.0f,std::max(240.0f,available.x-246.0f));
   if(ImGui::IsItemHovered()||ImGui::IsItemActive())ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
