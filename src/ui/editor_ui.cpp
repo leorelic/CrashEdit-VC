@@ -2337,6 +2337,14 @@ if(!gameInspectorOpen_){
   if(ImGui::IsItemHovered()||ImGui::IsItemActive())ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
   ImGui::SameLine(0.0f,0.0f);ImGui::BeginChild("GameInspectorPane",ImVec2(0,available.y),ImGuiChildFlags_Borders);
   ImGui::TextUnformatted("Game Inspector");ImGui::Separator();
+  static std::map<int,std::uint32_t> globalBaseline;
+  static std::map<int,bool> globalChanged;
+  static bool globalTracking=false;
+  static bool previousInspectorRunning=false;
+  const int monitoredGlobalCount=editorPreferences.palRegion?152:150;
+  const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
+  if(!running&&previousInspectorRunning){globalBaseline.clear();globalChanged.clear();globalTracking=false;}
+  previousInspectorRunning=running;
   if(!running)ImGui::TextWrapped("Start a Play session to inspect live game data.");
   else if(pcsxInspectorValues_.empty())ImGui::TextWrapped("Waiting for live PCSX-Redux RAM data...");
   else{
@@ -2375,12 +2383,7 @@ if(!gameInspectorOpen_){
     {145,{"SECTION","hex"}},{146,{"SECTIONDEATHCOUNT","number"}},{148,{"LEVELBOXCOUNT","int"}},
     {151,{"LANGUAGE","hex"}}
    };
-   // Global change tracking is updated independently of the selected Inspector subtab.
-   static std::map<int,std::uint32_t> globalBaseline;
-   static std::map<int,bool> globalChanged;
-   static bool globalTracking=false;
-   const int monitoredGlobalCount=editorPreferences.palRegion?152:150;
-   if(!running||pcsxInspectorValues_.empty()){globalBaseline.clear();globalChanged.clear();globalTracking=false;}
+   // Sample changes every frame, regardless of which Inspector subtab is selected.
    if(globalTracking&&running){
     for(int index=0;index<monitoredGlobalCount;++index){
      const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
@@ -2393,7 +2396,6 @@ if(!gameInspectorOpen_){
      else if(baselineIt->second!=raw)globalChanged[index]=true;
     }
    }
-   const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
    if(ImGui::BeginTabBar("GameInspectorSections")){
     if(ImGui::BeginTabItem("Global Monitor")){
       ImGui::TextWrapped("Choose a baseline at any point. Globals that change afterward stay highlighted green.");
