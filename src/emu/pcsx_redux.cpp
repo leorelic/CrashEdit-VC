@@ -30,6 +30,12 @@ constexpr std::uint32_t kSupportedSharedDisplayVersion = 2U;
 constexpr std::size_t kVramOffset = 4096U;
 constexpr std::size_t kVramBytes = 1024U * 512U * sizeof(std::uint16_t);
 constexpr std::size_t kSharedDisplayBytes = kVramOffset + kVramBytes;
+constexpr std::uint32_t kInspectorMagic = 0x49584543U; // "CEXI"
+constexpr std::size_t kInspectorPayloadBytes = 65532U;
+constexpr std::size_t kInspectorMappingBytes = sizeof(std::uint32_t) + kInspectorPayloadBytes;
+
+struct InspectorSharedBlock { std::uint32_t sequence; char payload[kInspectorPayloadBytes]; };
+static_assert(sizeof(InspectorSharedBlock) == kInspectorMappingBytes);
 
 struct SharedDisplayHeader {
     std::uint32_t magic;
@@ -66,6 +72,8 @@ static_assert(offsetof(SharedDisplayHeader, hostMouseDY) == 116U);
 static_assert(offsetof(SharedDisplayHeader, hostMouseButtons) == 124U);
 static_assert(sizeof(SharedDisplayHeader) == 132U);
 static_assert(std::atomic_ref<std::uint32_t>::is_always_lock_free);
+
+std::string inspectorMappingName(std::uint32_t processId) { return "pcsx-redux-inspector-" + std::to_string(processId); }
 
 std::string sharedDisplayName(std::uint32_t processId) {
     return "pcsx-redux-display-" + std::to_string(processId);
