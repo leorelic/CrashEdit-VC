@@ -1913,8 +1913,13 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"     print('[CrashEdit-VC] Applied audio volume to '..count..' setting(s).')\n"
         <<"    else error('Unknown control command: '..tostring(command)) end\n"
         <<"   end)\n"
-        <<"   local ack = io.open(ackPath, 'w')\n"
-        <<"   if ack then ack:write(command..'\\n'..tostring(ok)..'\\n'..tostring(message or '')..'\\n'); ack:close() end\n"
+        <<"   local ackTempPath = ackPath .. '.tmp'\n"
+        <<"   local ack = io.open(ackTempPath, 'w')\n"
+        <<"   if ack then\n"
+        <<"    ack:write(command..'\\n'..tostring(ok)..'\\n'..tostring(message or '')..'\\n'); ack:close()\n"
+        <<"    os.remove(ackPath); local renamed, renameError = os.rename(ackTempPath, ackPath)\n"
+        <<"    if not renamed then printError('[CrashEdit-VC] Could not publish control acknowledgement: '..tostring(renameError)) end\n"
+        <<"   else printError('[CrashEdit-VC] Could not create control acknowledgement file.') end\n"
         <<"   if not ok then printError('[CrashEdit-VC] Control command failed: '..tostring(message)) end\n"
         <<"  end\n"
         <<" end\n"
@@ -1923,7 +1928,8 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" local ok, message = pcall(pollControl)\n"
         <<" if not ok then printError('[CrashEdit-VC] Control polling failed: '..tostring(message)) end\n"
         <<"end)\n"
-        <<"print('[CrashEdit-VC] VSync control listener ready; audio volume targets: '..#volumeTargets)\n";
+        <<"print('[CrashEdit-VC] VSync control listener ready; audio volume targets: '..#volumeTargets)\n"
+        <<"if #volumeTargets == 0 then pcall(function() print('[CrashEdit-VC] PCSX.settings dump:'); pprint(PCSX.settings) end) end\n";
   if(!output.good())return fail("Could not finish writing the temporary Crash 2 boot-level Lua script.");
  }
  if(!nsf_.commitAnimationEdits(error))return fail("Could not prepare the edited NSF: "+error);
