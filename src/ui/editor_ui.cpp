@@ -1937,7 +1937,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"local inspectorPayload = nil\n"
         <<"local inspectorPid = nil\n"
         <<"if ffi.os == 'Windows' then\n"
-        <<" inspectorFfi.cdef[[unsigned long __stdcall GetCurrentProcessId(void); void* __stdcall OpenFileMappingA(unsigned long, int, const char*); void* __stdcall MapViewOfFile(void*, unsigned long, unsigned long, unsigned long, unsigned long long);]]\n"
+        <<" inspectorFfi.cdef[[unsigned long __stdcall GetCurrentProcessId(void); void* __stdcall OpenFileMappingA(unsigned long, int, const char*); void* __stdcall MapViewOfFile(void*, unsigned long, unsigned long, unsigned long, unsigned long long); int __stdcall CloseHandle(void*);]]\n"
         <<" inspectorPid = tonumber(inspectorFfi.C.GetCurrentProcessId())\n"
         <<"else\n"
         <<" inspectorFfi.cdef[[int getpid(void); int shm_open(const char*, int, unsigned int); int close(int); void* mmap(void*, unsigned long, int, int, int, long);]]\n"
