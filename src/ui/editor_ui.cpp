@@ -2140,47 +2140,51 @@ void EditorUI::drawPcsxReduxWindow(){
   pcsxRedux_.setPad(0,buttons);
  }
  if(!pcsxWindowOpen_&&!padBindingsWindowOpen_)return;
+ if(!pcsxInspectorTelemetryFile_.empty()&&running){
+  std::ifstream snapshot(pcsxInspectorTelemetryFile_,std::ios::binary);
+  if(snapshot){std::map<std::string,std::string> values;std::string line;while(std::getline(snapshot,line)){const auto equals=line.find('=');if(equals!=std::string::npos)values[line.substr(0,equals)]=line.substr(equals+1);}if(!values.empty())pcsxInspectorValues_=std::move(values);}
+ }
  ImGui::SetNextWindowSize(ImVec2(760,520),ImGuiCond_FirstUseEver);
  if(pcsxWindowOpen_){if(!ImGui::Begin("Play",&pcsxWindowOpen_)){ImGui::End();}else{
  if(running){
   if(ImGui::Button("Pad bindings"))padBindingsWindowOpen_=true;
-  ImGui::SameLine();
-  ImGui::Checkbox("Game Inspector",&gameInspectorOpen_);
-  ImGui::SameLine();
+  ImGui::SameLine();ImGui::Checkbox("Game Inspector",&gameInspectorOpen_);ImGui::SameLine();
   ImGui::SetNextItemWidth(150.0f);
   if(ImGui::SliderFloat("Audio",&pcsxAudioVolume_,0.0f,100.0f,"%.0f%%",ImGuiSliderFlags_AlwaysClamp))sendPcsxCommand("volume="+std::to_string(pcsxAudioVolume_/100.0f));
   ImGui::SameLine();
-  if(ImGui::Button(pcsxPaused_?"Resume":"Pause")){
-   const bool resume=pcsxPaused_;
-   pcsxPaused_=!pcsxPaused_;
-   sendPcsxCommand(resume?"resume":"pause");
+  if(ImGui::Button(pcsxPaused_?"Resume":"Pause")){const bool resume=pcsxPaused_;pcsxPaused_=!pcsxPaused_;sendPcsxCommand(resume?"resume":"pause");}
+  ImGui::SameLine();if(ImGui::Button("Reset"))sendPcsxCommand("reset");
+ }else{ImGui::Checkbox("Game Inspector",&gameInspectorOpen_);ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");}
+ ImGui::TextWrapped("%s",pcsxStatus_.c_str());ImGui::Separator();
+ const ImVec2 available=ImGui::GetContentRegionAvail();
+ const float inspectorWidth=gameInspectorOpen_?std::clamp(gameInspectorWidth_,240.0f,std::max(240.0f,available.x-246.0f)):0.0f;
+ const float splitterWidth=gameInspectorOpen_?6.0f:0.0f;
+ const float gameWidth=gameInspectorOpen_?std::max(1.0f,available.x-inspectorWidth-splitterWidth):available.x;
+ ImGui::BeginChild("PlayGameViewport",ImVec2(gameWidth,available.y),ImGuiChildFlags_None);
+ if(pcsxFrameAvailable_&&pcsxDisplayInfo_.depth24)ImGui::TextDisabled("The current game output is 24-bit. This first display renderer currently supports 15-bit output only.");
+ else if(pcsxFrameAvailable_&&pcsxTexture_&&pcsxTextureWidth_>0&&pcsxTextureHeight_>0){
+  constexpr float aspect=4.0f/3.0f;const ImVec2 space=ImGui::GetContentRegionAvail();const float width=std::min(space.x,space.y*aspect);const float height=width/aspect;
+  if(width>0.0f&&height>0.0f){const ImVec2 size(width,height),cursor=ImGui::GetCursorPos();ImGui::SetCursorPos(ImVec2(cursor.x+std::max(0.0f,(space.x-width)*0.5f),cursor.y+std::max(0.0f,(space.y-height)*0.5f)));ImGui::Image((ImTextureID)(intptr_t)pcsxTexture_,size);}
+ }else ImGui::TextDisabled("Waiting for the game display...");
+ ImGui::EndChild();
+ if(gameInspectorOpen_){
+  ImGui::SameLine(0.0f,0.0f);ImGui::InvisibleButton("##GameInspectorSplitter",ImVec2(splitterWidth,available.y));
+  if(ImGui::IsItemActive())gameInspectorWidth_=std::clamp(gameInspectorWidth_-ImGui::GetIO().MouseDelta.x,240.0f,std::max(240.0f,available.x-246.0f));
+  if(ImGui::IsItemHovered()||ImGui::IsItemActive())ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+  ImGui::SameLine(0.0f,0.0f);ImGui::BeginChild("GameInspectorPane",ImVec2(0,available.y),ImGuiChildFlags_Borders);
+  ImGui::TextUnformatted("Game Inspector");ImGui::Separator();
+  if(!running)ImGui::TextDisabled("Start a Play session to inspect live game data.");
+  else if(pcsxInspectorValues_.empty())ImGui::TextDisabled("Waiting for the first read-only RAM snapshot...");
+  else{
+   auto showValue=[&](const char* key,const char* label,bool fixed=false){const auto it=pcsxInspectorValues_.find(key);if(it==pcsxInspectorValues_.end()){ImGui::TextDisabled("%s: —",label);return;}char* parsed=nullptr;const unsigned long raw=std::strtoul(it->second.c_str(),&parsed,0);if(parsed==it->second.c_str()){ImGui::Text("%s: %s",label,it->second.c_str());return;}if(fixed)ImGui::Text("%s: %.2f",label,static_cast<double>(static_cast<std::int32_t>(raw))/256.0);else ImGui::Text("%s: %lu (0x%08lX)",label,raw,raw);};
+   ImGui::TextDisabled("Crash 2 %s · read-only",editorPreferences.palRegion?"PAL":"NTSC");
+   showValue("tick","Game tick");showValue("level","Current level");ImGui::Separator();
+   ImGui::TextUnformatted("Globals");showValue("lives","Lives",true);showValue("health","Health",true);showValue("fruit","Fruit",true);showValue("boxcounter","Box counter");showValue("boxes","Box total");showValue("gems","Gems");showValue("keys","Keys");
+   ImGui::Separator();ImGui::TextUnformatted("Player");showValue("player","Object address");showValue("player_x","Position X",true);showValue("player_y","Position Y",true);showValue("player_z","Position Z",true);
+   ImGui::Separator();const auto countIt=pcsxInspectorValues_.find("chunk_count");ImGui::Text("Loaded chunk slots (%s)",countIt==pcsxInspectorValues_.end()?"—":countIt->second.c_str());
+   if(countIt!=pcsxInspectorValues_.end()){const int count=std::clamp(std::atoi(countIt->second.c_str()),0,64);for(int index=0;index<count;++index){const auto it=pcsxInspectorValues_.find("chunk"+std::to_string(index));if(it==pcsxInspectorValues_.end())continue;std::stringstream row(it->second);std::string f[6];for(auto& field:f)std::getline(row,field,',');ImGui::Text("%02d | idx %s | state %s | rw %s | req %s | CID %s | EID %s",index,f[0].c_str(),f[1].c_str(),f[2].c_str(),f[3].c_str(),f[4].c_str(),f[5].c_str());}}
   }
-  ImGui::SameLine();
-  if(ImGui::Button("Reset"))sendPcsxCommand("reset");
- }else{
-  ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");
- }
- ImGui::TextWrapped("%s",pcsxStatus_.c_str());
- ImGui::Separator();
- if(pcsxFrameAvailable_&&pcsxDisplayInfo_.depth24){
-  ImGui::TextDisabled("The current game output is 24-bit. This first display renderer currently supports 15-bit output only.");
- }else if(pcsxFrameAvailable_&&pcsxTexture_&&pcsxTextureWidth_>0&&pcsxTextureHeight_>0){
-  // Crash 2's standard game presentation is 4:3. The raw PS1 VRAM
-  // display rectangle can be 2:1 (e.g. 512x256), so fitting by raw pixel
-  // dimensions stretches the game horizontally. Present it in a 4:3 viewport.
-  constexpr float kPlayDisplayAspect=4.0f/3.0f;
-  const ImVec2 available=ImGui::GetContentRegionAvail();
-  const float width=std::min(available.x,available.y*kPlayDisplayAspect);
-  const float height=width/kPlayDisplayAspect;
-  if(width>0.0f&&height>0.0f){
-   const ImVec2 size(width,height);
-   const ImVec2 cursor=ImGui::GetCursorPos();
-   ImGui::SetCursorPos(ImVec2(cursor.x+std::max(0.0f,(available.x-width)*0.5f),
-                              cursor.y+std::max(0.0f,(available.y-height)*0.5f)));
-   ImGui::Image((ImTextureID)(intptr_t)pcsxTexture_,size);
-  }
- }else{
-  ImGui::TextDisabled("Waiting for the game display...");
+  ImGui::EndChild();
  }
  ImGui::End();}}
  if(padBindingsWindowOpen_){
