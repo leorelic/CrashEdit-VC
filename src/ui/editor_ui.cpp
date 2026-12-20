@@ -1975,6 +1975,8 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"  local values = {}\n"
         <<"  local function global(index) return readU32(globalBase + index * 4) end\n"
         <<"  local function globalSigned(index) return readS32(globalBase + index * 4) end\n"
+        <<"  local globalCount = globalBase == 0x8006CE08 and 152 or 150\n"
+        <<"  for index = 0, globalCount - 1 do values[#values+1] = 'global'..index..'='..global(index) end\n"
         <<"  values[#values+1] = 'tick='..global(79)\n"
         <<"  -- Crash 2 LEVEL is the level character/index in the high byte; CURRENTLEVEL (20) is a runtime selector, not the display ID.\n"
         <<"  values[#values+1] = 'level='..string.format('%02X', (global(0) >> 8) & 0xFF)\n"
@@ -2352,14 +2354,56 @@ if(!gameInspectorOpen_){
    ImGui::Separator();
    if(ImGui::BeginTabBar("GameInspectorSections")){
     if(ImGui::BeginTabItem("Globals")){
-     showValue("lives","Lives",true);
-     showValue("health","Aku Aku masks",true);
-     showValue("fruit","Wumpa fruit",true);
-     showValue("boxes","Boxes broken (BOXCOUNT)",true);
-     showValue("levelboxes","Level box total",true);
-     showValue("gems","Collected gems");
-     ImGui::EndTabItem();
-    }
+      struct GlobalDescription { const char* name; const char* type; };
+      static const std::map<int,GlobalDescription> knownGlobals={
+       {0,{"LEVEL","level"}},{2,{"SHAKEY","number"}},{4,{"GAMEFLAGS","hex"}},{5,{"RESPAWNCOUNT","number"}},
+       {6,{"FRUITDISPLAY","hex"}},{7,{"LIFEDISPLAY","hex"}},{9,{"PREVGAMEFLAGS","hex"}},{12,{"PAUSEMENU","hex"}},
+       {13,{"LIFEICONTRANSX","number"}},{14,{"PICKUPDISPLAY","hex"}},{15,{"GAMEDIR","angle"}},{16,{"DOCTOR","hex"}},
+       {17,{"GAMESTATE","hex"}},{18,{"GAMESCREEN","int"}},{19,{"SAVEDSCREEN","int"}},{20,{"CURRENTLEVEL","hex"}},
+       {22,{"BONUSDEATHTIME","int"}},{24,{"LIFECOUNT","number"}},{25,{"HEALTH","number"}},{26,{"FRUITCOUNT","number"}},
+       {29,{"BOXCOUNTER","int"}},{30,{"ZONEFLAGS","hex"}},{31,{"STARTLIVES","hex"}},{33,{"MONOSOUND","hex"}},
+       {34,{"SFXVOL","byte percent"}},{35,{"MUSVOL","byte percent"}},{36,{"CHECKPOINTCOUNT","hex"}},
+       {37,{"CAMTRANSX","hex"}},{38,{"CAMTRANSY","hex"}},{39,{"CAMTRANSZ","hex"}},{40,{"CAMROTX","angle"}},
+       {41,{"CAMROTY","angle"}},{42,{"CAMROTZ","angle"}},{43,{"FRAMETIME","int"}},{46,{"SAVEDGEMPOOL1","hex"}},
+       {47,{"SAVEDGEMPOOL2","hex"}},{48,{"GEMPOOL1","hex"}},{49,{"GEMPOOL2","hex"}},
+       {56,{"CRYSTALPOOL1","hex"}},{57,{"CRYSTALPOOL2","hex"}},{62,{"BOXCOUNT","hex"}},
+       {68,{"DEBUG","gool int"}},{69,{"CHECKPOINTID","hex"}},{70,{"PREVBOXCOUNT","hex"}},{71,{"PREVLEVEL","gool hex"}},
+       {76,{"DEMOTEXTOBJ","hex"}},{79,{"GAMETICK","time"}},{96,{"TIMER","time"}},{97,{"GEMCOUNT","int"}},
+       {98,{"KEYCOUNT","int"}},{99,{"SAVETYPE","int"}},{102,{"SPAWNTRANSX","hex"}},{103,{"SPAWNTRANSY","hex"}},
+       {104,{"SPAWNTRANSZ","hex"}},{106,{"FADECONTROL","hex"}},{107,{"FADEAMOUNT","hex"}},
+       {108,{"DEATHCOUNT","number"}},{119,{"CAMERAPROPS","hex"}},{124,{"ANALOGAMT","hex"}},
+       {125,{"ANALOGDIR","hex"}},{131,{"USEDSPAWNPOINT","int"}},{132,{"BONUSSTATE","hex"}},
+       {133,{"BONUSFRUITCOUNTER","hex"}},{134,{"BONUSLIFECOUNTER","hex"}},{135,{"BONUSBOXCOUNTER","int"}},
+       {136,{"SCENERYCOLOR","hex"}},{141,{"SAVEDCRYSTALPOOL1","hex"}},{142,{"SAVEDCRYSTALPOOL2","hex"}},
+       {145,{"SECTION","hex"}},{146,{"SECTIONDEATHCOUNT","number"}},{148,{"LEVELBOXCOUNT","int"}},
+       {151,{"LANGUAGE","hex"}}
+      };
+      static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
+      for(int index=0;index<(editorPreferences.palRegion?152:150);++index){
+       if(index==29)continue;
+       const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+       if(valueIt==pcsxInspectorValues_.end()){ImGui::TextDisabled("%3d) —",index);continue;}
+       char* parsed=nullptr;
+       const auto rawUnsigned=std::strtoull(valueIt->second.c_str(),&parsed,10);
+       if(parsed==valueIt->second.c_str()){ImGui::TextDisabled("%3d) GLOBAL_%d: %s",index,index,valueIt->second.c_str());continue;}
+       const auto raw=static_cast<std::uint32_t>(rawUnsigned);
+       const auto signedRaw=static_cast<std::int32_t>(raw);
+       const auto meta=knownGlobals.find(index);
+       if(meta==knownGlobals.end()){ImGui::Text("%3d) GLOBAL_%d: %X",index,index,raw);continue;}
+       const char* name=meta->second.name;
+       const char* type=meta->second.type;
+       if(std::strcmp(type,"number")==0)ImGui::Text("%3d) %s: %g",index,name,static_cast<double>(signedRaw)/256.0);
+       else if(std::strcmp(type,"gool int")==0)ImGui::Text("%3d) %s: %d",index,name,signedRaw>>8);
+       else if(std::strcmp(type,"gool hex")==0)ImGui::Text("%3d) %s: %X",index,name,raw>>8);
+       else if(std::strcmp(type,"hex")==0)ImGui::Text("%3d) %s: %08X",index,name,raw);
+       else if(std::strcmp(type,"byte percent")==0)ImGui::Text("%3d) %s: %d%%",index,name,(signedRaw*100)/255);
+       else if(std::strcmp(type,"angle")==0)ImGui::Text("%3d) %s: %gdeg",index,name,static_cast<double>(signedRaw)/4096.0*360.0);
+       else if(std::strcmp(type,"time")==0)ImGui::Text("%3d) %s: %u (%.2f sec)",index,name,raw,static_cast<double>(raw)/30.0);
+       else if(std::strcmp(type,"level")==0){const unsigned level=(raw>>8)&0x3F;ImGui::Text("%3d) %s: level%c (%02X)",index,name,level<64?levelCharset[level]:'?',level);}
+       else ImGui::Text("%3d) %s: %d",index,name,signedRaw);
+      }
+      ImGui::EndTabItem();
+     }
     if(ImGui::BeginTabItem("Player")){
      showValue("player","Player object pointer",false,true);
      showValue("player_eid","Player EID");
