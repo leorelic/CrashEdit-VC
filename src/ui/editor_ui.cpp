@@ -2502,7 +2502,7 @@ if(!gameInspectorOpen_){
      if(ramDroppedWords)ImGui::TextColored(ImVec4(1.0f,0.65f,0.2f,1.0f),"Display storage limit reached; %zu additional unique addresses were not retained.",ramDroppedWords);
      if(!ramTracking)ImGui::TextDisabled("Start monitoring to collect changes. The scanner establishes its initial RAM snapshot automatically.");
      else if(ramChangedWords.empty())ImGui::TextDisabled("No RAM words have changed since the selected baseline.");
-     if(ImGui::BeginTable("RamChangeMonitor",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_ScrollY,ImVec2(0,0))){
+     if(ImGui::BeginTable("RamChangeMonitor",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_ScrollY,ImVec2(0,ImGui::GetContentRegionAvail().y))){
       ImGui::TableSetupColumn("PS1 address");ImGui::TableSetupColumn("RAM section");ImGui::TableSetupColumn("Previous value");ImGui::TableSetupColumn("Current value");ImGui::TableHeadersRow();
       ImGuiListClipper clipper;clipper.Begin(static_cast<int>(ramChangedWords.size()));
       while(clipper.Step()){
