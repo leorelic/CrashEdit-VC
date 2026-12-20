@@ -2431,6 +2431,22 @@ if(!gameInspectorOpen_){
     }
     if(ImGui::BeginTabItem("Globals")){
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
+      if(ImGui::CollapsingHeader("Changed Globals",ImGuiTreeNodeFlags_DefaultOpen)){
+       std::vector<int> changedOrder;
+       for(const auto& entry:globalChanged)if(entry.second&&entry.first!=29)changedOrder.push_back(entry.first);
+       std::sort(changedOrder.begin(),changedOrder.end());
+       if(changedOrder.empty())ImGui::TextDisabled(globalTracking?"No globals have changed since the baseline.":"Start tracking in the Global Monitor tab.");
+       for(int index:changedOrder){
+        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+        if(valueIt==pcsxInspectorValues_.end())continue;
+        char* parsed=nullptr;const auto parsedValue=std::strtoull(valueIt->second.c_str(),&parsed,10);
+        if(parsed==valueIt->second.c_str())continue;
+        const auto raw=static_cast<std::uint32_t>(parsedValue);
+        const auto meta=knownGlobals.find(index);const char* name=meta==knownGlobals.end()?"":meta->second.name;
+        if(name[0])ImGui::TextColored(changedGlobalColor,"%3d) %s: %08X",index,name,raw);
+        else ImGui::TextColored(changedGlobalColor,"%3d) GLOBAL_%d: %08X",index,index,raw);
+       }
+      }
       // Provisional semantic groups: names suggest intent, but behavior still needs runtime verification.
       static const char* globalCategoryNames[]={"Player & Survival","Collectibles & Progression","Level & World","Checkpoints & Saves","Camera & Movement","Audio & Presentation","Timing & Game State","Bonus Stages","Unknown / Debug"};
       static const std::map<int,int> globalCategories={
