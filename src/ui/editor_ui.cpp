@@ -2218,8 +2218,11 @@ if(!gameInspectorOpen_){
   if(width>0.0f&&height>0.0f){const ImVec2 size(width,height),cursor=ImGui::GetCursorPos();ImGui::SetCursorPos(ImVec2(cursor.x+std::max(0.0f,(available.x-width)*0.5f),cursor.y+std::max(0.0f,(available.y-height)*0.5f)));ImGui::Image((ImTextureID)(intptr_t)pcsxTexture_,size);}
  }else ImGui::TextDisabled("Waiting for the game display...");
 }else{
- const float inspectorWidth=std::clamp(gameInspectorWidth_,240.0f,std::max(240.0f,available.x-246.0f));
- const float splitterWidth=6.0f;const float gameWidth=std::max(1.0f,available.x-inspectorWidth-splitterWidth);
+ const float splitterWidth=std::min(6.0f,available.x*0.02f);
+ const float minimumPaneWidth=available.x*0.42f;
+ const float maximumInspectorWidth=std::max(minimumPaneWidth,available.x-minimumPaneWidth-splitterWidth);
+ const float inspectorWidth=std::clamp(gameInspectorWidth_,minimumPaneWidth,maximumInspectorWidth);
+ const float gameWidth=std::max(1.0f,available.x-inspectorWidth-splitterWidth);
  ImGui::BeginChild("PlayGameViewport",ImVec2(gameWidth,available.y),ImGuiChildFlags_None);
  if(pcsxFrameAvailable_&&pcsxDisplayInfo_.depth24)ImGui::TextDisabled("The current game output is 24-bit. This first display renderer currently supports 15-bit output only.");
  else if(pcsxFrameAvailable_&&pcsxTexture_&&pcsxTextureWidth_>0&&pcsxTextureHeight_>0){
@@ -2229,7 +2232,8 @@ if(!gameInspectorOpen_){
  ImGui::EndChild();
 
   ImGui::SameLine(0.0f,0.0f);ImGui::InvisibleButton("##GameInspectorSplitter",ImVec2(splitterWidth,available.y));
-  if(ImGui::IsItemActive())gameInspectorWidth_=std::clamp(gameInspectorWidth_-ImGui::GetIO().MouseDelta.x,240.0f,std::max(240.0f,available.x-246.0f));
+  {const ImVec2 a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();ImGui::GetWindowDrawList()->AddLine(ImVec2((a.x+b.x)*0.5f,a.y),ImVec2((a.x+b.x)*0.5f,b.y),ImGui::GetColorU32(ImGuiCol_Separator),1.0f);}
+  if(ImGui::IsItemActive())gameInspectorWidth_=std::clamp(gameInspectorWidth_-ImGui::GetIO().MouseDelta.x,minimumPaneWidth,maximumInspectorWidth);
   if(ImGui::IsItemHovered()||ImGui::IsItemActive())ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
   ImGui::SameLine(0.0f,0.0f);ImGui::BeginChild("GameInspectorPane",ImVec2(0,available.y),ImGuiChildFlags_Borders);
   ImGui::TextUnformatted("Game Inspector");ImGui::Separator();
