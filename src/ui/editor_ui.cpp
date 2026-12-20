@@ -2025,7 +2025,16 @@ void EditorUI::drawPcsxReduxWindow(){
  for(const auto&line:pcsxRedux_.takeOutputLines())Diagnostics::log(DiagnosticLevel::Info,"[PCSX-Redux] "+line);
  if(!pcsxCommandAckFile_.empty()){
   std::ifstream ack(pcsxCommandAckFile_,std::ios::binary);
-  if(ack){std::string result((std::istreambuf_iterator<char>(ack)),std::istreambuf_iterator<char>());ack.close();std::error_code ackError;std::filesystem::remove(pcsxCommandAckFile_,ackError);if(!result.empty())pcsxStatus_="PCSX-Redux: "+result;}
+  if(ack){
+   std::string command,success,detail;
+   std::getline(ack,command);std::getline(ack,success);std::getline(ack,detail);ack.close();
+   std::error_code ackError;std::filesystem::remove(pcsxCommandAckFile_,ackError);
+   if(success=="true"){
+    if(command=="pause")pcsxPaused_=true;
+    else if(command=="resume"||command=="reset")pcsxPaused_=false;
+    pcsxStatus_="PCSX-Redux applied: "+command+".";
+   }else if(!command.empty())pcsxStatus_="PCSX-Redux command failed ("+command+"): "+detail;
+  }
  }
  if(pcsxPlayRequested_){
   // Keep the Play surface docked beside the 3D Zone Editor.
@@ -2139,9 +2148,9 @@ void EditorUI::drawPcsxReduxWindow(){
   ImGui::SetNextItemWidth(150.0f);
   if(ImGui::SliderFloat("Audio",&pcsxAudioVolume_,0.0f,100.0f,"%.0f%%",ImGuiSliderFlags_AlwaysClamp))sendPcsxCommand("volume="+std::to_string(pcsxAudioVolume_/100.0f));
   ImGui::SameLine();
-  if(ImGui::Button(pcsxPaused_?"Resume":"Pause")){pcsxPaused_=!pcsxPaused_;sendPcsxCommand(pcsxPaused_?"pause":"resume");}
+  if(ImGui::Button(pcsxPaused_?"Resume":"Pause"))sendPcsxCommand(pcsxPaused_?"resume":"pause");
   ImGui::SameLine();
-  if(ImGui::Button("Reset")){pcsxPaused_=false;sendPcsxCommand("reset");}
+  if(ImGui::Button("Reset"))sendPcsxCommand("reset");
  }else{
   ImGui::TextDisabled("Emulator is not running. Use the main Play button to launch the selected Crash 2 level.");
  }
