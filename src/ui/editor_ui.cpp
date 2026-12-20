@@ -2378,30 +2378,49 @@ if(!gameInspectorOpen_){
        {151,{"LANGUAGE","hex"}}
       };
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
-      for(int index=0;index<(editorPreferences.palRegion?152:150);++index){
-       if(index==29)continue;
-       const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
-       if(valueIt==pcsxInspectorValues_.end()){ImGui::TextDisabled("%3d) —",index);continue;}
-       char* parsed=nullptr;
-       const auto rawUnsigned=std::strtoull(valueIt->second.c_str(),&parsed,10);
-       if(parsed==valueIt->second.c_str()){ImGui::TextDisabled("%3d) GLOBAL_%d: %s",index,index,valueIt->second.c_str());continue;}
-       const auto raw=static_cast<std::uint32_t>(rawUnsigned);
-       const auto signedRaw=static_cast<std::int32_t>(raw);
-       const auto meta=knownGlobals.find(index);
-       if(meta==knownGlobals.end()){ImGui::Text("%3d) GLOBAL_%d: %X",index,index,raw);continue;}
-       const char* name=meta->second.name;
-       const char* type=meta->second.type;
-       // Preserve verified Crash 2 runtime conversions that differ from HDBG metadata.
-       if(index==62||index==148)type="number"; // BOXCOUNT and LEVELBOXCOUNT are 8.8 counts.
-       if(std::strcmp(type,"number")==0)ImGui::Text("%3d) %s: %g",index,name,static_cast<double>(signedRaw)/256.0);
-       else if(std::strcmp(type,"gool int")==0)ImGui::Text("%3d) %s: %d",index,name,signedRaw>>8);
-       else if(std::strcmp(type,"gool hex")==0)ImGui::Text("%3d) %s: %X",index,name,raw>>8);
-       else if(std::strcmp(type,"hex")==0)ImGui::Text("%3d) %s: %08X",index,name,raw);
-       else if(std::strcmp(type,"byte percent")==0)ImGui::Text("%3d) %s: %d%%",index,name,(static_cast<long long>(signedRaw)*100)/255);
-       else if(std::strcmp(type,"angle")==0)ImGui::Text("%3d) %s: %gdeg",index,name,static_cast<double>(signedRaw)/4096.0*360.0);
-       else if(std::strcmp(type,"time")==0)ImGui::Text("%3d) %s: %u (%.2f sec)",index,name,raw,static_cast<double>(raw)/30.0);
-       else if(std::strcmp(type,"level")==0){const unsigned level=raw>>8;ImGui::Text("%3d) %s: level%c (%02X)",index,name,level<64?levelCharset[level]:'?',level);}
-       else ImGui::Text("%3d) %s: %d",index,name,signedRaw);
+      // Provisional semantic groups: names suggest intent, but behavior still needs runtime verification.
+      static const char* globalCategoryNames[]={"Player & Survival","Collectibles & Progression","Level & World","Checkpoints & Saves","Camera & Movement","Audio & Presentation","Timing & Game State","Bonus Stages","Unknown / Debug"};
+      static const std::map<int,int> globalCategories={
+       {2,0},{5,0},{24,0},{25,0},{31,0},{108,0},{146,0},
+       {26,1},{46,1},{47,1},{48,1},{49,1},{56,1},{57,1},{62,1},{70,1},{97,1},{98,1},
+       {0,2},{20,2},{30,2},{71,2},{131,2},{145,2},{148,2},
+       {36,3},{69,3},{99,3},{141,3},{142,3},
+       {15,4},{37,4},{38,4},{39,4},{40,4},{41,4},{42,4},{102,4},{103,4},{104,4},{119,4},{124,4},{125,4},
+       {6,5},{7,5},{13,5},{14,5},{33,5},{34,5},{35,5},{106,5},{107,5},{136,5},{151,5},
+       {12,6},{17,6},{18,6},{19,6},{43,6},{79,6},{96,6},
+       {22,7},{132,7},{133,7},{134,7},{135,7}
+      };
+      const int globalCount=editorPreferences.palRegion?152:150;
+      for(int category=0;category<9;++category){
+       if(!ImGui::CollapsingHeader(globalCategoryNames[category],ImGuiTreeNodeFlags_DefaultOpen))continue;
+       for(int index=0;index<globalCount;++index){
+        if(index==29)continue;
+        const auto categoryIt=globalCategories.find(index);
+        const int assignedCategory=categoryIt==globalCategories.end()?8:categoryIt->second;
+        if(assignedCategory!=category)continue;
+        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+        if(valueIt==pcsxInspectorValues_.end()){ImGui::TextDisabled("%3d) —",index);continue;}
+        char* parsed=nullptr;
+        const auto rawUnsigned=std::strtoull(valueIt->second.c_str(),&parsed,10);
+        if(parsed==valueIt->second.c_str()){ImGui::TextDisabled("%3d) GLOBAL_%d: %s",index,index,valueIt->second.c_str());continue;}
+        const auto raw=static_cast<std::uint32_t>(rawUnsigned);
+        const auto signedRaw=static_cast<std::int32_t>(raw);
+        const auto meta=knownGlobals.find(index);
+        if(meta==knownGlobals.end()){ImGui::Text("%3d) GLOBAL_%d: %X",index,index,raw);continue;}
+        const char* name=meta->second.name;
+        const char* type=meta->second.type;
+        // Preserve verified Crash 2 runtime conversions that differ from HDBG metadata.
+        if(index==62||index==148)type="number"; // BOXCOUNT and LEVELBOXCOUNT are 8.8 counts.
+        if(std::strcmp(type,"number")==0)ImGui::Text("%3d) %s: %g",index,name,static_cast<double>(signedRaw)/256.0);
+        else if(std::strcmp(type,"gool int")==0)ImGui::Text("%3d) %s: %d",index,name,signedRaw>>8);
+        else if(std::strcmp(type,"gool hex")==0)ImGui::Text("%3d) %s: %X",index,name,raw>>8);
+        else if(std::strcmp(type,"hex")==0)ImGui::Text("%3d) %s: %08X",index,name,raw);
+        else if(std::strcmp(type,"byte percent")==0)ImGui::Text("%3d) %s: %d%%",index,name,(static_cast<long long>(signedRaw)*100)/255);
+        else if(std::strcmp(type,"angle")==0)ImGui::Text("%3d) %s: %gdeg",index,name,static_cast<double>(signedRaw)/4096.0*360.0);
+        else if(std::strcmp(type,"time")==0)ImGui::Text("%3d) %s: %u (%.2f sec)",index,name,raw,static_cast<double>(raw)/30.0);
+        else if(std::strcmp(type,"level")==0){const unsigned level=raw>>8;ImGui::Text("%3d) %s: level%c (%02X)",index,name,level<64?levelCharset[level]:'?',level);}
+        else ImGui::Text("%3d) %s: %d",index,name,signedRaw);
+       }
       }
       ImGui::EndTabItem();
      }
