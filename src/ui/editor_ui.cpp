@@ -1940,6 +1940,10 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"local inspectorMap = nil\n"
         <<"local inspectorPayload = nil\n"
         <<"local inspectorPid = nil\n"
+        <<"local inspectorWriteSequence = nil\n"
+        <<"local inspectorWriteIndex = nil\n"
+        <<"local inspectorWriteValue = nil\n"
+        <<"local inspectorWriteAck = nil\n"
         <<"if ffi.os == 'Windows' then\n"
         <<" inspectorFfi.cdef[[unsigned long __stdcall GetCurrentProcessId(void); void* __stdcall OpenFileMappingA(unsigned long, int, const char*); void* __stdcall MapViewOfFile(void*, unsigned long, unsigned long, unsigned long, unsigned long long); int __stdcall CloseHandle(void*);]]\n"
         <<" inspectorPid = tonumber(inspectorFfi.C.GetCurrentProcessId())\n"
@@ -1954,23 +1958,38 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"  local name = 'pcsx-redux-inspector-'..tostring(inspectorPid)\n"
         <<"  local handle = inspectorFfi.C.OpenFileMappingA(0xF001F, 0, name)\n"
         <<"  if handle == nil then return false end\n"
-        <<"  map = inspectorFfi.C.MapViewOfFile(handle, 0xF001F, 0, 0, 65536)\n"
+        <<"  map = inspectorFfi.C.MapViewOfFile(handle, 0xF001F, 0, 0, 65552)\n"
         <<"  if map == nil then inspectorFfi.C.CloseHandle(handle); return false end\n"
         <<"  inspectorFfi.C.CloseHandle(handle)\n"
         <<" else\n"
         <<"  local name = '/pcsx-redux-inspector-'..tostring(inspectorPid)\n"
         <<"  local fd = inspectorFfi.C.shm_open(name, 2, 0)\n"
         <<"  if fd < 0 then return false end\n"
-        <<"  map = inspectorFfi.C.mmap(nil, 65536, 3, 1, fd, 0)\n"
+        <<"  map = inspectorFfi.C.mmap(nil, 65552, 3, 1, fd, 0)\n"
         <<"  inspectorFfi.C.close(fd)\n"
         <<"  if map == inspectorFfi.cast('void*', -1) then return false end\n"
         <<" end\n"
         <<" inspectorMap = inspectorFfi.cast('uint8_t*', map)\n"
         <<" inspectorPayload = inspectorFfi.cast('char*', inspectorMap + 4)\n"
+        <<" inspectorWriteSequence = inspectorFfi.cast('uint32_t*', inspectorMap + 65536)\n"
+        <<" inspectorWriteIndex = inspectorWriteSequence + 1\n"
+        <<" inspectorWriteValue = inspectorWriteSequence + 2\n"
+        <<" inspectorWriteAck = inspectorWriteSequence + 3\n"
         <<" return true\n"
         <<"end\n"
         <<"local function sampleInspector()\n"
         <<" if not connectInspectorChannel() then return end\n"
+        <<" -- Apply one queued host write before publishing the next live snapshot.\n"
+        <<" local writeSeq = tonumber(inspectorWriteSequence[0])\n"
+        <<" local writeAck = tonumber(inspectorWriteAck[0])\n"
+        <<" if writeSeq ~= writeAck then\n"
+        <<"  local writeIndex = tonumber(inspectorWriteIndex[0])\n"
+        <<"  local writeValue = tonumber(inspectorWriteValue[0])\n"
+        <<"  if writeIndex == 37 or writeIndex == 38 or writeIndex == 39 or writeIndex == 40 or writeIndex == 41 or writeIndex == 42 or writeIndex == 119 then\n"
+        <<"   ffi.cast('uint32_t*', ram + ((globalBase + writeIndex * 4) % 0x200000))[0] = writeValue\n"
+        <<"  end\n"
+        <<"  inspectorWriteAck[0] = writeSeq\n"
+        <<" end\n"
         <<" local ok, payload = pcall(function()\n"
         <<"  local values = {}\n"
         <<"  local function global(index) return readU32(globalBase + index * 4) end\n"
@@ -2439,7 +2458,9 @@ if(!gameInspectorOpen_){
       static bool cameraTracking=false;
       static std::map<int,std::uint32_t> cameraBaseline;
       static std::map<int,bool> cameraChanged;
-      ImGui::TextWrapped("Live Crash 2 camera-related globals only. Values are shown raw in hexadecimal; no other globals or RAM addresses are monitored here.");
+      static std::map<int,std::uint32_t> cameraEditValues;
+      static std::string cameraWriteStatus;
+      ImGui::TextWrapped("Live Crash 2 camera globals. Edit a 32-bit hexadecimal value and apply it directly to emulated RAM; the current value updates from live reads.");
       if(ImGui::Button(cameraTracking?"Reset camera baseline":"Start camera monitoring")){
        cameraBaseline.clear();cameraChanged.clear();
        for(const auto& item:cameraGlobals){
@@ -2452,8 +2473,8 @@ if(!gameInspectorOpen_){
       }
       ImGui::SameLine();
       ImGui::TextDisabled(cameraTracking?"Changes highlighted since camera baseline":"Live values · baseline not set");
-      if(ImGui::BeginTable("CameraGlobalMonitor",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
-       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index");ImGui::TableSetupColumn("Current raw value");ImGui::TableHeadersRow();
+      if(ImGui::BeginTable("CameraGlobalMonitor",5,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index",ImGuiTableColumnFlags_WidthFixed,42.0f);ImGui::TableSetupColumn("Current value",ImGuiTableColumnFlags_WidthFixed,105.0f);ImGui::TableSetupColumn("New value (hex)");ImGui::TableSetupColumn("",ImGuiTableColumnFlags_WidthFixed,62.0f);ImGui::TableHeadersRow();
        for(const auto& item:cameraGlobals){
         const int index=item.first;
         const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
@@ -2473,9 +2494,22 @@ if(!gameInspectorOpen_){
         if(!haveValue)ImGui::TextDisabled("Waiting...");
         else if(cameraTracking&&cameraChanged[index])ImGui::TextColored(changedGlobalColor,"%08X  *",raw);
         else ImGui::Text("%08X",raw);
+        ImGui::TableSetColumnIndex(3);
+        auto editIt=cameraEditValues.find(index);
+        if(editIt==cameraEditValues.end())editIt=cameraEditValues.emplace(index,haveValue?raw:0U).first;
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::InputScalar("##camera-global-edit",ImGuiDataType_U32,&editIt->second,nullptr,nullptr,"%08X",ImGuiInputTextFlags_CharsHexadecimal);
+        ImGui::TableSetColumnIndex(4);
+        if(ImGui::SmallButton("Apply")){
+         if(!running)cameraWriteStatus="Start the emulator before writing camera globals.";
+         else if(!pcsxRedux_.writeInspectorGlobal(index,editIt->second))cameraWriteStatus="A previous camera write is still pending, or the write channel is unavailable.";
+         else cameraWriteStatus=std::string("Queued ")+item.second+" = "+[&](){char value[16]{};std::snprintf(value,sizeof(value),"%08X",editIt->second);return std::string(value);}();
+        }
        }
        ImGui::EndTable();
       }
+      if(!cameraWriteStatus.empty())ImGui::TextWrapped("%s",cameraWriteStatus.c_str());
+      ImGui::TextDisabled("Writes are restricted to globals 37–42 and 119. Values are raw 32-bit words; invalid or unknown meanings are not interpreted.");
       ImGui::EndTabItem();
      }
      if(ImGui::BeginTabItem("Globals")){
