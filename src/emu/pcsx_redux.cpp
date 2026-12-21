@@ -31,9 +31,17 @@ constexpr std::size_t kVramOffset = 4096U;
 constexpr std::size_t kVramBytes = 1024U * 512U * sizeof(std::uint16_t);
 constexpr std::size_t kSharedDisplayBytes = kVramOffset + kVramBytes;
 constexpr std::size_t kInspectorPayloadBytes = 65532U;
-constexpr std::size_t kInspectorMappingBytes = sizeof(std::uint32_t) + kInspectorPayloadBytes;
+constexpr std::size_t kInspectorCommandOffset = sizeof(std::uint32_t) + kInspectorPayloadBytes;
+constexpr std::size_t kInspectorMappingBytes = kInspectorCommandOffset + 4U * sizeof(std::uint32_t);
 
-struct InspectorSharedBlock { std::uint32_t sequence; char payload[kInspectorPayloadBytes]; };
+struct InspectorSharedBlock {
+    std::uint32_t sequence;
+    char payload[kInspectorPayloadBytes];
+    std::uint32_t writeSequence;
+    std::uint32_t writeGlobalIndex;
+    std::uint32_t writeGlobalValue;
+    std::uint32_t writeAckSequence;
+};
 static_assert(sizeof(InspectorSharedBlock) == kInspectorMappingBytes);
 
 struct SharedDisplayHeader {
@@ -474,6 +482,22 @@ void PcsxRedux::detachInspectorMapping() {
     inspectorMappedMemory_ = nullptr;
     inspectorMappedSize_ = 0;
     inspectorSequence_ = 0;
+}
+
+bool PcsxRedux::writeInspectorGlobal(int index, std::uint32_t value) {
+    if (!inspectorMappedMemory_) return false;
+    switch (index) {
+        case 37: case 38: case 39: case 40: case 41: case 42: case 119: break;
+        default: return false;
+    }
+    auto* block = static_cast<InspectorSharedBlock*>(inspectorMappedMemory_);
+    const std::uint32_t sequence = atomicLoad(block->writeSequence);
+    const std::uint32_t acknowledged = atomicLoad(block->writeAckSequence);
+    if (sequence != acknowledged) return false;
+    block->writeGlobalIndex = static_cast<std::uint32_t>(index);
+    block->writeGlobalValue = value;
+    atomicStore(block->writeSequence, sequence + 1U);
+    return true;
 }
 
 bool PcsxRedux::readInspectorData(std::string& payload) {
