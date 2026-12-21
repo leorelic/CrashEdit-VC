@@ -71,6 +71,50 @@ HDBG's generic global formatter uses:
 - `time`: raw value and raw / 30.0 seconds
 - `level`: character/index from raw >> 8
 
+### Camera-related globals: `CAMERAPROPS` observations (2026-12-21)
+
+The user is investigating the seven camera-related globals in the Play Game Inspector's **Camera Monitor**. The following are direct in-game observations reported by the user; they are not yet source-decoded or independently reproduced. Preserve the raw values and observed context without treating individual bits as confirmed semantic flags.
+
+| Raw `CAMERAPROPS` value | User-observed context |
+|---:|---|
+| `0x00000000` | At the start of a level. |
+| `0x00000800` | Entering the snowy field in Snow Go where footprints are expected. |
+| `0x00001800` | Both footprints and reflection effects are active. |
+| `0x00002800` | During the bonus round; returns to `0x00001800` after leaving it. |
+| `0x00000810` | During rain/snow weather. |
+| `0x00001810` | Footprints/reflection context with rain/snow weather active. |
+| `0x00200090` | A different level with fog/darkness and rain. The user's screenshot of the live Camera Monitor shows this exact raw value. |
+
+#### Bit-pattern arithmetic (not semantic decoding)
+
+The values can be decomposed arithmetically:
+
+- `0x1800 = 0x0800 + 0x1000`
+- `0x2800 = 0x2000 + 0x0800`
+- `0x0810 = 0x0800 + 0x0010`
+- `0x1810 = 0x0800 + 0x1000 + 0x0010`
+- `0x00200090 = 0x00200000 + 0x00000080 + 0x00000010`
+
+Earlier tentative interpretations were:
+- `0x0800`: possibly related to footprints.
+- `0x1000`: possibly related to reflections.
+- `0x2000`: possibly related to bonus-round state.
+- `0x0010`: possibly related to rain/snow weather.
+
+These are hypotheses based on correlations in the observed scenes, **not confirmed bit meanings**. The newly observed `0x00200090` shows that additional higher/lower bits occur in another environment. In particular, do not assume `0x00200000` means fog/darkness or `0x80` means rain: the screenshot only establishes that `0x00200090` was present in a level the user described as having fog/darkness and rain.
+
+#### Suggested controlled tests
+
+Use the Camera Monitor's live global editing to change one bit at a time while keeping the other bits unchanged, then record:
+- the original value and edited value;
+- the level/area and active environmental effects;
+- the immediate visual/gameplay result;
+- whether the game overwrites the edited value on the next update, transition, or state change.
+
+Start with reversible tests of `0x00200000`, `0x80`, and `0x10` in the level where `0x00200090` was observed. Do not assign semantic names to these bits until controlled tests or source evidence support them.
+
+**Evidence label:** user-reported, game-observed correlation. No individual `CAMERAPROPS` bit has been source-confirmed or conclusively game-verified yet.
+
 ### Unresolved globals
 
 The current Inspector samples indices 24, 25, 26 and 97 from the correct PAL/NTSC global bases using signed 32-bit reads, and formats the first three as 8.8 values. Despite matching HDBG's metadata, the user reports that Lives, Health, Fruit and Gems still do not update. Do not claim these are fixed. Next diagnostic step is to expose/compare the raw values read by CrashEdit-VC against the same indices in HDBG during the same gameplay session, then verify region selection and live address mapping. Do not change indices or offsets speculatively.
@@ -152,7 +196,7 @@ The Inspector now presents a condensed table with slot, page, state, RW, request
 ## Inspector UI
 
 - Inspector stays within the Play window, beside the game viewport.
-- Sections are separate subtabs: Overview, Globals, Player, Game Objects, Loaded Chunks.
+- Sections are separate subtabs: Overview, Global Monitor, Camera Monitor, Globals, Player, Game Objects, Loaded Chunks.
 - Dynamic values and object rows use wrapped text; chunk slots use a compact table.
 - Game time is converted from 30 ticks per second to `HH:MM:SS`.
 - Player Spawn is omitted.
