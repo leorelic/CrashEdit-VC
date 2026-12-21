@@ -2450,41 +2450,54 @@ if(!gameInspectorOpen_){
       }
       ImGui::EndTabItem();
     }
-     if(ImGui::BeginTabItem("RAM Monitoring")){
-      ImGui::TextWrapped("Monitor a manually selected range of PS1 RAM. Only these addresses are read; no background scanning is performed.");
-      ImGui::TextDisabled("Enter a 32-bit KSEG0 address in hexadecimal (without 0x). Values are live unsigned 32-bit words.");
-      if(ramAddressInput[0]=='\0')std::snprintf(ramAddressInput,sizeof(ramAddressInput),"%08X",editorPreferences.palRegion?0x8006D068U:0x8006CDC8U);
-      ImGui::SetNextItemWidth(150.0f);ImGui::InputText("Start address",ramAddressInput,sizeof(ramAddressInput),ImGuiInputTextFlags_CharsHexadecimal);
-      ImGui::SameLine();static const char* rangeLabels[]={"1 address","10 addresses","100 addresses"};
-      ImGui::SetNextItemWidth(125.0f);ImGui::Combo("Range",&ramRangeChoice,rangeLabels,3);
-      const int selectedCount=ramRangeChoice==0?1:(ramRangeChoice==1?10:100);
-      auto parseRamAddress=[&](std::uint32_t& address){char* end=nullptr;const unsigned long parsed=std::strtoul(ramAddressInput,&end,16);if(end==ramAddressInput||*end!='\0'||parsed<0x80000000UL||parsed>0x801FFFFCUL||(parsed&3UL)!=0)return false;address=static_cast<std::uint32_t>(parsed);return address+static_cast<std::uint32_t>(selectedCount-1)*4U<=0x801FFFFCU;};
-      auto watchRamRange=[&](std::uint32_t address,int count){activeRamAddress=address;ramRangeChoice=count==1?0:(count==10?1:2);std::snprintf(ramAddressInput,sizeof(ramAddressInput),"%08X",address);char text[16]{};std::snprintf(text,sizeof(text),"%08X",address);sendPcsxCommand("ramwatch="+std::string(text)+","+std::to_string(count));};
-      std::uint32_t requestedAddress=0;const bool validAddress=parseRamAddress(requestedAddress);
-      if(ImGui::Button("Watch range")){if(validAddress)watchRamRange(requestedAddress,selectedCount);else pcsxStatus_="Invalid RAM watch range. Use an aligned address within 0x80000000–0x801FFFFC.";}
-      ImGui::SameLine();
-      if(ImGui::Button("Previous range")){const std::uint32_t current=validAddress?requestedAddress:(activeRamAddress?activeRamAddress:0x80000000U);const std::uint32_t step=static_cast<std::uint32_t>(selectedCount)*4U;const std::uint32_t prev=current>=0x80000000U+step?current-step:0x80000000U;const std::uint32_t maxStart=0x801FFFFCU-static_cast<std::uint32_t>(selectedCount-1)*4U;watchRamRange(std::min(prev,maxStart),selectedCount);}
-      ImGui::SameLine();
-      if(ImGui::Button("Next range")){const std::uint32_t current=validAddress?requestedAddress:(activeRamAddress?activeRamAddress:0x80000000U);const std::uint32_t step=static_cast<std::uint32_t>(selectedCount)*4U;const std::uint32_t maxStart=0x801FFFFCU-static_cast<std::uint32_t>(selectedCount-1)*4U;watchRamRange(current>maxStart-step?maxStart:current+step,selectedCount);}
-      const auto watchedAddressIt=pcsxInspectorValues_.find("ramwatch_address"),watchedCountIt=pcsxInspectorValues_.find("ramwatch_count");
-      if(watchedAddressIt!=pcsxInspectorValues_.end()&&watchedCountIt!=pcsxInspectorValues_.end()){
-       const auto address=static_cast<std::uint32_t>(std::strtoul(watchedAddressIt->second.c_str(),nullptr,10));const int count=std::atoi(watchedCountIt->second.c_str());
-       ImGui::Text("Live range: 0x%08X · %d address(es)",address,count);
-       if(ImGui::BeginTable("RamWatchValues",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_ScrollY,ImVec2(0,ImGui::GetContentRegionAvail().y*0.58f))){
-        ImGui::TableSetupColumn("Address");ImGui::TableSetupColumn("Current value");ImGui::TableSetupColumn("Action");ImGui::TableHeadersRow();
-        for(int index=0;index<count&&index<100;++index){const std::uint32_t at=address+static_cast<std::uint32_t>(index)*4U;const auto valueIt=pcsxInspectorValues_.find("ramwatch_value"+std::to_string(index));ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("0x%08X",at);ImGui::TableSetColumnIndex(1);std::uint32_t value=0;bool have=false;if(valueIt!=pcsxInspectorValues_.end()){value=static_cast<std::uint32_t>(std::strtoul(valueIt->second.c_str(),nullptr,10));have=true;ImGui::Text("%08X",value);}else ImGui::TextDisabled("Waiting...");ImGui::TableSetColumnIndex(2);const auto marked=interestingRamAddresses.find(at);ImGui::PushID(static_cast<int>(at));if(have){if(marked==interestingRamAddresses.end()){if(ImGui::SmallButton("Mark interesting"))interestingRamAddresses[at]=value;}else if(ImGui::SmallButton("Update mark"))interestingRamAddresses[at]=value;}else ImGui::TextDisabled("—");ImGui::PopID();}
-        ImGui::EndTable();
+     if(ImGui::BeginTabItem("Camera Monitor")){
+      static constexpr std::array<std::pair<int,const char*>,7> cameraGlobals{{
+       {37,"CAMTRANSX"},{38,"CAMTRANSY"},{39,"CAMTRANSZ"},
+       {40,"CAMROTX"},{41,"CAMROTY"},{42,"CAMROTZ"},{119,"CAMERAPROPS"}
+      }};
+      static bool cameraTracking=false;
+      static std::map<int,std::uint32_t> cameraBaseline;
+      static std::map<int,bool> cameraChanged;
+      ImGui::TextWrapped("Live Crash 2 camera-related globals only. Values are shown raw in hexadecimal; no other globals or RAM addresses are monitored here.");
+      if(ImGui::Button(cameraTracking?"Reset camera baseline":"Start camera monitoring")){
+       cameraBaseline.clear();cameraChanged.clear();
+       for(const auto& item:cameraGlobals){
+        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(item.first));
+        if(valueIt==pcsxInspectorValues_.end())continue;
+        char* parsed=nullptr;const auto value=std::strtoull(valueIt->second.c_str(),&parsed,10);
+        if(parsed!=valueIt->second.c_str())cameraBaseline[item.first]=static_cast<std::uint32_t>(value);
        }
-      }else ImGui::TextDisabled("Waiting for the first live RAM watch response.");
-      ImGui::Separator();ImGui::Text("Marked addresses: %zu",interestingRamAddresses.size());
-      if(ImGui::BeginTable("InterestingRamAddresses",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_ScrollY,ImVec2(0,ImGui::GetContentRegionAvail().y))){
-       ImGui::TableSetupColumn("Address");ImGui::TableSetupColumn("Value when marked");ImGui::TableSetupColumn("Actions");ImGui::TableHeadersRow();
-       for(auto it=interestingRamAddresses.begin();it!=interestingRamAddresses.end();){const auto current=it++;ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("0x%08X",current->first);ImGui::TableSetColumnIndex(1);ImGui::Text("%08X",current->second);ImGui::TableSetColumnIndex(2);ImGui::PushID(static_cast<int>(current->first));if(ImGui::SmallButton("Watch"))watchRamRange(current->first,1);ImGui::SameLine();if(ImGui::SmallButton("Remove"))interestingRamAddresses.erase(current);ImGui::PopID();}
+       cameraTracking=true;
+      }
+      ImGui::SameLine();
+      ImGui::TextDisabled(cameraTracking?"Changes highlighted since camera baseline":"Live values · baseline not set");
+      if(ImGui::BeginTable("CameraGlobalMonitor",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index");ImGui::TableSetupColumn("Current raw value");ImGui::TableHeadersRow();
+       for(const auto& item:cameraGlobals){
+        const int index=item.first;
+        const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
+        bool haveValue=false;std::uint32_t raw=0;
+        if(valueIt!=pcsxInspectorValues_.end()){
+         char* parsed=nullptr;const auto value=std::strtoull(valueIt->second.c_str(),&parsed,10);
+         if(parsed!=valueIt->second.c_str()){raw=static_cast<std::uint32_t>(value);haveValue=true;}
+        }
+        if(cameraTracking&&haveValue){
+         const auto baselineIt=cameraBaseline.find(index);
+         if(baselineIt==cameraBaseline.end())cameraBaseline[index]=raw;
+         else if(baselineIt->second!=raw)cameraChanged[index]=true;
+        }
+        ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::TextUnformatted(item.second);
+        ImGui::TableSetColumnIndex(1);ImGui::Text("%d",index);
+        ImGui::TableSetColumnIndex(2);
+        if(!haveValue)ImGui::TextDisabled("Waiting...");
+        else if(cameraTracking&&cameraChanged[index])ImGui::TextColored(changedGlobalColor,"%08X  *",raw);
+        else ImGui::Text("%08X",raw);
+       }
        ImGui::EndTable();
       }
       ImGui::EndTabItem();
      }
-if(ImGui::BeginTabItem("Globals")){
+     if(ImGui::BeginTabItem("Globals")){
       static constexpr char levelCharset[]="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
       if(ImGui::CollapsingHeader("Changed Globals",ImGuiTreeNodeFlags_DefaultOpen)){
        std::vector<int> changedOrder;
