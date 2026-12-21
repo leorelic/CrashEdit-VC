@@ -2000,6 +2000,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" end\n"
         <<" local ok, payload = pcall(function()\n"
         <<"  local values = {}\n"
+        <<"  values[#values+1] = 'ramHostBase='..string.format('%p', ffi.cast('void*', ram))\n"
         <<"  local function global(index) return readU32(globalBase + index * 4) end\n"
         <<"  local function globalSigned(index) return readS32(globalBase + index * 4) end\n"
         <<"  local globalCount = globalBase == 0x8006CE08 and 152 or 150\n"
@@ -2499,8 +2500,10 @@ if(!gameInspectorOpen_){
       }
       ImGui::SameLine();
       ImGui::TextDisabled(cameraTracking?"Changes highlighted since camera baseline":"Live values · baseline not set");
+      static bool showHxdAddresses=false;
+      ImGui::Checkbox("Show HxD process addresses",&showHxdAddresses);
       if(ImGui::BeginTable("CameraGlobalMonitor",7,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
-       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index",ImGuiTableColumnFlags_WidthFixed,42.0f);ImGui::TableSetupColumn("PS1 RAM address",ImGuiTableColumnFlags_WidthFixed,125.0f);ImGui::TableSetupColumn("Current value",ImGuiTableColumnFlags_WidthFixed,105.0f);ImGui::TableSetupColumn("New value (hex)");ImGui::TableSetupColumn("",ImGuiTableColumnFlags_WidthFixed,62.0f);ImGui::TableSetupColumn("Hold",ImGuiTableColumnFlags_WidthFixed,48.0f);ImGui::TableHeadersRow();
+       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index",ImGuiTableColumnFlags_WidthFixed,42.0f);ImGui::TableSetupColumn(showHxdAddresses?"HxD process address":"PS1 RAM address",ImGuiTableColumnFlags_WidthFixed,150.0f);ImGui::TableSetupColumn("Current value",ImGuiTableColumnFlags_WidthFixed,105.0f);ImGui::TableSetupColumn("New value (hex)");ImGui::TableSetupColumn("",ImGuiTableColumnFlags_WidthFixed,62.0f);ImGui::TableSetupColumn("Hold",ImGuiTableColumnFlags_WidthFixed,48.0f);ImGui::TableHeadersRow();
        for(const auto& item:cameraGlobals){
         const int index=item.first;
         const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
@@ -2518,7 +2521,12 @@ if(!gameInspectorOpen_){
         ImGui::TableSetColumnIndex(1);ImGui::Text("%d",index);
         ImGui::TableSetColumnIndex(2);
         const std::uint32_t globalBaseOffset=editorPreferences.palRegion?0x0006CE08U:0x0006CB70U;
-        ImGui::Text("%08X",globalBaseOffset+static_cast<std::uint32_t>(index)*4U);
+        const std::uint32_t ps1Address=globalBaseOffset+static_cast<std::uint32_t>(index)*4U;
+        if(showHxdAddresses){
+         const auto hostIt=pcsxInspectorValues_.find("ramHostBase");
+         if(hostIt==pcsxInspectorValues_.end())ImGui::TextDisabled("Waiting for RAM pointer...");
+         else{try{const auto hostBase=std::stoull(hostIt->second,nullptr,16);ImGui::Text("%llX",static_cast<unsigned long long>(hostBase+ps1Address));}catch(...){ImGui::TextDisabled("Unavailable");}}
+        }else ImGui::Text("%08X",ps1Address);
         ImGui::TableSetColumnIndex(3);
         if(!haveValue)ImGui::TextDisabled("Waiting...");
         else if(cameraTracking&&cameraChanged[index])ImGui::TextColored(changedGlobalColor,"%08X  *",raw);
