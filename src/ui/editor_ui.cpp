@@ -2049,7 +2049,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   end\n"
         <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
-         <<"  return table.concat(values, '\n')..'\n'
+         <<"  return table.concat(values, '\\n')..'\\n'\n"
         <<" end)\n"
         <<" if not ok then printError('[CrashEdit-VC] Inspector read failed: '..tostring(payload)); return end\n"
         <<" if #payload >= 65532 then printError('[CrashEdit-VC] Inspector payload exceeded shared-memory capacity'); return end\n"
