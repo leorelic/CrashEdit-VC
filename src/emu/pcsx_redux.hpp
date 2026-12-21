@@ -42,6 +42,7 @@ public:
     bool readInspectorData(std::string& payload);
     // Queue a raw 32-bit write to one of the monitored Crash 2 camera globals.
     bool writeInspectorGlobal(int index, std::uint32_t value);
+    bool setInspectorGlobalHold(int index, bool enabled, std::uint32_t value);
 
 private:
     bool attachDisplay();
