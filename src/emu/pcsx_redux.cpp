@@ -32,7 +32,8 @@ constexpr std::size_t kVramBytes = 1024U * 512U * sizeof(std::uint16_t);
 constexpr std::size_t kSharedDisplayBytes = kVramOffset + kVramBytes;
 constexpr std::size_t kInspectorPayloadBytes = 65532U;
 constexpr std::size_t kInspectorCommandOffset = sizeof(std::uint32_t) + kInspectorPayloadBytes;
-constexpr std::size_t kInspectorMappingBytes = kInspectorCommandOffset + 4U * sizeof(std::uint32_t);
+constexpr std::size_t kInspectorHoldOffset = kInspectorCommandOffset + 4U * sizeof(std::uint32_t);
+constexpr std::size_t kInspectorMappingBytes = kInspectorHoldOffset + 8U * sizeof(std::uint32_t);
 
 struct InspectorSharedBlock {
     std::uint32_t sequence;
@@ -41,6 +42,8 @@ struct InspectorSharedBlock {
     std::uint32_t writeGlobalIndex;
     std::uint32_t writeGlobalValue;
     std::uint32_t writeAckSequence;
+    std::uint32_t cameraHoldMask;
+    std::uint32_t cameraHoldValues[7];
 };
 static_assert(sizeof(InspectorSharedBlock) == kInspectorMappingBytes);
 
@@ -497,6 +500,23 @@ bool PcsxRedux::writeInspectorGlobal(int index, std::uint32_t value) {
     block->writeGlobalIndex = static_cast<std::uint32_t>(index);
     block->writeGlobalValue = value;
     atomicStore(block->writeSequence, sequence + 1U);
+    return true;
+}
+
+bool PcsxRedux::setInspectorGlobalHold(int index, bool enabled, std::uint32_t value) {
+    if (!inspectorMappedMemory_) return false;
+    int slot = -1;
+    switch (index) {
+        case 37: slot = 0; break; case 38: slot = 1; break; case 39: slot = 2; break;
+        case 40: slot = 3; break; case 41: slot = 4; break; case 42: slot = 5; break;
+        case 119: slot = 6; break;
+        default: return false;
+    }
+    auto* block = static_cast<InspectorSharedBlock*>(inspectorMappedMemory_);
+    atomicStore(block->cameraHoldValues[slot], value);
+    const std::uint32_t bit = 1U << static_cast<unsigned>(slot);
+    const std::uint32_t mask = atomicLoad(block->cameraHoldMask);
+    atomicStore(block->cameraHoldMask, enabled ? (mask | bit) : (mask & ~bit));
     return true;
 }
 
