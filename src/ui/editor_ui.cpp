@@ -1925,6 +1925,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"local function readU16(address) return tonumber(ffi.cast('uint16_t*', ram + (address % 0x200000))[0]) end\n"
         <<"local function readS16(address) return tonumber(ffi.cast('int16_t*', ram + (address % 0x200000))[0]) end\n"
         <<"local globalBase = "<<(editorPreferences.palRegion?"0x8006CE08":"0x8006CB70")<<"\n"
+        <<"<<"local cameraWriteEvents = {}\nlocal cameraWriteBreakpoints = {}\nlocal cameraWriteIndices = {37, 38, 39, 40, 41, 42, 119}\nfor _, index in ipairs(cameraWriteIndices) do\n local target = globalBase + index * 4\n local bp = PCSX.addBreakpoint(target, 'Write', 4, 'CrashEdit Camera Write Watch', function(address, width, cause)\n  local pc = tonumber(PCSX.getRegisters().pc)\n  local instruction = readU32(pc)\n  local oldValue = readU32(target)\n  cameraWriteEvents[#cameraWriteEvents + 1] = string.format('%d,%08X,%08X,%08X,%d', index, pc, instruction, oldValue, width)\n  if #cameraWriteEvents > 32 then table.remove(cameraWriteEvents, 1) end\n  return true\n end, 'CrashEdit Camera Global ' .. tostring(index))\n cameraWriteBreakpoints[#cameraWriteBreakpoints + 1] = bp\nend\n"
         <<"local pageSystem = "<<(editorPreferences.palRegion?"0x80067820":"0x80067588")<<"\n"
         <<"local playerPointerAddress = "<<(editorPreferences.palRegion?"0x8006CDA8":"0x8006CB10")<<"\n"
         <<"local objectLists = "<<(editorPreferences.palRegion?"0x8006CDB0":"0x8006CB18")<<"\n"
@@ -2001,6 +2002,7 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" end\n"
         <<" local ok, payload = pcall(function()\n"
         <<"  local values = {}\n"
+        <<"  <<"  for eventIndex, event in ipairs(cameraWriteEvents) do values[#values+1] = 'writewatch'..eventIndex..'='..event end\n  values[#values+1] = 'writewatch_count='..#cameraWriteEvents\n"
         <<"  values[#values+1] = 'ramHostBase='..string.format('%X', tonumber(ffi.cast('uint64_t', ram)))\n"
         <<"  local function global(index) return readU32(globalBase + index * 4) end\n"
         <<"  local function globalSigned(index) return readS32(globalBase + index * 4) end\n"
@@ -2563,6 +2565,22 @@ if(!gameInspectorOpen_){
        ImGui::EndTable();
       }
       if(!cameraWriteStatus.empty())ImGui::TextWrapped("%s",cameraWriteStatus.c_str());
+      ImGui::Separator();
+      ImGui::TextUnformatted("Recent RAM writes (captured before the MIPS store executes)");
+      const auto watchCountIt=pcsxInspectorValues_.find("writewatch_count");
+      const int watchCount=watchCountIt==pcsxInspectorValues_.end()?0:std::clamp(std::atoi(watchCountIt->second.c_str()),0,32);
+      if(watchCount==0)ImGui::TextDisabled(running?"Waiting for writes to camera globals...":"Start the emulator to watch camera writes.");
+      else if(ImGui::BeginTable("CameraWriteWatch",5,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("MIPS PC");ImGui::TableSetupColumn("Instruction");ImGui::TableSetupColumn("Old value");ImGui::TableSetupColumn("Width");ImGui::TableHeadersRow();
+       for(int eventIndex=1;eventIndex<=watchCount;++eventIndex){
+        const auto eventIt=pcsxInspectorValues_.find("writewatch"+std::to_string(eventIndex));if(eventIt==pcsxInspectorValues_.end())continue;
+        std::stringstream event(eventIt->second);std::string fields[5];for(auto& field:fields)std::getline(event,field,',');
+        int globalIndex=std::atoi(fields[0].c_str());const char* globalName="Unknown";for(const auto& item:cameraGlobals)if(item.first==globalIndex){globalName=item.second;break;}
+        ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::Text("%s (%d)",globalName,globalIndex);
+        for(int column=1;column<5;++column){ImGui::TableSetColumnIndex(column);ImGui::TextUnformatted(fields[column].c_str());}
+       }
+       ImGui::EndTable();
+      }
       ImGui::TextDisabled("Writes are restricted to globals 37–42 and 119. Hold is applied by the emulator frame callback; disable it to release the global. Values are raw 32-bit words.");
       ImGui::EndTabItem();
      }
