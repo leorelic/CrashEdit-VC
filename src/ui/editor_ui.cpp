@@ -2499,8 +2499,8 @@ if(!gameInspectorOpen_){
       }
       ImGui::SameLine();
       ImGui::TextDisabled(cameraTracking?"Changes highlighted since camera baseline":"Live values · baseline not set");
-      if(ImGui::BeginTable("CameraGlobalMonitor",6,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
-       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index",ImGuiTableColumnFlags_WidthFixed,42.0f);ImGui::TableSetupColumn("Current value",ImGuiTableColumnFlags_WidthFixed,105.0f);ImGui::TableSetupColumn("New value (hex)");ImGui::TableSetupColumn("",ImGuiTableColumnFlags_WidthFixed,62.0f);ImGui::TableSetupColumn("Hold",ImGuiTableColumnFlags_WidthFixed,48.0f);ImGui::TableHeadersRow();
+      if(ImGui::BeginTable("CameraGlobalMonitor",7,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index",ImGuiTableColumnFlags_WidthFixed,42.0f);ImGui::TableSetupColumn("PS1 RAM address",ImGuiTableColumnFlags_WidthFixed,125.0f);ImGui::TableSetupColumn("Current value",ImGuiTableColumnFlags_WidthFixed,105.0f);ImGui::TableSetupColumn("New value (hex)");ImGui::TableSetupColumn("",ImGuiTableColumnFlags_WidthFixed,62.0f);ImGui::TableSetupColumn("Hold",ImGuiTableColumnFlags_WidthFixed,48.0f);ImGui::TableHeadersRow();
        for(const auto& item:cameraGlobals){
         const int index=item.first;
         const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
@@ -2517,22 +2517,25 @@ if(!gameInspectorOpen_){
         ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ImGui::TextUnformatted(item.second);
         ImGui::TableSetColumnIndex(1);ImGui::Text("%d",index);
         ImGui::TableSetColumnIndex(2);
+        const std::uint32_t globalBaseOffset=editorPreferences.palRegion?0x0006CE08U:0x0006CB70U;
+        ImGui::Text("%08X",globalBaseOffset+static_cast<std::uint32_t>(index)*4U);
+        ImGui::TableSetColumnIndex(3);
         if(!haveValue)ImGui::TextDisabled("Waiting...");
         else if(cameraTracking&&cameraChanged[index])ImGui::TextColored(changedGlobalColor,"%08X  *",raw);
         else ImGui::Text("%08X",raw);
         ImGui::PushID(index);
-        ImGui::TableSetColumnIndex(3);
+        ImGui::TableSetColumnIndex(4);
         auto editIt=cameraEditValues.find(index);
         if(editIt==cameraEditValues.end())editIt=cameraEditValues.emplace(index,haveValue?raw:0U).first;
         ImGui::SetNextItemWidth(-FLT_MIN);
         ImGui::InputScalar("##camera-global-edit",ImGuiDataType_U32,&editIt->second,nullptr,nullptr,"%08X",ImGuiInputTextFlags_CharsHexadecimal);
-        ImGui::TableSetColumnIndex(4);
+        ImGui::TableSetColumnIndex(5);
         if(ImGui::SmallButton("Apply")){
          if(!running)cameraWriteStatus="Start the emulator before writing camera globals.";
          else if(!pcsxRedux_.writeInspectorGlobal(index,editIt->second))cameraWriteStatus="A previous camera write is still pending, or the write channel is unavailable.";
          else cameraWriteStatus=std::string("Queued ")+item.second+" = "+[&](){char value[16]{};std::snprintf(value,sizeof(value),"%08X",editIt->second);return std::string(value);}();
         }
-        ImGui::TableSetColumnIndex(5);
+        ImGui::TableSetColumnIndex(6);
         auto holdIt=cameraHoldValues.find(index);
         if(holdIt==cameraHoldValues.end())holdIt=cameraHoldValues.emplace(index,false).first;
         const bool holdChanged=ImGui::Checkbox("##camera-global-hold",&holdIt->second);
