@@ -1889,8 +1889,6 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" spuSettings.Mute = level <= 0.0001\n"
         <<" return true\n"
         <<"end\n"
-        <<"local ramWatchAddress = "<<(editorPreferences.palRegion?"0x8006D068":"0x8006CDC8")<<"\n"
-        <<"local ramWatchCount = 1\n"
         <<"local function pollControl()\n"
         <<" local file = io.open(controlPath, 'r')\n"
         <<" if file then\n"
@@ -1904,14 +1902,6 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"     local value = tonumber(command:sub(8)); assert(value, 'Invalid volume value')\n"
         <<"     assert(setVolume(value), 'PCSX SPU volume setting could not be updated')\n"
         <<"     print('[CrashEdit-VC] Applied PCSX SPU volume: '..tostring(spuSettings.Volume)..', muted='..tostring(spuSettings.Mute))\n"
-        <<"    elseif command:match('^ramwatch=') then\n"
-        <<"     local addressText, countText = command:match('^ramwatch=([%x]+),(%d+)$')\n"
-        <<"     local address, count = tonumber(addressText, 16), tonumber(countText)\n"
-        <<"     assert(address and count and count >= 1 and count <= 100, 'Invalid RAM watch range')\n"
-        <<"     assert(address >= 0x80000000 and address <= 0x801FFFFC and address % 4 == 0, 'RAM watch address must be an aligned PS1 KSEG0 address')\n"
-        <<"     assert(address + (count - 1) * 4 <= 0x801FFFFC, 'RAM watch range exceeds PS1 main RAM')\n"
-        <<"     ramWatchAddress, ramWatchCount = address, count\n"
-        <<"     print(string.format('[CrashEdit-VC] Watching %d RAM address(es) from 0x%08X', count, address))\n"
         <<"    else error('Unknown control command: '..tostring(command)) end\n"
         <<"   end)\n"
         <<"   local ackTempPath = ackPath .. '.tmp'\n"
@@ -2059,11 +2049,6 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   end\n"
         <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
-        <<"  -- Read only the explicitly selected manual watch range; never scan RAM in the background.\n"
-        <<"  values[#values+1] = 'ramwatch_address='..ramWatchAddress\n"
-        <<"  values[#values+1] = 'ramwatch_count='..ramWatchCount\n"
-        <<"  for index = 0, ramWatchCount - 1 do\n"
-        <<"   values[#values+1] = 'ramwatch_value'..index..'='..readU32(ramWatchAddress + index * 4)\n"
         <<"  end\n"        <<"  return table.concat(values, '\\n')..'\\n'\n"
         <<" end)\n"
         <<" if not ok then printError('[CrashEdit-VC] Inspector RAM read failed: '..tostring(payload)); return end\n"
@@ -2356,13 +2341,9 @@ if(!gameInspectorOpen_){
   static std::map<int,bool> globalChanged;
   static bool globalTracking=false;
   static bool previousInspectorRunning=false;
-  static std::map<std::uint32_t,std::uint32_t> interestingRamAddresses;
-  static char ramAddressInput[16]="";
-  static int ramRangeChoice=0;
-  static std::uint32_t activeRamAddress=0;
   const int monitoredGlobalCount=editorPreferences.palRegion?152:150;
   const ImVec4 changedGlobalColor(0.20f,0.95f,0.35f,1.0f);
-  if(!running&&previousInspectorRunning){globalBaseline.clear();globalChanged.clear();globalTracking=false;activeRamAddress=0;}
+  if(!running&&previousInspectorRunning){globalBaseline.clear();globalChanged.clear();globalTracking=false;}
   previousInspectorRunning=running;
   if(!running)ImGui::TextWrapped("Start a Play session to inspect live game data.");
   else if(pcsxInspectorValues_.empty())ImGui::TextWrapped("Waiting for live PCSX-Redux RAM data...");
