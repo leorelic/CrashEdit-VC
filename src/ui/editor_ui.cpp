@@ -2494,6 +2494,7 @@ if(!gameInspectorOpen_){
         if(!haveValue)ImGui::TextDisabled("Waiting...");
         else if(cameraTracking&&cameraChanged[index])ImGui::TextColored(changedGlobalColor,"%08X  *",raw);
         else ImGui::Text("%08X",raw);
+        ImGui::PushID(index);
         ImGui::TableSetColumnIndex(3);
         auto editIt=cameraEditValues.find(index);
         if(editIt==cameraEditValues.end())editIt=cameraEditValues.emplace(index,haveValue?raw:0U).first;
@@ -2505,6 +2506,7 @@ if(!gameInspectorOpen_){
          else if(!pcsxRedux_.writeInspectorGlobal(index,editIt->second))cameraWriteStatus="A previous camera write is still pending, or the write channel is unavailable.";
          else cameraWriteStatus=std::string("Queued ")+item.second+" = "+[&](){char value[16]{};std::snprintf(value,sizeof(value),"%08X",editIt->second);return std::string(value);}();
         }
+        ImGui::PopID();
        }
        ImGui::EndTable();
       }
