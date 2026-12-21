@@ -40,6 +40,8 @@ public:
     void setHostInputEnabled(bool enabled);
     // Reads the latest live, in-memory Inspector payload published by the emulator Lua runtime.
     bool readInspectorData(std::string& payload);
+    // Queue a raw 32-bit write to one of the monitored Crash 2 camera globals.
+    bool writeInspectorGlobal(int index, std::uint32_t value);
 
 private:
     bool attachDisplay();
