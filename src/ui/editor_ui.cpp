@@ -2459,8 +2459,9 @@ if(!gameInspectorOpen_){
       static std::map<int,std::uint32_t> cameraBaseline;
       static std::map<int,bool> cameraChanged;
       static std::map<int,std::uint32_t> cameraEditValues;
+      static std::map<int,bool> cameraHoldValues;
       static std::string cameraWriteStatus;
-      ImGui::TextWrapped("Live Crash 2 camera globals. Edit a 32-bit hexadecimal value and apply it directly to emulated RAM; the current value updates from live reads.");
+      ImGui::TextWrapped("Live Crash 2 camera globals. Edit a 32-bit hexadecimal value and apply it directly to emulated RAM. Enable Hold to keep reapplying that value whenever the game overwrites it.");
       if(ImGui::Button(cameraTracking?"Reset camera baseline":"Start camera monitoring")){
        cameraBaseline.clear();cameraChanged.clear();
        for(const auto& item:cameraGlobals){
@@ -2473,8 +2474,8 @@ if(!gameInspectorOpen_){
       }
       ImGui::SameLine();
       ImGui::TextDisabled(cameraTracking?"Changes highlighted since camera baseline":"Live values · baseline not set");
-      if(ImGui::BeginTable("CameraGlobalMonitor",5,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
-       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index",ImGuiTableColumnFlags_WidthFixed,42.0f);ImGui::TableSetupColumn("Current value",ImGuiTableColumnFlags_WidthFixed,105.0f);ImGui::TableSetupColumn("New value (hex)");ImGui::TableSetupColumn("",ImGuiTableColumnFlags_WidthFixed,62.0f);ImGui::TableHeadersRow();
+      if(ImGui::BeginTable("CameraGlobalMonitor",6,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp)){
+       ImGui::TableSetupColumn("Global");ImGui::TableSetupColumn("Index",ImGuiTableColumnFlags_WidthFixed,42.0f);ImGui::TableSetupColumn("Current value",ImGuiTableColumnFlags_WidthFixed,105.0f);ImGui::TableSetupColumn("New value (hex)");ImGui::TableSetupColumn("",ImGuiTableColumnFlags_WidthFixed,62.0f);ImGui::TableSetupColumn("Hold",ImGuiTableColumnFlags_WidthFixed,48.0f);ImGui::TableHeadersRow();
        for(const auto& item:cameraGlobals){
         const int index=item.first;
         const auto valueIt=pcsxInspectorValues_.find("global"+std::to_string(index));
@@ -2506,12 +2507,21 @@ if(!gameInspectorOpen_){
          else if(!pcsxRedux_.writeInspectorGlobal(index,editIt->second))cameraWriteStatus="A previous camera write is still pending, or the write channel is unavailable.";
          else cameraWriteStatus=std::string("Queued ")+item.second+" = "+[&](){char value[16]{};std::snprintf(value,sizeof(value),"%08X",editIt->second);return std::string(value);}();
         }
+        ImGui::TableSetColumnIndex(5);
+        auto holdIt=cameraHoldValues.find(index);
+        if(holdIt==cameraHoldValues.end())holdIt=cameraHoldValues.emplace(index,false).first;
+        ImGui::Checkbox("##camera-global-hold",&holdIt->second);
+        if(holdIt->second&&running&&haveValue&&raw!=editIt->second){
+         if(pcsxRedux_.writeInspectorGlobal(index,editIt->second)){
+          cameraWriteStatus=std::string("Holding ")+item.second+" = "+[&](){char value[16]{};std::snprintf(value,sizeof(value),"%08X",editIt->second);return std::string(value);}();
+         }
+        }
         ImGui::PopID();
        }
        ImGui::EndTable();
       }
       if(!cameraWriteStatus.empty())ImGui::TextWrapped("%s",cameraWriteStatus.c_str());
-      ImGui::TextDisabled("Writes are restricted to globals 37–42 and 119. Values are raw 32-bit words; invalid or unknown meanings are not interpreted.");
+      ImGui::TextDisabled("Writes are restricted to globals 37–42 and 119. Hold repeatedly reapplies the selected value while enabled; disable it to let the game update the global normally. Values are raw 32-bit words.");
       ImGui::EndTabItem();
      }
      if(ImGui::BeginTabItem("Globals")){
