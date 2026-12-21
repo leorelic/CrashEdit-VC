@@ -1944,6 +1944,8 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"local inspectorWriteIndex = nil\n"
         <<"local inspectorWriteValue = nil\n"
         <<"local inspectorWriteAck = nil\n"
+        <<"local inspectorCameraHoldMask = nil\n"
+        <<"local inspectorCameraHoldValues = nil\n"
         <<"if ffi.os == 'Windows' then\n"
         <<" inspectorFfi.cdef[[unsigned long __stdcall GetCurrentProcessId(void); void* __stdcall OpenFileMappingA(unsigned long, int, const char*); void* __stdcall MapViewOfFile(void*, unsigned long, unsigned long, unsigned long, unsigned long long); int __stdcall CloseHandle(void*);]]\n"
         <<" inspectorPid = tonumber(inspectorFfi.C.GetCurrentProcessId())\n"
@@ -1958,14 +1960,14 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"  local name = 'pcsx-redux-inspector-'..tostring(inspectorPid)\n"
         <<"  local handle = inspectorFfi.C.OpenFileMappingA(0xF001F, 0, name)\n"
         <<"  if handle == nil then return false end\n"
-        <<"  map = inspectorFfi.C.MapViewOfFile(handle, 0xF001F, 0, 0, 65552)\n"
+        <<"  map = inspectorFfi.C.MapViewOfFile(handle, 0xF001F, 0, 0, 65584)\n"
         <<"  if map == nil then inspectorFfi.C.CloseHandle(handle); return false end\n"
         <<"  inspectorFfi.C.CloseHandle(handle)\n"
         <<" else\n"
         <<"  local name = '/pcsx-redux-inspector-'..tostring(inspectorPid)\n"
         <<"  local fd = inspectorFfi.C.shm_open(name, 2, 0)\n"
         <<"  if fd < 0 then return false end\n"
-        <<"  map = inspectorFfi.C.mmap(nil, 65552, 3, 1, fd, 0)\n"
+        <<"  map = inspectorFfi.C.mmap(nil, 65584, 3, 1, fd, 0)\n"
         <<"  inspectorFfi.C.close(fd)\n"
         <<"  if map == inspectorFfi.cast('void*', -1) then return false end\n"
         <<" end\n"
@@ -1975,6 +1977,8 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<" inspectorWriteIndex = inspectorWriteSequence + 1\n"
         <<" inspectorWriteValue = inspectorWriteSequence + 2\n"
         <<" inspectorWriteAck = inspectorWriteSequence + 3\n"
+        <<" inspectorCameraHoldMask = ffi.cast('uint32_t*', inspectorMap + 65552)\n"
+        <<" inspectorCameraHoldValues = inspectorCameraHoldMask + 1\n"
         <<" return true\n"
         <<"end\n"
         <<"local function sampleInspector()\n"
@@ -2086,6 +2090,22 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"local inspectorTimer = luv.new_timer()\n"
         <<"-- luv callbacks are not a safe place for emulator memory access; marshal sampling and writes onto PCSX-Redux main loop.\n"
         <<"inspectorTimer:start(0, 100, function() PCSX.nextTick(sampleInspector) end)\n"
+        <<"-- Apply camera freezes from PCSX-Redux frame callback, not the 100 ms host-poll timer.\n"
+        <<"local cameraGlobalIndices = {37, 38, 39, 40, 41, 42, 119}\n"
+        <<"function DrawImguiFrame()\n"
+        <<" if not connectInspectorChannel() then return end\n"
+        <<" local ok, message = pcall(function()\n"
+        <<"  local holdMask = tonumber(inspectorCameraHoldMask[0])\n"
+        <<"  for slot = 0, 6 do\n"
+        <<"   if (holdMask & (1 << slot)) ~= 0 then\n"
+        <<"    local index = cameraGlobalIndices[slot + 1]\n"
+        <<"    local address = (globalBase + index * 4) % 0x200000\n"
+        <<"    ffi.cast(\"uint32_t*\", ram + address)[0] = inspectorCameraHoldValues[slot]\n"
+        <<"   end\n"
+        <<"  end\n"
+        <<" end)\n"
+        <<" if not ok then printError(\"[CrashEdit-VC] Camera freeze failed: \"..tostring(message)) end\n"
+        <<"end\n"
         <<"inspectorQuittingListener = PCSX.Events.createEventListener('Quitting', function() inspectorTimer:stop(); inspectorTimer:close() end)\n"
         <<"end)\n"
         <<"if not inspectorSetupOk then printError('[CrashEdit-VC] Game Inspector disabled: '..tostring(inspectorSetupError)) end\n"
@@ -2466,7 +2486,7 @@ if(!gameInspectorOpen_){
       static std::map<int,std::uint32_t> cameraEditValues;
       static std::map<int,bool> cameraHoldValues;
       static std::string cameraWriteStatus;
-      ImGui::TextWrapped("Live Crash 2 camera globals. Edit a 32-bit hexadecimal value and apply it directly to emulated RAM. Enable Hold to keep reapplying that value whenever the game overwrites it.");
+      ImGui::TextWrapped("Live Crash 2 camera globals. Apply writes once; Hold freezes the selected value on every emulator frame.");
       if(ImGui::Button(cameraTracking?"Reset camera baseline":"Start camera monitoring")){
        cameraBaseline.clear();cameraChanged.clear();
        for(const auto& item:cameraGlobals){
@@ -2515,10 +2535,14 @@ if(!gameInspectorOpen_){
         ImGui::TableSetColumnIndex(5);
         auto holdIt=cameraHoldValues.find(index);
         if(holdIt==cameraHoldValues.end())holdIt=cameraHoldValues.emplace(index,false).first;
-        ImGui::Checkbox("##camera-global-hold",&holdIt->second);
-        if(holdIt->second&&running&&haveValue&&raw!=editIt->second){
-         if(pcsxRedux_.writeInspectorGlobal(index,editIt->second)){
-          cameraWriteStatus=std::string("Holding ")+item.second+" = "+[&](){char value[16]{};std::snprintf(value,sizeof(value),"%08X",editIt->second);return std::string(value);}();
+        const bool holdChanged=ImGui::Checkbox("##camera-global-hold",&holdIt->second);
+        if(holdChanged&&!running){holdIt->second=false;cameraWriteStatus="Start the emulator before enabling a camera freeze.";}
+        if(running&&(holdChanged||holdIt->second)){
+         if(!pcsxRedux_.setInspectorGlobalHold(index,holdIt->second,editIt->second)){
+          cameraWriteStatus="Camera freeze channel is unavailable.";
+          if(holdChanged)holdIt->second=false;
+         }else if(holdChanged){
+          cameraWriteStatus=holdIt->second?std::string("Freezing ")+item.second+".":std::string("Released ")+item.second+"."; 
          }
         }
         ImGui::PopID();
@@ -2526,7 +2550,7 @@ if(!gameInspectorOpen_){
        ImGui::EndTable();
       }
       if(!cameraWriteStatus.empty())ImGui::TextWrapped("%s",cameraWriteStatus.c_str());
-      ImGui::TextDisabled("Writes are restricted to globals 37–42 and 119. Hold repeatedly reapplies the selected value while enabled; disable it to let the game update the global normally. Values are raw 32-bit words.");
+      ImGui::TextDisabled("Writes are restricted to globals 37–42 and 119. Hold is applied by the emulator frame callback; disable it to release the global. Values are raw 32-bit words.");
       ImGui::EndTabItem();
      }
      if(ImGui::BeginTabItem("Globals")){
