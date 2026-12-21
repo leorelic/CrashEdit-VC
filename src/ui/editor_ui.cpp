@@ -2049,9 +2049,9 @@ bool EditorUI::preparePlayEnvironment(std::filesystem::path& cueFile,
         <<"   end\n"
         <<"   values[#values+1] = 'chunk'..index..'='..pageIndex..','..string.format('%04X', pageState & 0xFFFF)..','..pageRw..','..pageReq..','..pageCid..','..chunkType..','..chunkId\n"
         <<"  end\n"
-        <<"  end\n"        <<"  return table.concat(values, '\\n')..'\\n'\n"
+         <<"  return table.concat(values, '\n')..'\n'
         <<" end)\n"
-        <<" if not ok then printError('[CrashEdit-VC] Inspector RAM read failed: '..tostring(payload)); return end\n"
+        <<" if not ok then printError('[CrashEdit-VC] Inspector read failed: '..tostring(payload)); return end\n"
         <<" if #payload >= 65532 then printError('[CrashEdit-VC] Inspector payload exceeded shared-memory capacity'); return end\n"
         <<" local sequence = inspectorFfi.cast('uint32_t*', inspectorMap)\n"
         <<" local current = tonumber(sequence[0]); if current % 2 ~= 0 then current = current + 1 end\n"
